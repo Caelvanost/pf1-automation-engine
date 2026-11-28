@@ -1,4 +1,6 @@
-# PF1 Automation Engine v1.52.5
+# PF1 Automation Engine v1.52.6
+
+Les munitions distinguent les matériaux de base et spéciaux à partir du registre natif PF1, avec conservation des anciennes valeurs.
 
 Les propriétés de munition reprennent les sections de la fiche d'arme ; la qualité de maître est gérée par la case native du volet gauche. Sauvegarde au changement, matériaux de base/surcharge et traits d’alignement.
 

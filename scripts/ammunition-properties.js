@@ -5,7 +5,54 @@
  */
 const AP_NS="pf1-automation-engine",AP_RB="ckl-roll-bonuses",AP_FLAG="ammunitionProperties";
 const AP_SETTING="ammunitionBonuses";
-const AP_MATERIALS=["ordinaryAmmo","steel","iron","wood","stone","bone","alchemicalSilver","silver","mithral","coldIron","adamantine"];
+// Compatibility list, not the live catalogue. The PF1 registry supplies
+// the two native material categories and localized names.
+const AP_BASIC_FALLBACK=["steel","wood","bronze","leather","obsidian","gold","bone","stone","cloth","glass","iron"];
+const AP_SPECIAL_FALLBACK=["alchemicalSilver","mithral","coldIron","adamantine"];
+const AP_MATERIALS=["ordinaryAmmo",...AP_BASIC_FALLBACK,...AP_SPECIAL_FALLBACK,"silver"];
+function apCatalog(){
+ const registry=globalThis.pf1?.registry?.materials??globalThis.pf1?.registry?.materialTypes;
+ const base=[],special=[];
+ const fallbackNames={steel:["Acier","Steel"],wood:["Bois","Wood"],bronze:["Bronze","Bronze"],
+  leather:["Cuir","Leather"],obsidian:["Obsidienne","Obsidian"],gold:["Or","Gold"],bone:["Os","Bone"],
+  stone:["Pierre","Stone"],cloth:["Tissu","Cloth"],glass:["Verre","Glass"],iron:["Fer","Iron"],
+  alchemicalSilver:["Argent","Silver"],mithral:["Mithral","Mithral"],coldIron:["Fer froid","Cold iron"],adamantine:["Adamantium","Adamantine"]};
+ const add=(target,id,label)=>target.push({id,label});
+ let native=false;
+ try{
+  const labels=registry?.getLabels?.();
+  if(labels&&typeof registry.get==="function"){
+   for(const [id,label] of Object.entries(labels)){
+    if(!id||id==="ordinaryAmmo"||id==="magic"||id==="epic")continue;
+    const entry=registry.get(id);
+    if(!entry||typeof entry.basic!=="boolean")continue;
+    const name=typeof label==="string"&&label?label:entry.name;
+    if(typeof name!=="string"||!name)continue;
+    const localized=game.i18n?.localize?.(name)??name;
+    if(entry.basic)add(base,id,localized);
+    else if(entry.intrinsic!==true&&!(["lightBlade","oneHandBlade","twoHandBlade","rangedWeapon"].every(k=>entry.allowed?.[k]===false)))
+     add(special,id,localized);
+   }
+   native=base.length>0&&special.length>0;
+  }
+ }catch(error){console.warn("[PF1AE][Ammo] Native material registry unavailable",error);}
+ if(!native){
+  base.length=0;special.length=0;
+  for(const id of AP_BASIC_FALLBACK)add(base,id,apText(...fallbackNames[id]));
+  for(const id of AP_SPECIAL_FALLBACK)add(special,id,apText(...fallbackNames[id]));
+ }
+ const sort=rows=>[{id:"ordinaryAmmo",label:apText("Aucune","None")},...rows.sort((a,b)=>a.label.localeCompare(b.label,game.i18n?.lang??"en"))];
+ return {base:sort(base),special:sort(special),native};
+}
+function apKnownMaterial(id){
+ if(AP_MATERIALS.includes(id))return true;
+ const registry=globalThis.pf1?.registry?.materials??globalThis.pf1?.registry?.materialTypes;
+ try{return typeof registry?.get==="function"&&!!registry.get(id)&&id!=="magic"&&id!=="epic";}catch(_){return false;}
+}
+function apIsSpecial(id){
+ if(AP_SPECIAL_FALLBACK.includes(id))return true;
+ return apCatalog().special.some(entry=>entry.id===id&&id!=="ordinaryAmmo");
+}
 const AP_ALIGN=["good","evil","lawful","chaotic"];
 const AP_PHYSICAL=["slashing","piercing","bludgeoning"];
 const AP_WRAPPED=new WeakSet(),AP_OUTPUTS=new WeakMap();
@@ -34,16 +81,24 @@ const apNumber=x=>Number.isSafeInteger(x)&&x>=0&&x<=100?x:
 function apMaterialField(value){
  if(!value||typeof value.custom!=="boolean"||typeof value.value!=="string"||value.value.length>200)return null;
  const id=value.value==="silver"?"alchemicalSilver":value.value;
- if(!value.custom&&!AP_MATERIALS.includes(id))return null;
+ // Persisted registry IDs can outlive the supplying module. Keep such
+ // IDs selectable as legacy values; the DR engine treats unknowns conservatively.
+ if(!value.custom&&!apKnownMaterial(id)&&!/^[-\w.:]{1,200}$/.test(id))return null;
  return {value:value.custom?value.value:id,custom:value.custom};
 }
 function apNormalize(raw){
  if(!raw||raw.schema!==1||apNumber(raw.enhancement)===null||typeof raw.magic!=="boolean"||
     !raw.alignments||!AP_ALIGN.every(k=>typeof raw.alignments[k]==="boolean")||
     Object.hasOwn(raw,"epic")&&typeof raw.epic!=="boolean")return null;
- const base=apMaterialField(raw.baseMaterial??{value:raw.material,custom:false});
- const override=apMaterialField(raw.materialOverride??{value:"ordinaryAmmo",custom:false});
+ let base=apMaterialField(raw.baseMaterial??{value:raw.material,custom:false});
+ let override=apMaterialField(raw.materialOverride??{value:"ordinaryAmmo",custom:false});
  if(!base||!override)return null;
+ // Old UI offered special materials in both fields. Move a lone special
+ // base to its proper field without changing the effective material.
+ // If both fields are populated, preserve the old pair losslessly.
+ if(!base.custom&&apIsSpecial(base.value)&&!override.custom&&override.value==="ordinaryAmmo"){
+  override=base;base={value:"ordinaryAmmo",custom:false};
+ }
  const effective=override.custom||override.value!=="ordinaryAmmo"?override:base;
  const enhancement=apNumber(raw.enhancement);
  return {schema:1,enhancement,masterwork:raw.masterwork===true||enhancement>0,
@@ -75,13 +130,13 @@ function apLegacy(item){
  const baseMaterial=apMaterialField({value:nativeBase?.custom===true?String(nativeBase.value??""):canon(nativeBase?.value||rawMat||normal||"ordinaryAmmo"),custom:nativeBase?.custom===true});
  const materialOverride=apMaterialField({value:nativeOverride?.custom===true?String(nativeOverride.value??""):canon(nativeOverride?.value||"ordinaryAmmo"),custom:nativeOverride?.custom===true});
  if(!baseMaterial||!materialOverride||addons.length||
-    rawMat!==undefined&&!AP_MATERIALS.includes(rawMat)||normal!=null&&normal!==""&&!AP_MATERIALS.includes(normal)&&!nativeBase?.custom&&!nativeOverride?.custom||
+    rawMat!==undefined&&!apKnownMaterial(rawMat)||normal!=null&&normal!==""&&!apKnownMaterial(normal)&&!nativeBase?.custom&&!nativeOverride?.custom||
     rawMat!==undefined&&normal&&canon(rawMat)!==canon(normal))issues.push("material-conflict-or-custom");
  const rawAlign=lookup("Alignment");
  if(rawAlign!==undefined&&!AP_ALIGN.includes(rawAlign))issues.push("custom-alignment");
  const profile=apNormalize({schema:1,enhancement:declared[0]??0,masterwork:sys.masterwork===true,
   magic:bool.some(v=>typeof v==="string"&&v.toLowerCase()==="magic"),
-  material:AP_MATERIALS.includes(rawMat)?rawMat:AP_MATERIALS.includes(normal)?normal:"ordinaryAmmo",
+  material:apKnownMaterial(rawMat)?rawMat:apKnownMaterial(normal)?normal:"ordinaryAmmo",
   baseMaterial:baseMaterial??{value:"ordinaryAmmo",custom:false},
   materialOverride:materialOverride??{value:"ordinaryAmmo",custom:false},
   epic:bool.some(v=>typeof v==="string"&&v.toLowerCase()==="epic"),
@@ -254,12 +309,21 @@ function apRender(app,rendered,hook="unknown"){
  const n=doc.createElement("input");n.type="number";n.min="0";n.max="100";n.step="1";n.value=String(profile.enhancement);
  field(apText("Bonus d’altération","Enhancement bonus"),track("enhancement",n));
  header("Matériaux","Materials");
- const fr={ordinaryAmmo:"Aucune",steel:"Acier",iron:"Fer",wood:"Bois",stone:"Pierre",bone:"Os",alchemicalSilver:"Argent alchimique",mithral:"Mithral",coldIron:"Fer froid",adamantine:"Adamantium"};
- const en={ordinaryAmmo:"None",steel:"Steel",iron:"Iron",wood:"Wood",stone:"Stone",bone:"Bone",alchemicalSilver:"Alchemical silver",mithral:"Mithral",coldIron:"Cold iron",adamantine:"Adamantine"};
- function materialRow(key,label,value){
+ const catalogue=apCatalog();
+ AP_SHEET_LAST.materialCatalogue=catalogue.native?"native":"fallback";
+ AP_SHEET_LAST.baseMaterialCount=catalogue.base.length-1;
+ AP_SHEET_LAST.specialMaterialCount=catalogue.special.length-1;
+ function materialRow(key,label,value,options){
   const select=track(key,doc.createElement("select"));
-  for(const id of AP_MATERIALS.filter(x=>x!=="silver")){
-   const option=doc.createElement("option");option.value=id;option.textContent=apText(fr[id],en[id]);select.append(option);
+  const rows=[...options];
+  // Retain a selected historical value even if it is no longer in this
+  // category/registry. Do not silently reset it on the next form change.
+  if(!value.custom&&!rows.some(x=>x.id===value.value)){
+   const known=[...catalogue.base,...catalogue.special].find(x=>x.id===value.value);
+   rows.push({id:value.value,label:(known?.label??value.value)+apText(" (ancien)"," (legacy)")});
+  }
+  for(const {id,label} of rows){
+   const option=doc.createElement("option");option.value=id;option.textContent=label;select.append(option);
   }
   select.value=value.custom?"ordinaryAmmo":value.value;
   const custom=checkbox(key+"Custom",apText("Personnalisé","Custom"),value.custom);
@@ -267,8 +331,8 @@ function apRender(app,rendered,hook="unknown"){
   field(label,select,input,custom);
   return {select,input,custom:controls[key+"Custom"]};
  }
- const base=materialRow("baseMaterial",apText("Matériau de base","Base material"),profile.baseMaterial);
- const override=materialRow("material",apText("Matériau","Material"),profile.materialOverride);
+ const base=materialRow("baseMaterial",apText("Matériau de base","Base material"),profile.baseMaterial,catalogue.base);
+ const override=materialRow("material",apText("Matériau","Material"),profile.materialOverride,catalogue.special);
  header("Complément","Additional");
  group(checkbox("epic",apText("Épique","Epic"),profile.epic),checkbox("magic",apText("Magique","Magic"),profile.magic));
  header("Traits d’alignement","Alignment traits");
@@ -337,5 +401,5 @@ for(const hook of ["renderApplicationV2","renderApplication","renderItemSheetPF"
  Hooks.on(hook,(app,rendered)=>apOnRender(hook,app,rendered));
 Hooks.once("ready",()=>{
  const mod=game.modules.get(AP_NS);if(!mod)return;mod.api??={};
- mod.api.ammunition=Object.freeze({isAvailable:apEnabled,inspect:apInspect,save:apSave,previewBonus:apDelta,lastDiagnostic:()=>AP_LAST,sheetDiagnostic:()=>AP_SHEET_LAST?{...AP_SHEET_LAST}:null});
+ mod.api.ammunition=Object.freeze({isAvailable:apEnabled,inspect:apInspect,save:apSave,previewBonus:apDelta,lastDiagnostic:()=>AP_LAST,materialCatalogue:apCatalog,sheetDiagnostic:()=>AP_SHEET_LAST?{...AP_SHEET_LAST}:null});
 });

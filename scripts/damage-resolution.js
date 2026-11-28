@@ -14,7 +14,7 @@ const DR_OTHER=new Set(["untyped","force"]);
 const DR_MATERIALS=new Map([["silver",3],["coldIron",3],["adamantine",4]]);
 const DR_SILVER=new Set(["silver","alchemicalSilver","mithral"]);
 const DR_ALIGNMENTS=new Set(["lawful","chaotic","good","evil"]);
-const DR_KNOWN_MATERIALS=new Set(["steel","iron","wood","stone","bone","silver","alchemicalSilver","mithral","coldIron","adamantine","natural","ordinaryAmmo"]);
+const DR_KNOWN_MATERIALS=new Set(["steel","iron","wood","stone","bone","bronze","leather","obsidian","gold","cloth","glass","silver","alchemicalSilver","mithral","coldIron","adamantine","natural","ordinaryAmmo"]);
 const DR_TAGS=new Set(["precision","nonlethal","areaOfEffect"]);
 const DR_SEEN=new WeakSet(),DR_LAST=new Map();
 const drText=(fr,en)=>String(game.i18n?.lang??"").startsWith("fr")?fr:en;

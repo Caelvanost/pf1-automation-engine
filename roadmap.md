@@ -68,11 +68,12 @@ Le cahier de tests A à K (106 scénarios) couvre les versions 1.51.x et 1.52.0.
 | 1.52.3 | Compatibilité sans Roll Bonuses | Publiée |
 | 1.52.4 | Présentation native des munitions et suppression du doublon de maître | Validée en jeu |
 | 1.52.5 | Libellé natif des bonus de munition | Publiée |
-| 1.52.6 | Registre des types de dégâts personnalisés | Prochaine étape |
-| 1.52.7 | Affaiblissements depuis les cartes de chat | À développer |
-| 1.52.8 | Pénalités par source et durée | À développer |
-| 1.52.9 | Seuils critiques de caractéristiques | À développer |
-| 1.52.10 | Restauration et récupération naturelle | À développer |
+| 1.52.6 | Catalogues natifs distincts des matériaux de munition | Implémentée — validation du rendu requise |
+| 1.52.7 | Registre des types de dégâts personnalisés | Prochaine étape |
+| 1.52.8 | Affaiblissements depuis les cartes de chat | À développer |
+| 1.52.9 | Pénalités par source et durée | À développer |
+| 1.52.10 | Seuils critiques de caractéristiques | À développer |
+| 1.52.11 | Restauration et récupération naturelle | À développer |
 
 - [ ] Confirmer l'affichage du panneau Butin/Munitions, la sauvegarde et la persistance après F5 avec Roll Bonuses désactivé.
 - [ ] Valider le non-cumul lanceur/projectile, la qualité de maître, les critiques, les multiplicateurs, les RD et l'interaction PF1FR.
@@ -309,6 +310,6 @@ Architecture cible : PF1AE rassemble dégâts, bonus, conditions, événements, 
 
 ## 14. Prochaine action
 
-Les neuf tests de base des munitions sont validés en jeu. Reprendre le registre des types de dégâts personnalisés (1.52.6 prévisionnelle), puis l'application des affaiblissements depuis les cartes de chat. Les autres cas du groupe L restent à vérifier si nécessaires. Poursuivre la campagne de validation A à K et conserver les résultats pour les corrections des jalons 1.51–1.53.
+Les neuf tests de base des munitions sont validés en jeu. Reprendre le registre des types de dégâts personnalisés (1.52.7 prévisionnelle), puis l'application des affaiblissements depuis les cartes de chat. Les autres cas du groupe L restent à vérifier si nécessaires. Poursuivre la campagne de validation A à K et conserver les résultats pour les corrections des jalons 1.51–1.53.
 
 Mettre à jour cette roadmap à chaque évolution de périmètre ou clôture de jalon.

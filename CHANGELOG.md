@@ -1,3 +1,9 @@
+# 1.52.6 — Catalogues natifs distincts des matériaux de munition
+
+- Utilise le registre PF1 des matériaux et sa classification basic, noms localisés et tri alphabétique : matériaux de base d’un côté, matériaux spéciaux utilisables sur des armes de l’autre. Magique/Épique restent dans Complément. Repli limité si le registre ne présente pas le contrat attendu ; diagnostic materialCatalogue.
+- Conservation des anciennes valeurs : un matériau spécial seul auparavant placé en base est déplacé dans Matériau sans changer l’effet ; les paires existantes et les identifiants retirés du registre restent lisibles. Les matériaux spéciaux non pris en charge mécaniquement restent en arbitrage manuel. Les bonus validés et la qualité de maître native sont inchangés.
+- Tests simulés de séparation, localisation, migration et repli. La liste exacte du template d’arme 11.11 et le rendu réel restent à comparer en jeu.
+
 # 1.52.5 — Libellé des bonus de munition
 
 - Les bonus de munition affichés dans les jets d’attaque et de dégâts utilisent simplement « Munition » (anglais : « Ammunition »). Aucun changement mécanique. Tests de régression adaptés.

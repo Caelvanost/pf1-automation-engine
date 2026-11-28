@@ -3,6 +3,18 @@ const assert=require('node:assert/strict'),fs=require('node:fs'),path=require('n
 const ns='pf1-automation-engine',mod={active:true,api:{}},rb={active:false},hooks=new Map(),settings=new Map([['genericEnabled',true]]);
 const game={release:{generation:13},system:{id:'pf1',version:'11.11'},i18n:{lang:'fr'},user:{isGM:true},modules:new Map([[ns,mod],['ckl-roll-bonuses',rb]]),settings:{register(_n,k,o){settings.set(k,o.default)},get(_n,k){return settings.get(k)}}};
 const ctx={game,console,Hooks:{once:(n,fn)=>hooks.set(n,fn),on:(n,fn)=>hooks.set(n,fn)}};
+const materials=new Map([
+ ['steel',{basic:true,name:'Acier'}],['wood',{basic:true,name:'Bois'}],['bronze',{basic:true,name:'Bronze'}],
+ ['cloth',{basic:true,name:'Tissu'}],['glass',{basic:true,name:'Verre'}],
+ ['alchemicalSilver',{basic:false,name:'Argent',addon:true}],['adamantine',{basic:false,name:'Adamantium'}],
+ ['coldIron',{basic:false,name:'Fer froid'}],['mithral',{basic:false,name:'Mithral'}],
+ ['fireForgedSteel',{basic:false,name:'Acier du Bûcher'}],
+ ['darkwood',{basic:false,name:'Bois sombre'}],
+ ['magic',{basic:false,intrinsic:true,name:'Magique'}],['epic',{basic:false,intrinsic:true,name:'Épique'}],
+ ['armorOnly',{basic:false,name:'Armure seulement',allowed:{lightBlade:false,oneHandBlade:false,twoHandBlade:false,rangedWeapon:false}}]
+]);
+materials.getLabels=()=>Object.fromEntries([...materials].map(([id,e])=>[id,e.name]));
+ctx.pf1={registry:{materials}};
 ctx.globalThis=ctx;vm.runInNewContext(fs.readFileSync(path.resolve(__dirname,'../scripts/ammunition-properties.js'),'utf8'),ctx);
 hooks.get('init')();hooks.get('ready')();
 const api=mod.api.ammunition,actor={uuid:'Actor.a'};
@@ -95,6 +107,16 @@ assert.equal(renderedFields.some(x=>x.dataset.pf1aeAmmoField==='masterwork'),fal
 assert.ok(renderedFields.some(x=>x.dataset.pf1aeAmmoField==='epic'));
 assert.ok(renderedFields.some(x=>x.dataset.pf1aeAmmoField==='baseMaterial'));
 assert.ok(renderedFields.some(x=>x.dataset.pf1aeAmmoField==='materialCustom'));
+const optionsOf=key=>renderedFields.find(x=>x.dataset.pf1aeAmmoField===key).children.map(x=>x.value);
+assert.deepEqual(optionsOf('baseMaterial'),['ordinaryAmmo','steel','wood','bronze','cloth','glass']);
+assert.deepEqual(optionsOf('material'),['ordinaryAmmo','fireForgedSteel','adamantine','alchemicalSilver','darkwood','coldIron','mithral']);
+assert.equal(api.sheetDiagnostic().materialCatalogue,'native');
+assert.equal(api.materialCatalogue().base.some(x=>x.id==='alchemicalSilver'),false);
+assert.equal(api.materialCatalogue().special.some(x=>x.id==='steel'),false);
+assert.equal(api.materialCatalogue().special.some(x=>x.id==='magic'),false);
+assert.equal(api.materialCatalogue().special.some(x=>x.id==='armorOnly'),false);
+delete ctx.pf1;assert.equal(api.materialCatalogue().native,false);
+ctx.pf1={registry:{materials}};
 assert.ok(renderedFields.every(x=>typeof x.listeners.change==='function'),'autosave fields');
 const migratedLoot=ammo();migratedLoot.type='loot';migratedLoot.subType='ammo';
 delete migratedLoot.system.flags.dictionary.Enhancement;
@@ -134,8 +156,8 @@ assert.equal(api.sheetDiagnostic().status,'details-not-found');
  await api.save(p,{schema:1,enhancement:3,masterwork:false,magic:false,material:'alchemicalSilver',alignments:{good:true,evil:false,lawful:false,chaotic:false}});
  const profile=api.inspect(p).profile;assert.equal(profile.enhancement,3);assert.equal(profile.masterwork,true);assert.equal(profile.magic,true);
  assert.equal(p.system.masterwork,true,'positive enhancement sets native sidebar field');
- assert.equal(profile.material,'alchemicalSilver');assert.equal(profile.baseMaterial.value,'alchemicalSilver');
- assert.equal(profile.materialOverride.value,'ordinaryAmmo');assert.equal(run(1,p)['damage.normal'][1][0],'2[Munition]');
+ assert.equal(profile.material,'alchemicalSilver');assert.equal(profile.baseMaterial.value,'ordinaryAmmo');
+ assert.equal(profile.materialOverride.value,'alchemicalSilver');assert.equal(run(1,p)['damage.normal'][1][0],'2[Munition]');
  const alignment={good:false,evil:false,lawful:false,chaotic:false};
  await api.save(p,{schema:1,enhancement:0,magic:false,epic:true,baseMaterial:{value:'steel',custom:false},materialOverride:{value:'adamantine',custom:false},alignments:alignment});
  assert.equal(api.inspect(p).profile.material,'adamantine');assert.equal(api.inspect(p).profile.epic,true);
@@ -151,6 +173,14 @@ assert.equal(api.sheetDiagnostic().status,'details-not-found');
  assert.equal(loot.system.masterwork,true);
  const old=ammo();old.flags[ns]={ammunitionProperties:{schema:1,enhancement:0,masterwork:true,magic:false,material:'alchemicalSilver',alignments:alignment}};
  assert.equal(api.inspect(old).profile.material,'alchemicalSilver');
+ assert.equal(api.inspect(old).profile.materialOverride.value,'alchemicalSilver');
+ assert.equal(api.inspect(old).profile.baseMaterial.value,'ordinaryAmmo');
+ await api.save(p,{schema:1,enhancement:0,magic:false,baseMaterial:{value:'bronze',custom:false},materialOverride:{value:'fireForgedSteel',custom:false},alignments:alignment});
+ assert.equal(api.inspect(p).profile.material,'fireForgedSteel');
+ assert.equal(api.inspect(p).profile.baseMaterial.value,'bronze');
+ materials.delete('fireForgedSteel');
+ assert.equal(api.inspect(p).profile.material,'fireForgedSteel','removed registry entry survives');
+ materials.set('fireForgedSteel',{basic:false,name:'Acier du Bûcher'});
  assert.equal(api.inspect(old).profile.masterwork,false,'old duplicate field not authoritative');
  rb.active=true;await assert.rejects(api.save(p,profile));rb.active=false;
  game.user={isGM:false};p.isOwner=false;await assert.rejects(api.save(p,profile));
