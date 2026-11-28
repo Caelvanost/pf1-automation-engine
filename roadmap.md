@@ -1,6 +1,6 @@
 # Roadmap — PF1 Automation Engine
 
-**Révision : 28 novembre 2026 — référence v1.52.5**
+**Révision : 29 novembre 2026 — référence v1.52.6**
 
 Ce document est la référence de planification du projet. Les numéros de versions à venir sont prévisionnels ; les correctifs peuvent les décaler. Le [CHANGELOG](CHANGELOG.md) décrit les changements effectivement livrés, le [README](README.md) l'utilisation du module.
 
@@ -29,9 +29,9 @@ La [v1.52.3](https://github.com/Caelvanost/pf1-automation-engine/releases/tag/v1
 | Multiplicateur de dégâts | Validé en jeu (1.50.5) |
 | Dégâts et défenses élémentaires de base, RD simple, dialogue manuel | Validés en jeu (11 tests, 1.50.5) |
 | RD/argent | Validée en jeu (1.51.1) |
-| Autres RD, alignements et combinaisons ET/OU | Implémentés partiellement, à valider |
-| Capture persistante des attaques | À valider |
-| Armes naturelles et projectiles | À valider |
+| Autres RD, alignements et combinaisons ET/OU | Validés en jeu : A01–A11, B01–B09, C01–C10 ; exceptions hors cahier à traiter |
+| Capture persistante des attaques | Validée en jeu : D01–D07 |
+| Armes naturelles et projectiles | Armes naturelles E01–E10 validées ; projectiles F01–F07 validés, F08–F14 à tester |
 | Solidité | À valider |
 | Affaiblissements de caractéristiques | Partiel : API explicite |
 | Propriétés et altération des munitions | Validées en jeu : 9/9 scénarios de base |
@@ -99,6 +99,27 @@ Résultats communiqués par l'utilisateur dans son environnement Foundry VTT 13 
 
 Validation du périmètre de base seulement : ne vaut pas validation exhaustive des 14 cas L, des matériaux personnalisés, de toutes les RD et combinaisons de munitions, de la migration historique ou du multijoueur. Les bonus avancés des munitions restent planifiés en 1.55.3.
 
+### Campagne de validation A–K — état au 29 novembre 2026
+
+Source : cahier PDF de validation v1.52.0 complété et transmis par l'utilisateur. La version installée exacte au moment de chaque essai n'est pas renseignée. Les champs « OK » seuls font foi ; aucun échec ni résultat obtenu ou observation renseignés. Les quatre cases de préparation sont cochées. Ne pas additionner les neuf validations de munitions précédemment communiquées au nombre de scénarios de ce cahier.
+
+| Groupe | Validés | Échecs | Non testés | IDs validés |
+|---|---:|---:|---:|---|
+| A — RD de matériaux | 11 | 0 | 0 | A01–A11 |
+| B — Alignements | 9 | 0 | 0 | B01–B09 |
+| C — RD combinées | 10 | 0 | 0 | C01–C10 |
+| D — Capture persistante | 7 | 0 | 0 | D01–D07 |
+| E — Armes naturelles | 10 | 0 | 0 | E01–E10 |
+| F — Projectiles, armes de jet, PF1FR | 7 | 0 | 7 | F01–F07 |
+| G — Solidité des créatures | 0 | 0 | 10 | — |
+| H — Objets inanimés | 0 | 0 | 7 | — |
+| I — Affaiblissements | 0 | 0 | 15 | — |
+| J — Immunités | 0 | 0 | 7 | — |
+| K — Seuils critiques et repos | 0 | 0 | 6 | — |
+| **Total** | **54** | **0** | **52** | **54/106 (50,9 %)** |
+
+Reprise à F08 (pistolet, balle argent, RD 5/argent), puis F09–F14 et groupes G à K. La validation des cas listés ne couvre pas toutes les exceptions ni toutes les combinaisons possibles. La v1.52.6 est publiée ; la concordance des deux catalogues natifs de matériaux et leurs migrations restent à vérifier séparément.
+
 ## 5. Jalon 1.53 — Remplacement d'Automate Damage
 
 ### Périmètre
@@ -107,8 +128,8 @@ Validation du périmètre de base seulement : ne vaut pas validation exhaustive 
 - [x] RD simples.
 - [x] Résistances et immunités énergétiques.
 - [x] Vulnérabilités simples.
-- [ ] RD complexes, matériaux et alignements (implémentation partielle, tests requis).
-- [ ] Armes naturelles et munitions (tests requis).
+- [x] RD combinées, matériaux et alignements pour les scénarios A à C (30/30) ; cas supplémentaires hors périmètre à traiter séparément.
+- [ ] Armes naturelles et munitions (E01–E10 validés, F01–F07 validés, F08–F14 en attente).
 - [ ] Solidité des objets et créatures (tests requis).
 - [ ] Dégâts mixtes et types multiples.
 - [ ] Dégâts de précision.
@@ -310,6 +331,6 @@ Architecture cible : PF1AE rassemble dégâts, bonus, conditions, événements, 
 
 ## 14. Prochaine action
 
-Les neuf tests de base des munitions sont validés en jeu. Reprendre le registre des types de dégâts personnalisés (1.52.7 prévisionnelle), puis l'application des affaiblissements depuis les cartes de chat. Les autres cas du groupe L restent à vérifier si nécessaires. Poursuivre la campagne de validation A à K et conserver les résultats pour les corrections des jalons 1.51–1.53.
+Les neuf tests de base des munitions sont validés en jeu. Campagne A–K : 54/106 validés, aucun échec, reprendre à F08. Poursuivre F08–F14 puis G–K. Vérifier les catalogues natifs de matériaux de la 1.52.6. Prochain développement : registre des types de dégâts personnalisés (1.52.7 prévisionnelle), puis application des affaiblissements depuis les cartes de chat.
 
 Mettre à jour cette roadmap à chaque évolution de périmètre ou clôture de jalon.
