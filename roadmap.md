@@ -1,0 +1,296 @@
+# Roadmap — PF1 Automation Engine
+
+**Révision : 28 novembre 2026 — référence v1.52.3**
+
+Ce document est la référence de planification du projet. Les numéros de versions à venir sont prévisionnels ; les correctifs peuvent les décaler. Le [CHANGELOG](CHANGELOG.md) décrit les changements effectivement livrés, le [README](README.md) l'utilisation du module.
+
+## 1. Objectifs et périmètre
+
+Créer un moteur d'automatisation générique et autonome pour **Pathfinder 1re édition, Foundry VTT 13 (13.351) et PF1 11.11**, en remplaçant progressivement :
+
+- **Automate Damage** : résolution des dégâts et des défenses.
+- **Roll Bonuses** : modificateurs de jets, bonus conditionnels et propriétés des attaques.
+- **Improved Conditions** : états et conséquences mécaniques.
+
+Roll Bonuses est déjà désactivé dans l'environnement de la campagne. PF1AE doit fonctionner sans lui ; la lecture de ses anciennes données doit rester possible sans activer son module. Automate Damage ne doit pas effectuer une seconde résolution lorsque le moteur PF1AE est actif.
+
+PF1 Firearms and Reload, PF1 Waters et PF1 Skull & Shackles restent des modules spécialisés indépendants. Koboldworks Resting est conservé tant que son remplacement n'est pas explicitement décidé.
+
+## 2. Situation de référence
+
+La [v1.52.3](https://github.com/Caelvanost/pf1-automation-engine/releases/tag/v1.52.3) est publiée ; les 59 suites de régression maintenues et le workflow de publication ont réussi. Les tests simulés ne constituent pas une validation dans Foundry.
+
+| Fonctionnalité | Statut |
+|---|---|
+| Résolution des attaques et sauvegardes | Implémentée |
+| Événements et appels de scripts génériques | Implémentés |
+| Portée et incréments, tir en mêlée, position surélevée | Implémentés |
+| Couverture, couverture directionnelle, combat sous-marin | Implémentés |
+| Multiplicateur de dégâts | Validé en jeu (1.50.5) |
+| Dégâts et défenses élémentaires de base, RD simple, dialogue manuel | Validés en jeu (11 tests, 1.50.5) |
+| RD/argent | Validée en jeu (1.51.1) |
+| Autres RD, alignements et combinaisons ET/OU | Implémentés partiellement, à valider |
+| Capture persistante des attaques | À valider |
+| Armes naturelles et projectiles | À valider |
+| Solidité | À valider |
+| Affaiblissements de caractéristiques | Partiel : API explicite |
+| Propriétés et altération des munitions | À valider, correctif de rendu et de migration publié |
+| États de santé et conditions génériques | Partiel |
+| Gestion générique des bonus conditionnels | À développer |
+
+Le cahier de tests A à K (106 scénarios) couvre les versions 1.51.x et 1.52.0. Le groupe L (14 scénarios) couvre les propriétés et bonus de munitions. Conserver les résultats détaillés ; ne pas assimiler un test non réalisé à un succès. Les tests exploratoires de seuils critiques et de repos servent à identifier ce que PF1AE doit compléter.
+
+## 3. Vue d'ensemble des jalons
+
+| Version | Jalon | Statut |
+|---|---|---|
+| 1.52 | Finalisation des affaiblissements et des munitions | En cours |
+| 1.53 | Remplacement d'Automate Damage | Planifié |
+| 1.54 | Moteur générique de bonus et de conditions | Planifié |
+| 1.55 | Automatisation avancée des attaques et des dégâts | Planifié |
+| 1.56 | Compétences, caractéristiques et sauvegardes | Planifié |
+| 1.57 | Magie et lancement de sorts | Planifié |
+| 1.58 | Finalisation du remplacement de Roll Bonuses | Planifié |
+| 1.59 | Restrictions d'action et de déplacement | Planifié |
+| 1.60 | Surprise et conditions de combat | Planifié |
+| 1.61 | Confusion et autres états complexes | Planifié |
+| 1.62 | Finalisation du remplacement d'Improved Conditions | Planifié |
+| 1.63 | Validation globale et multijoueur | Planifié |
+| 2.0 | Première version stable complète | Objectif |
+
+## 4. Jalon 1.52 — Affaiblissements et munitions
+
+| Version | Fonctionnalité | Statut |
+|---|---|---|
+| 1.52.0 | API native des affaiblissements | Implémentée |
+| 1.52.1 | Propriétés et bonus des munitions | Implémentés |
+| 1.52.2 | Correction des fiches de munitions | Implémentée |
+| 1.52.3 | Compatibilité sans Roll Bonuses | Publiée |
+| 1.52.4 | Validation et correction des munitions | Prochaine étape |
+| 1.52.5 | Registre des types de dégâts personnalisés | À développer |
+| 1.52.6 | Affaiblissements depuis les cartes de chat | À développer |
+| 1.52.7 | Pénalités par source et durée | À développer |
+| 1.52.8 | Seuils critiques de caractéristiques | À développer |
+| 1.52.9 | Restauration et récupération naturelle | À développer |
+
+- [ ] Confirmer l'affichage du panneau Butin/Munitions, la sauvegarde et la persistance après F5 avec Roll Bonuses désactivé.
+- [ ] Valider le non-cumul lanceur/projectile, la qualité de maître, les critiques, les multiplicateurs, les RD et l'interaction PF1FR.
+- [ ] Vérifier les schémas natifs PF1 11.11 et les identifiants de traits, ainsi que l'application de damage, drain et userPenalty.
+- [ ] Séparer les pertes de caractéristiques des pertes de PV ; assurer l'application asynchrone fiable, les permissions et la prévention des doublons.
+- [ ] Développer les durées, sources, immunités et récupérations sans dupliquer les calculs natifs.
+
+Cas de validation : poison infligeant des affaiblissements de Constitution depuis une action PF1, sauvegarde et immunités respectées. Voir [DAMAGE-RESOLUTION](docs/DAMAGE-RESOLUTION.md).
+
+## 5. Jalon 1.53 — Remplacement d'Automate Damage
+
+### Périmètre
+
+- [x] Dégâts physiques et énergétiques de base.
+- [x] RD simples.
+- [x] Résistances et immunités énergétiques.
+- [x] Vulnérabilités simples.
+- [ ] RD complexes, matériaux et alignements (implémentation partielle, tests requis).
+- [ ] Armes naturelles et munitions (tests requis).
+- [ ] Solidité des objets et créatures (tests requis).
+- [ ] Dégâts mixtes et types multiples.
+- [ ] Dégâts de précision.
+- [ ] Immunités aux coups critiques.
+- [ ] Dégâts létaux et non létaux mixtes.
+- [ ] Types de dégâts personnalisés.
+- [ ] Dégâts et diminutions de caractéristiques.
+- [ ] Niveaux négatifs temporaires et permanents.
+- [ ] Régénération et guérison accélérée.
+- [ ] Exceptions configurables aux défenses, y compris ignorer une défense pour une attaque précise sans modifier la cible.
+- [ ] Dégâts aux objets d'inventaire.
+- [ ] Dégâts massifs et règles optionnelles.
+- [ ] Compatibilité complète avec le dialogue natif (fonctionnement de base déjà validé).
+- [ ] Migration des anciennes configurations.
+- [ ] Validation multijoueur.
+
+**Clôture :** Automate Damage peut être désactivé sans perte des fonctionnalités nécessaires à la campagne. Les coches indiquent une validation du périmètre de base et non de toutes les combinaisons possibles.
+
+## 6. Jalon 1.54 — Moteur générique de bonus
+
+Socle du remplacement de Roll Bonuses : règles déclaratives configurées directement depuis les objets, sans code spécifique par don, sort ou aptitude.
+
+### Sources
+
+| Source | Activation prévue |
+|---|---|
+| Don | Permanente ou conditionnelle |
+| Aptitude de classe | Permanente, active ou consommable |
+| Buff | Activation et durée |
+| Équipement | Port ou utilisation |
+| Arme | Propriétés permanentes ou temporaires |
+| Munition | Projectile effectivement utilisé |
+| Sort | Effets et durée |
+| Trait racial | Selon ses conditions |
+
+### Filtres
+
+Actions, objets, groupes et types d'armes, armes spécifiques, types de dégâts, écoles et registres de magie, types/sous-types de créatures, alignements, tokens, distances, états et autres contextes. Conditions combinables par ET/OU. Cibles persistantes identifiées sans ambiguïté ; ne pas présumer que toutes les cibles d'une attaque multiple partagent les mêmes conditions.
+
+### Cumul
+
+| Catégorie | Règle générale |
+|---|---|
+| Altération, moral, compétence, intuition, chance | Non cumulables au sein de chaque type |
+| Sacré / malfaisant | Non cumulables au sein du même type |
+| Circonstance | Cumulable si circonstances distinctes |
+| Esquive | Cumulable |
+| Sans type | Généralement cumulable, sauf même source |
+
+Respecter les exceptions PF1, les bonus déjà pris en charge par le système et la distinction entre bonus et pénalités.
+
+### Livrables
+
+- [ ] Modèle versionné de règles déclaratives : source, activation, filtres, conditions, valeur/formule, type de bonus, cible et durée.
+- [ ] Évaluation des conditions et résolution du cumul avec provenance de chaque modificateur.
+- [ ] Interface de configuration dans les objets et actions, compatible avec les changements natifs.
+- [ ] API d'évaluation et d'explication des bonus, diagnostics et permissions.
+- [ ] Injection dans les jets natifs au bon moment ; pas de double calcul ni de nouveau jet inutile.
+
+Exemple de configuration : entraînement martial permanent, conditions « attaque d'arme ET groupe haches », bonus sans type +1 à l'attaque et +1 aux dégâts. Valeurs fixes ou formules issues des données de l'acteur.
+
+## 7. Jalon 1.55 — Attaques et dégâts avancés
+
+| Sous-jalon | Fonctionnalité |
+|---|---|
+| 1.55.0 | Bonus conditionnels d'attaque |
+| 1.55.1 | Bonus de dégâts typés et formules |
+| 1.55.2 | Altérations dynamiques et temporaires |
+| 1.55.3 | Propriétés supplémentaires des munitions (bonus personnalisés, fléau, notes) |
+| 1.55.4 | Plages et multiplicateurs de critique |
+| 1.55.5 | Modification des dés de dégâts |
+| 1.55.6 | Taille effective des armes |
+| 1.55.7 | Substitution de caractéristique |
+| 1.55.8 | Fortune, infortune et relances |
+| 1.55.9 | Prise en tenaille et exceptions |
+
+Cas de validation du moteur, et non fonctionnalités codées individuellement :
+
+| Capacité | Mécanisme générique |
+|---|---|
+| Arme de prédilection | Bonus d'attaque filtré par arme |
+| Spécialisation martiale | Bonus de dégâts filtré par arme |
+| Attaque en finesse | Substitution Force/Dextérité |
+| Arme agile | Dextérité aux dégâts |
+| Science du critique | Modification de la plage de critique |
+| Frappe décisive | Multiplication des dés de base |
+| Fléau | Bonus conditionnel selon la créature |
+| Châtiment du Mal | Bonus conditionnels contre une cible persistante |
+| Entraînement aux armes | Bonus par groupe d'armes |
+| Lames de plomb | Augmentation de taille effective |
+
+## 8. Jalon 1.56 — Compétences, caractéristiques et sauvegardes
+
+| Sous-jalon | Fonctionnalité |
+|---|---|
+| 1.56.0 | Bonus conditionnels aux compétences |
+| 1.56.1 | Bonus aux tests de caractéristiques |
+| 1.56.2 | Bonus aux sauvegardes |
+| 1.56.3 | Bonus à l'initiative |
+| 1.56.4 | Substitution de compétences |
+| 1.56.5 | Utilisation sans formation et rangs effectifs |
+| 1.56.6 | Faire 10 et exceptions |
+| 1.56.7 | Dés supplémentaires et inspiration |
+| 1.56.8 | Fortune et infortune sur les autres jets |
+
+Gérer les équivalences de compétences, la substitution de caractéristique, les bonus circonstanciels. Réutiliser les sauvegardes conditionnelles et auras passives existantes.
+
+## 9. Jalon 1.57 — Magie et lancement de sorts
+
+| Sous-jalon | Fonctionnalité |
+|---|---|
+| 1.57.0 | Bonus conditionnels au DD |
+| 1.57.1 | Modification du niveau de lanceur de sorts |
+| 1.57.2 | Bonus aux tests de concentration |
+| 1.57.3 | Bonus aux tests de pénétration de résistance à la magie |
+| 1.57.4 | Filtres par école et sous-école |
+| 1.57.5 | Filtres par registre de sort |
+| 1.57.6 | Maximisation et transformation des dés |
+| 1.57.7 | Modificateurs conditionnels de portée et de durée |
+| 1.57.8 | Interactions avec les effets et sauvegardes existants |
+
+Cas de validation : École renforcée, École supérieure, Spécialisation de sort, Affinité élémentaire et autres aptitudes modifiant les paramètres d'un sort.
+
+## 10. Jalon 1.58 — Finalisation du remplacement de Roll Bonuses
+
+Comparer systématiquement le périmètre de PF1AE au [dépôt Roll Bonuses](https://github.com/dmrickey/fvtt-ckl-roll-bonuses), notamment ses sources et la documentation de son compendium (le README historique est incomplet).
+
+- [ ] Bonus d'attaque, dégâts et propriétés des munitions.
+- [ ] Bonus ciblés, conditions, filtres et exceptions.
+- [ ] Critiques, modification des dés, taille effective.
+- [ ] Finesse, maniement, substitutions et caractéristiques.
+- [ ] Fortune, infortune et relances.
+- [ ] Compétences, initiative et sauvegardes.
+- [ ] Paramètres des sorts.
+- [ ] Notes d'effets intégrées aux cartes natives.
+- [ ] Migration des flags, formules, sources et cibles ; rapport des éléments convertis, inconnus et en conflit.
+- [ ] Audit des fonctions déjà natives PF1 : ne pas les dupliquer.
+- [ ] Validation des configurations utilisées dans la campagne, avec Roll Bonuses désactivé.
+
+Les données historiques ne seront pas supprimées automatiquement. Les flags d'un module inactif doivent être lus directement dans les données du document, sans appeler getFlag sur un scope inactif. Les migrations complexes ne doivent pas silencieusement modifier le sens d'une formule.
+
+**Clôture :** Roll Bonuses peut être définitivement désinstallé sans perte des mécanismes de jeu utilisés par les personnages.
+
+## 11. Jalons 1.59 à 1.62 — Conditions et restrictions
+
+### 1.59 — Restrictions d'action et de déplacement
+
+- [ ] Actions autorisées/interdites par état.
+- [ ] Déplacement maximal et modes de déplacement.
+- [ ] Attaques d'opportunité et exceptions temporaires.
+
+### 1.60 — Surprise et combat
+
+- [ ] Round de surprise et personnages surpris.
+- [ ] Prise au dépourvu et perte du bonus de Dextérité à la CA.
+- [ ] Exceptions aux règles et synchronisation avec les états natifs.
+
+### 1.61 — États complexes
+
+- [ ] Confusion.
+- [ ] Fascination, terreur, fuite.
+- [ ] Nausée, paralysie.
+- [ ] Autres conséquences mécaniques dépassant les simples modificateurs numériques.
+
+### 1.62 — Remplacement d'Improved Conditions
+
+- [ ] Audit des conditions natives, de leurs effets, interactions, durées et suppressions.
+- [ ] Réutilisation du registre générique existant ; pas de deuxième système concurrent.
+- [ ] Validation et migration des configurations historiques.
+
+## 12. Jalon 1.63 et version 2.0 — Stabilisation
+
+- [ ] Multijoueur, plusieurs joueurs et MJ.
+- [ ] Permissions et exécution des scripts.
+- [ ] Persistance après F5, reconnexion et changement de scène.
+- [ ] Acteurs liés et non liés.
+- [ ] Effets concurrents et sources multiples.
+- [ ] Prévention des doubles applications.
+- [ ] Compatibilité PF1FR, PF1 Waters et PF1 Skull & Shackles.
+- [ ] Performances avec de nombreux acteurs et effets actifs.
+- [ ] Documentation des API et exemples de Script Calls.
+- [ ] Nettoyage du code historique et des tests obsolètes après audit (sept suites historiques actuellement hors gate de publication).
+
+Architecture cible : PF1AE rassemble dégâts, bonus, conditions, événements, effets et API/scripts ; les modules spécialisés demeurent indépendants. La version 2.0 est un objectif de stabilité après validation réelle, pas une échéance annoncée.
+
+## 13. Principes permanents
+
+- Pathfinder 1re édition : s'appuyer sur les règles officielles et la documentation française ; distinguer règles, conventions techniques et exceptions.
+- Foundry VTT 13 / PF1 11.11 : vérifier les API, hooks et modèles natifs avant d'ajouter un adaptateur. Si les données sont insuffisantes, signaler la limite et demander un arbitrage plutôt que deviner.
+- Priorité au natif : pas de recalcul redondant des statistiques, pas de relance de dés pour corriger un bonus.
+- Neutralité : aucun don, sort ou aptitude de classe codé individuellement dans le moteur ; utiliser des mécanismes génériques configurables depuis les objets et actions.
+- Exploiter les Script Calls natifs : Utilisation (avec attacks), Après utilisation, Basculer (avec state). Fournir le script complet prêt à copier-coller lorsque sa modification est demandée.
+- Extensibilité : API et événements génériques, interfaces françaises et anglaises.
+- Persistance, provenance et permissions ; traiter explicitement les risques de concurrence entre clients.
+- Autonomie : aucune dépendance obligatoire à Roll Bonuses, Automate Damage ou Improved Conditions.
+- À chaque mise à jour fonctionnelle : tests de régression, changelog, manifeste versionné, release GitHub avec ZIP installable référencé dans module.json, suppression des branches de développement inutilisées.
+- Ne pas déclarer une fonctionnalité validée en jeu sur la seule base de tests simulés. Documenter les limites et les cas reportés.
+
+## 14. Prochaine action
+
+Valider la correction 1.52.3 et les propriétés de munitions (groupe L), corriger les écarts éventuels en 1.52.4, puis reprendre le registre des types de dégâts personnalisés (1.52.5). Poursuivre la campagne de validation A à K et conserver les résultats pour les corrections des jalons 1.51–1.53.
+
+Mettre à jour cette roadmap à chaque évolution de périmètre ou clôture de jalon.

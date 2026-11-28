@@ -1,5 +1,7 @@
 # PF1 Automation Engine v1.52.3
 
+**Plan de développement :** [Roadmap PF1AE](roadmap.md) — jalons, validations et remplacement d’Automate Damage, Roll Bonuses et Improved Conditions.
+
 Correctif de lecture des anciennes propriétés de munitions lorsque Roll Bonuses est désactivé ou désinstallé. Les flags historiques restent conservés.
 
 Correctif d'affichage du panneau de munition pour les fiches PF1 ApplicationV2 (Butin/Munitions). Diagnostic : `game.modules.get('pf1-automation-engine').api.ammunition.sheetDiagnostic()`.
