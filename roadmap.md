@@ -1,6 +1,6 @@
 # Roadmap — PF1 Automation Engine
 
-**Révision : 28 novembre 2026 — référence v1.52.3**
+**Révision : 28 novembre 2026 — référence v1.52.5**
 
 Ce document est la référence de planification du projet. Les numéros de versions à venir sont prévisionnels ; les correctifs peuvent les décaler. Le [CHANGELOG](CHANGELOG.md) décrit les changements effectivement livrés, le [README](README.md) l'utilisation du module.
 
@@ -34,7 +34,7 @@ La [v1.52.3](https://github.com/Caelvanost/pf1-automation-engine/releases/tag/v1
 | Armes naturelles et projectiles | À valider |
 | Solidité | À valider |
 | Affaiblissements de caractéristiques | Partiel : API explicite |
-| Propriétés et altération des munitions | À valider, correctif de rendu et de migration publié |
+| Propriétés et altération des munitions | Validées en jeu : 9/9 scénarios de base |
 | États de santé et conditions génériques | Partiel |
 | Gestion générique des bonus conditionnels | À développer |
 
@@ -66,9 +66,9 @@ Le cahier de tests A à K (106 scénarios) couvre les versions 1.51.x et 1.52.0.
 | 1.52.1 | Propriétés et bonus des munitions | Implémentés |
 | 1.52.2 | Correction des fiches de munitions | Implémentée |
 | 1.52.3 | Compatibilité sans Roll Bonuses | Publiée |
-| 1.52.4 | Présentation native des munitions et suppression du doublon de maître | Implémentée — validation en jeu requise |
-| 1.52.5 | Libellé natif des bonus de munition | Implémenté — publication à vérifier |
-| 1.52.6 | Registre des types de dégâts personnalisés | À développer |
+| 1.52.4 | Présentation native des munitions et suppression du doublon de maître | Validée en jeu |
+| 1.52.5 | Libellé natif des bonus de munition | Publiée |
+| 1.52.6 | Registre des types de dégâts personnalisés | Prochaine étape |
 | 1.52.7 | Affaiblissements depuis les cartes de chat | À développer |
 | 1.52.8 | Pénalités par source et durée | À développer |
 | 1.52.9 | Seuils critiques de caractéristiques | À développer |
@@ -81,6 +81,22 @@ Le cahier de tests A à K (106 scénarios) couvre les versions 1.51.x et 1.52.0.
 - [ ] Développer les durées, sources, immunités et récupérations sans dupliquer les calculs natifs.
 
 Cas de validation : poison infligeant des affaiblissements de Constitution depuis une action PF1, sauvegarde et immunités respectées. Voir [DAMAGE-RESOLUTION](docs/DAMAGE-RESOLUTION.md).
+
+### Validation réelle des munitions — 9/9
+
+Résultats communiqués par l'utilisateur dans son environnement Foundry VTT 13 / PF1 11.11, Roll Bonuses désactivé :
+
+- [x] Affichage des nouveaux champs dans Butin/Munitions.
+- [x] Enregistrement et persistance après F5.
+- [x] Application du bonus d'altération à l'attaque.
+- [x] Application du bonus d'altération aux dégâts.
+- [x] Non-cumul des altérations du lanceur et du projectile.
+- [x] Non-cumul de la qualité de maître et de l'altération.
+- [x] Multiplication correcte sur les critiques.
+- [x] Contournement des RD par les munitions.
+- [x] Compatibilité avec PF1 Firearms and Reload.
+
+Validation du périmètre de base seulement : ne vaut pas validation exhaustive des 14 cas L, des matériaux personnalisés, de toutes les RD et combinaisons de munitions, de la migration historique ou du multijoueur. Les bonus avancés des munitions restent planifiés en 1.55.3.
 
 ## 5. Jalon 1.53 — Remplacement d'Automate Damage
 
@@ -293,6 +309,6 @@ Architecture cible : PF1AE rassemble dégâts, bonus, conditions, événements, 
 
 ## 14. Prochaine action
 
-Valider la présentation native de la 1.52.4 et les propriétés de munitions (groupe L), dont la case native de maître, la sauvegarde automatique et les matériaux de base/surcharge ; corriger les écarts éventuels, puis reprendre le registre des types de dégâts personnalisés (1.52.6 prévisionnelle). Poursuivre la campagne de validation A à K et conserver les résultats pour les corrections des jalons 1.51–1.53.
+Les neuf tests de base des munitions sont validés en jeu. Reprendre le registre des types de dégâts personnalisés (1.52.6 prévisionnelle), puis l'application des affaiblissements depuis les cartes de chat. Les autres cas du groupe L restent à vérifier si nécessaires. Poursuivre la campagne de validation A à K et conserver les résultats pour les corrections des jalons 1.51–1.53.
 
 Mettre à jour cette roadmap à chaque évolution de périmètre ou clôture de jalon.
