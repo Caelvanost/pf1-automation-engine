@@ -1,3 +1,9 @@
+# 1.52.4 — Présentation native des propriétés de munition
+
+- Sections Altération, Matériaux, Complément et Traits d’alignement intégrées à Détails, avant Avancé lorsque le titre natif est identifié. Suppression du cadre et du bouton d’enregistrement ; sauvegarde au changement. Matériau de base et surcharge, option personnalisée (pas de contournement implicite pour un matériau inconnu), Épique et Magique, alignements dans l'ordre Loi/Chaos/Bien/Mal.
+- Suppression du doublon Objet de maître : seule la case native du volet gauche commande la qualité de maître hors altération positive. Une altération positive active le champ natif sans le désactiver lors d’un retour à +0. Les anciens profils schema 1 restent lisibles ; l'ancien matériau unique devient le matériau de base. Les anciens flags ne sont pas effacés.
+- Types/sous-types de créatures et fléau restent au jalon 1.55.3. Tests simulés de rendu, sauvegarde automatique, héritage de matériau, épique et qualité de maître ; rendu et calculs réels à confirmer dans PF1 11.11.
+
 # 1.52.3 — Lecture des flags Roll Bonuses désactivé
 
 - Corrige l'exception Foundry V13 `Flag scope "ckl-roll-bonuses" is not valid or not currently active` observée en ouvrant Butin/Munitions. Lecture directe des flags du document (et de sa source si nécessaire) ; getFlag réservé aux modules actifs. Les anciennes valeurs restent importables après désactivation ou désinstallation, sans effacement.

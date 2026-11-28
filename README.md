@@ -1,4 +1,6 @@
-# PF1 Automation Engine v1.52.3
+# PF1 Automation Engine v1.52.4
+
+Les propriétés de munition reprennent les sections de la fiche d'arme ; la qualité de maître est gérée par la case native du volet gauche. Sauvegarde au changement, matériaux de base/surcharge et traits d’alignement.
 
 **Plan de développement :** [Roadmap PF1AE](roadmap.md) — jalons, validations et remplacement d’Automate Damage, Roll Bonuses et Improved Conditions.
 

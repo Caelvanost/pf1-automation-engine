@@ -28,13 +28,28 @@ function apReadFlag(item,ns,key){
 }
 const apNumber=x=>Number.isSafeInteger(x)&&x>=0&&x<=100?x:
  typeof x==="string"&&/^\s*\+?\d+\s*$/.test(x)&&Number(x)<=100?Number(x):null;
+// Additive schema-1 fields: base material, override and explicit epic.
+// Old profiles stored only the effective material; preserve it as base.
+// Custom text is kept verbatim for display, never interpreted as an ID.
+function apMaterialField(value){
+ if(!value||typeof value.custom!=="boolean"||typeof value.value!=="string"||value.value.length>200)return null;
+ const id=value.value==="silver"?"alchemicalSilver":value.value;
+ if(!value.custom&&!AP_MATERIALS.includes(id))return null;
+ return {value:value.custom?value.value:id,custom:value.custom};
+}
 function apNormalize(raw){
- if(!raw||raw.schema!==1||apNumber(raw.enhancement)===null||typeof raw.masterwork!=="boolean"||
-    typeof raw.magic!=="boolean"||!AP_MATERIALS.includes(raw.material)||
-    !raw.alignments||!AP_ALIGN.every(k=>typeof raw.alignments[k]==="boolean"))return null;
+ if(!raw||raw.schema!==1||apNumber(raw.enhancement)===null||typeof raw.magic!=="boolean"||
+    !raw.alignments||!AP_ALIGN.every(k=>typeof raw.alignments[k]==="boolean")||
+    Object.hasOwn(raw,"epic")&&typeof raw.epic!=="boolean")return null;
+ const base=apMaterialField(raw.baseMaterial??{value:raw.material,custom:false});
+ const override=apMaterialField(raw.materialOverride??{value:"ordinaryAmmo",custom:false});
+ if(!base||!override)return null;
+ const effective=override.custom||override.value!=="ordinaryAmmo"?override:base;
  const enhancement=apNumber(raw.enhancement);
- return {schema:1,enhancement,masterwork:raw.masterwork||enhancement>0,magic:raw.magic||enhancement>0,
-  material:raw.material==="silver"?"alchemicalSilver":raw.material,
+ return {schema:1,enhancement,masterwork:raw.masterwork===true||enhancement>0,
+  magic:raw.magic||enhancement>0,epic:raw.epic===true,
+  baseMaterial:base,materialOverride:override,
+  material:effective.custom?"customAmmoMaterial":effective.value,
   alignments:Object.fromEntries(AP_ALIGN.map(k=>[k,raw.alignments[k]]))};
 }
 function apLegacy(item){
@@ -54,14 +69,22 @@ function apLegacy(item){
  for(const key of ["ammo-attack","ammo-damage","ammo-bane-creature-type","ammo-bane-creature-subtype","ammo-effect"])
   if(present(rb(key)))issues.push(key);
  const rawMat=lookup("Material"),normal=item.normalMaterial,addons=apArray(item.addonMaterial)??[];
- if(sys.material?.normal?.custom===true||sys.material?.base?.custom===true||addons.length||
-    rawMat!==undefined&&!AP_MATERIALS.includes(rawMat)||normal!=null&&normal!==""&&!AP_MATERIALS.includes(normal)||
-    rawMat!==undefined&&normal&&rawMat!==normal)issues.push("material-conflict-or-custom");
+ const nativeMaterial=sys.material;
+ const nativeBase=nativeMaterial?.base,nativeOverride=nativeMaterial?.normal;
+ const canon=value=>value==="silver"?"alchemicalSilver":value;
+ const baseMaterial=apMaterialField({value:nativeBase?.custom===true?String(nativeBase.value??""):canon(nativeBase?.value||rawMat||normal||"ordinaryAmmo"),custom:nativeBase?.custom===true});
+ const materialOverride=apMaterialField({value:nativeOverride?.custom===true?String(nativeOverride.value??""):canon(nativeOverride?.value||"ordinaryAmmo"),custom:nativeOverride?.custom===true});
+ if(!baseMaterial||!materialOverride||addons.length||
+    rawMat!==undefined&&!AP_MATERIALS.includes(rawMat)||normal!=null&&normal!==""&&!AP_MATERIALS.includes(normal)&&!nativeBase?.custom&&!nativeOverride?.custom||
+    rawMat!==undefined&&normal&&canon(rawMat)!==canon(normal))issues.push("material-conflict-or-custom");
  const rawAlign=lookup("Alignment");
  if(rawAlign!==undefined&&!AP_ALIGN.includes(rawAlign))issues.push("custom-alignment");
  const profile=apNormalize({schema:1,enhancement:declared[0]??0,masterwork:sys.masterwork===true,
   magic:bool.some(v=>typeof v==="string"&&v.toLowerCase()==="magic"),
   material:AP_MATERIALS.includes(rawMat)?rawMat:AP_MATERIALS.includes(normal)?normal:"ordinaryAmmo",
+  baseMaterial:baseMaterial??{value:"ordinaryAmmo",custom:false},
+  materialOverride:materialOverride??{value:"ordinaryAmmo",custom:false},
+  epic:bool.some(v=>typeof v==="string"&&v.toLowerCase()==="epic"),
   alignments:Object.fromEntries(AP_ALIGN.map(k=>[k,sys.alignments?.[k]===true||rawAlign===k]))});
  return {supported:!!profile&&!issues.length,profile,issues,source:"legacy"};
 }
@@ -70,6 +93,7 @@ function apInspect(item){
  const raw=apReadFlag(item,AP_NS,AP_FLAG);
  if(raw==null)return apLegacy(item);
  const profile=apNormalize(raw);
+ if(profile)profile.masterwork=item.system?.masterwork===true||profile.enhancement>0;
  return profile?{supported:true,profile,source:"pf1ae",issues:[]}:{supported:false,reason:"invalid-ammo-profile"};
 }
 async function apSave(item,raw){
@@ -78,7 +102,14 @@ async function apSave(item,raw){
  const profile=apNormalize(raw);
  if(!profile)throw Error("PF1AE: invalid ammunition properties");
  if(game.modules.get(AP_RB)?.active)throw Error("PF1AE: disable Roll Bonuses before configuring replacement ammo bonuses");
- await item.setFlag(AP_NS,AP_FLAG,profile);
+ // The native sidebar checkbox is the only persistent masterwork input.
+ // A magical enhancement implies masterwork: set the native field when
+ // needed, atomically with the module properties. Never clear it on +0.
+ profile.masterwork=item.system?.masterwork===true||profile.enhancement>0;
+ if(profile.enhancement>0&&item.system?.masterwork!==true){
+  if(typeof item.update!=="function")throw Error("PF1AE: native masterwork update unavailable");
+  await item.update({["flags."+AP_NS+"."+AP_FLAG]:profile,"system.masterwork":true});
+ }else await item.setFlag(AP_NS,AP_FLAG,profile);
  return apInspect(item);
 }
 function apDelta({launcherEnh,launcherMasterwork,ammoEnh,ammoMasterwork}={}){
@@ -181,58 +212,112 @@ function apRender(app,rendered,hook="unknown"){
   AP_SHEET_LAST.status="already-rendered";return;
  }
  const doc=section.ownerDocument,data=apInspect(item),profile=data.profile;
- const box=doc.createElement("fieldset");box.dataset.pf1aeAmmunition="true";
- const legend=doc.createElement("legend");legend.textContent=apText("Propriétés de munition — PF1AE","Ammunition properties — PF1AE");box.append(legend);
- const info=doc.createElement("p");info.className="hint";
+ // Render sections like PF1's weapon Details tab, not a boxed form.
+ const box=doc.createElement("div");box.dataset.pf1aeAmmunition="true";
+ box.className="pf1ae-ammunition-sections";
  const conflict=game.modules.get(AP_RB)?.active===true;
- info.textContent=conflict?apText("Roll Bonuses actif : bonus PF1AE suspendus. Désactive-le pour enregistrer ces propriétés.","Roll Bonuses active: PF1AE bonuses suspended. Disable it to save these properties."):
- data.issues?.length?apText("Migration incomplète : "+data.issues.join(", ")+". Vérifier les valeurs avant enregistrement.","Incomplete migration: "+data.issues.join(", ")+". Review before saving."):
- apText("Le bonus d’altération ne se cumule pas avec celui du lanceur. Enregistrer pour conserver les propriétés.","Enhancement does not stack with the launcher. Save to persist properties.");
- box.append(info);
- if(!profile){section.append(box);AP_SHEET_LAST.status="invalid-profile";return;}
  const enabled=(app.isEditable===true||app.isEditable===undefined&&app.options?.editable===true)&&
   (item.isOwner===true||game.user?.isGM===true)&&!conflict;
- const controls={};
- const field=(key,label,input)=>{
+ const controls={},headers=[];
+ const header=(fr,en)=>{
+  const h=doc.createElement("h3");h.className="form-header";h.textContent=apText(fr,en);box.append(h);headers.push(h);
+ };
+ const info=doc.createElement("p");info.className="hint";
+ if(conflict||data.issues?.length||!profile){
+  info.textContent=conflict?apText("Roll Bonuses actif : propriétés PF1AE en lecture seule.","Roll Bonuses active: PF1AE properties are read-only."):
+   data.issues?.length?apText("Migration incomplète : "+data.issues.join(", ")+". Vérifier avant modification.","Incomplete migration: "+data.issues.join(", ")+". Review before editing."):
+   apText("Profil de munition invalide.","Invalid ammunition profile.");
+  box.append(info);
+ }
+ if(!profile){section.append(box);AP_SHEET_LAST.status="invalid-profile";return;}
+ const track=(key,input)=>{
+  input.disabled=!enabled;input.dataset.pf1aeAmmoField=key;controls[key]=input;
+  return input;
+ };
+ const field=(label,...inputs)=>{
   const row=doc.createElement("div");row.className="form-group";
   const l=doc.createElement("label");l.textContent=label;
-  input.disabled=!enabled;input.dataset.pf1aeAmmoField=key;
-  row.append(l,input);box.append(row);controls[key]=input;
+  const fields=doc.createElement("div");fields.className="form-fields";fields.append(...inputs);
+  row.append(l,fields);box.append(row);return row;
  };
+ const checkbox=(key,label,value)=>{
+  const wrapper=doc.createElement("label");wrapper.className="checkbox";
+  const x=doc.createElement("input");x.type="checkbox";x.checked=value;track(key,x);
+  const title=doc.createElement("span");title.textContent=label;wrapper.append(x,title);return wrapper;
+ };
+ const group=(...checks)=>{
+  const row=doc.createElement("div");row.className="form-group";
+  const fields=doc.createElement("div");fields.className="form-fields";fields.append(...checks);
+  row.append(fields);box.append(row);
+ };
+ header("Altération","Enhancement");
  const n=doc.createElement("input");n.type="number";n.min="0";n.max="100";n.step="1";n.value=String(profile.enhancement);
- field("enhancement",apText("Altération réelle","Actual enhancement"),n);
- const checkbox=(key,label,value)=>{const x=doc.createElement("input");x.type="checkbox";x.checked=value;field(key,label,x);};
- checkbox("masterwork",apText("De maître","Masterwork"),profile.masterwork);
- checkbox("magic",apText("Magique","Magic"),profile.magic);
- const select=doc.createElement("select");
- const fr={ordinaryAmmo:"Ordinaire",steel:"Acier",iron:"Fer",wood:"Bois",stone:"Pierre",bone:"Os",alchemicalSilver:"Argent alchimique",mithral:"Mithral",coldIron:"Fer froid",adamantine:"Adamantium"};
- for(const id of AP_MATERIALS.filter(x=>x!=="silver")){
-  const option=doc.createElement("option");option.value=id;option.textContent=apText(fr[id],id);select.append(option);
+ field(apText("Bonus d’altération","Enhancement bonus"),track("enhancement",n));
+ header("Matériaux","Materials");
+ const fr={ordinaryAmmo:"Aucune",steel:"Acier",iron:"Fer",wood:"Bois",stone:"Pierre",bone:"Os",alchemicalSilver:"Argent alchimique",mithral:"Mithral",coldIron:"Fer froid",adamantine:"Adamantium"};
+ const en={ordinaryAmmo:"None",steel:"Steel",iron:"Iron",wood:"Wood",stone:"Stone",bone:"Bone",alchemicalSilver:"Alchemical silver",mithral:"Mithral",coldIron:"Cold iron",adamantine:"Adamantine"};
+ function materialRow(key,label,value){
+  const select=track(key,doc.createElement("select"));
+  for(const id of AP_MATERIALS.filter(x=>x!=="silver")){
+   const option=doc.createElement("option");option.value=id;option.textContent=apText(fr[id],en[id]);select.append(option);
+  }
+  select.value=value.custom?"ordinaryAmmo":value.value;
+  const custom=checkbox(key+"Custom",apText("Personnalisé","Custom"),value.custom);
+  const input=track(key+"Text",doc.createElement("input"));input.type="text";input.maxLength=200;input.value=value.custom?value.value:"";
+  field(label,select,input,custom);
+  return {select,input,custom:controls[key+"Custom"]};
  }
- select.value=profile.material;field("material",apText("Matériau","Material"),select);
+ const base=materialRow("baseMaterial",apText("Matériau de base","Base material"),profile.baseMaterial);
+ const override=materialRow("material",apText("Matériau","Material"),profile.materialOverride);
+ header("Complément","Additional");
+ group(checkbox("epic",apText("Épique","Epic"),profile.epic),checkbox("magic",apText("Magique","Magic"),profile.magic));
+ header("Traits d’alignement","Alignment traits");
  const frAlign={good:"Bien",evil:"Mal",lawful:"Loi",chaotic:"Chaos"};
- for(const id of AP_ALIGN)checkbox(id,apText(frAlign[id],id),profile.alignments[id]);
- const save=doc.createElement("button");save.type="button";save.disabled=!enabled;
- save.textContent=apText("Enregistrer les propriétés","Save properties");
- save.addEventListener("click",async ev=>{
-  ev.preventDefault();ev.stopPropagation();save.disabled=true;
+ const enAlign={good:"Good",evil:"Evil",lawful:"Lawful",chaotic:"Chaotic"};
+ group(...["lawful","chaotic","good","evil"].map(id=>checkbox(id,apText(frAlign[id],enAlign[id]),profile.alignments[id])));
+ let saving=false;
+ const sync=()=>{
+  for(const input of Object.values(controls))input.disabled=!enabled||saving;
+  for(const row of [base,override]){
+   row.select.hidden=row.custom.checked;row.input.hidden=!row.custom.checked;
+   row.select.disabled||=row.custom.checked;row.input.disabled||=!row.custom.checked;
+  }
+  if((apNumber(n.value)??0)>0){controls.magic.checked=true;controls.magic.disabled=true;}
+ };
+ sync();
+ const read=row=>({value:row.custom.checked?row.input.value:row.select.value,custom:row.custom.checked});
+ const restore=p=>{
+  n.value=String(p.enhancement);controls.magic.checked=p.magic;controls.epic.checked=p.epic;
+  for(const [row,value] of [[base,p.baseMaterial],[override,p.materialOverride]]){
+   row.custom.checked=value.custom;row.select.value=value.custom?"ordinaryAmmo":value.value;row.input.value=value.custom?value.value:"";
+  }
+  for(const id of AP_ALIGN)controls[id].checked=p.alignments[id];
+ };
+ // No names on virtual controls: native submitOnChange must not write
+ // unsupported schema fields. Stop their change before native form handler.
+ // Save immediately like the weapon sheet; native masterwork stays native.
+ for(const control of Object.values(controls))control.addEventListener("change",async ev=>{
+  ev.stopPropagation?.();
+  if(!enabled||saving)return;
+  sync();
+  if(data.issues?.length&&!globalThis.confirm?.(apText("Les anciens bonus non pris en charge restent enregistrés mais ne seront pas appliqués. Continuer ?","Unsupported legacy bonuses remain stored but will not apply. Continue?"))){
+   restore(apInspect(item).profile??profile);sync();return;
+  }
+  saving=true;sync();
   try{
-   if(data.issues?.length&&!globalThis.confirm?.(apText("Les bonus hérités non pris en charge resteront dans les flags, mais PF1AE ne les appliquera pas. Enregistrer quand même ?","Unsupported legacy bonuses remain stored but PF1AE will not apply them. Save anyway?")))return;
-   await apSave(item,{schema:1,enhancement:n.value,masterwork:controls.masterwork.checked,magic:controls.magic.checked,
-    material:select.value,alignments:Object.fromEntries(AP_ALIGN.map(k=>[k,controls[k].checked]))});
-   globalThis.ui?.notifications?.info?.(apText("Propriétés de munition enregistrées.","Ammunition properties saved."));
-  }catch(error){globalThis.ui?.notifications?.warn?.(String(error.message??error));}
-  finally{save.disabled=!enabled;}
+   const saved=await apSave(item,{schema:1,enhancement:n.value,magic:controls.magic.checked,epic:controls.epic.checked,
+    baseMaterial:read(base),materialOverride:read(override),alignments:Object.fromEntries(AP_ALIGN.map(id=>[id,controls[id].checked]))});
+   if(saved?.profile)restore(saved.profile);
+  }catch(error){
+   restore(apInspect(item).profile??profile);
+   globalThis.ui?.notifications?.warn?.(String(error.message??error));
+  }finally{saving=false;sync();}
  });
- box.append(save);
- // Prefer placement immediately below the native ammunition controls,
- // rather than after the potentially long Statistics/Aura/Advanced area.
- const ammoType=section.querySelector('select[name="system.ammoType"]')??
-  section.querySelector('select[name="system.ammo.type"]')??
-  section.querySelector('select[name="system.subType"]');
- const group=ammoType?.closest?.(".form-group");
- if(group&&typeof group.after==="function"&&section.contains?.(group))group.after(box);
- else if(typeof section.prepend==="function")section.prepend(box);
+ // Match the screenshot: place the new sections before native Advanced.
+ // Match the actual heading text (FR/EN), never a tab navigation label.
+ const advanced=[...(section.querySelectorAll?.("h2,h3,h4,.form-header")??[])].find(el=>
+  ["avancé","avance","advanced"].includes(String(el.textContent??"").trim().toLowerCase()));
+ if(advanced?.parentElement&&typeof advanced.before==="function")advanced.before(box);
  else section.append(box);
  AP_SHEET_LAST.status="rendered";AP_SHEET_LAST.editable=enabled;
 }

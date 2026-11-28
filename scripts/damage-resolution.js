@@ -344,7 +344,7 @@ function drAmmoProfile(action,item,entry){
    }
    const ownEnh=game.modules.get("ckl-roll-bonuses")?.active&&properties.source==="pf1ae"?null:p.enhancement;
    return {ammoId:id,sourceKind:"weapon",magic:drOr(launcher===null?null:launcher>0,ownEnh===null?null:ownEnh>0,p.magic&&p.enhancement===0),
-    epic:ownEnh!==null&&ownEnh>=6?true:null,material:{normal:p.material,addons:[],enhancement:ownEnh},
+    epic:p.epic===true||ownEnh!==null&&ownEnh>=6?true:null,material:{normal:p.material,addons:[],enhancement:ownEnh},
     alignment:{values,enhancement:ownEnh}};
   }
  }
