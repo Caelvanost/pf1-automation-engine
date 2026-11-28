@@ -285,6 +285,7 @@ Architecture cible : PF1AE rassemble dégâts, bonus, conditions, événements, 
 - Neutralité : aucun don, sort ou aptitude de classe codé individuellement dans le moteur ; utiliser des mécanismes génériques configurables depuis les objets et actions.
 - Exploiter les Script Calls natifs : Utilisation (avec attacks), Après utilisation, Basculer (avec state). Fournir le script complet prêt à copier-coller lorsque sa modification est demandée.
 - Extensibilité : API et événements génériques, interfaces françaises et anglaises.
+- Discrétion de l'interface : privilégier les libellés, sections, styles et comportements natifs de PF1. Ne pas préfixer les champs, bonus de jets, infobulles ou boutons usuels par « PF1AE ». Réserver le nom du module aux paramètres de configuration, informations de compatibilité, diagnostics et erreurs lorsque l'identification de la source est utile. Conserver la provenance technique dans les données et logs sans l'imposer aux joueurs.
 - Persistance, provenance et permissions ; traiter explicitement les risques de concurrence entre clients.
 - Autonomie : aucune dépendance obligatoire à Roll Bonuses, Automate Damage ou Improved Conditions.
 - À chaque mise à jour fonctionnelle : tests de régression, changelog, manifeste versionné, release GitHub avec ZIP installable référencé dans module.json, suppression des branches de développement inutilisées.
