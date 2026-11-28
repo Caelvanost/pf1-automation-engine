@@ -1,4 +1,4 @@
-# PF1 Automation Engine v1.52.4
+# PF1 Automation Engine v1.52.5
 
 Les propriétés de munition reprennent les sections de la fiche d'arme ; la qualité de maître est gérée par la case native du volet gauche. Sauvegarde au changement, matériaux de base/surcharge et traits d’alignement.
 

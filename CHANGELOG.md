@@ -1,3 +1,7 @@
+# 1.52.5 — Libellé des bonus de munition
+
+- Les bonus de munition affichés dans les jets d’attaque et de dégâts utilisent simplement « Munition » (anglais : « Ammunition »). Aucun changement mécanique. Tests de régression adaptés.
+
 # 1.52.4 — Présentation native des propriétés de munition
 
 - Sections Altération, Matériaux, Complément et Traits d’alignement intégrées à Détails, avant Avancé lorsque le titre natif est identifié. Suppression du cadre et du bouton d’enregistrement ; sauvegarde au changement. Matériau de base et surcharge, option personnalisée (pas de contournement implicite pour un matériau inconnu), Épique et Magique, alignements dans l'ordre Loi/Chaos/Bien/Mal.

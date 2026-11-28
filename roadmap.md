@@ -67,11 +67,12 @@ Le cahier de tests A à K (106 scénarios) couvre les versions 1.51.x et 1.52.0.
 | 1.52.2 | Correction des fiches de munitions | Implémentée |
 | 1.52.3 | Compatibilité sans Roll Bonuses | Publiée |
 | 1.52.4 | Présentation native des munitions et suppression du doublon de maître | Implémentée — validation en jeu requise |
-| 1.52.5 | Registre des types de dégâts personnalisés | À développer |
-| 1.52.6 | Affaiblissements depuis les cartes de chat | À développer |
-| 1.52.7 | Pénalités par source et durée | À développer |
-| 1.52.8 | Seuils critiques de caractéristiques | À développer |
-| 1.52.9 | Restauration et récupération naturelle | À développer |
+| 1.52.5 | Libellé natif des bonus de munition | Implémenté — publication à vérifier |
+| 1.52.6 | Registre des types de dégâts personnalisés | À développer |
+| 1.52.7 | Affaiblissements depuis les cartes de chat | À développer |
+| 1.52.8 | Pénalités par source et durée | À développer |
+| 1.52.9 | Seuils critiques de caractéristiques | À développer |
+| 1.52.10 | Restauration et récupération naturelle | À développer |
 
 - [ ] Confirmer l'affichage du panneau Butin/Munitions, la sauvegarde et la persistance après F5 avec Roll Bonuses désactivé.
 - [ ] Valider le non-cumul lanceur/projectile, la qualité de maître, les critiques, les multiplicateurs, les RD et l'interaction PF1FR.
@@ -291,6 +292,6 @@ Architecture cible : PF1AE rassemble dégâts, bonus, conditions, événements, 
 
 ## 14. Prochaine action
 
-Valider la présentation native de la 1.52.4 et les propriétés de munitions (groupe L), dont la case native de maître, la sauvegarde automatique et les matériaux de base/surcharge ; corriger les écarts éventuels, puis reprendre le registre des types de dégâts personnalisés (1.52.5 prévisionnelle). Poursuivre la campagne de validation A à K et conserver les résultats pour les corrections des jalons 1.51–1.53.
+Valider la présentation native de la 1.52.4 et les propriétés de munitions (groupe L), dont la case native de maître, la sauvegarde automatique et les matériaux de base/surcharge ; corriger les écarts éventuels, puis reprendre le registre des types de dégâts personnalisés (1.52.6 prévisionnelle). Poursuivre la campagne de validation A à K et conserver les résultats pour les corrections des jalons 1.51–1.53.
 
 Mettre à jour cette roadmap à chaque évolution de périmètre ou clôture de jalon.

@@ -159,7 +159,7 @@ function apAdjust(use,original,atk,index){
  // attacks. No mutation of shared arrays, no duplicate bonus on repeated calls.
  if(AP_OUTPUTS.has(original))return original;
  const result={...original,"attack.normal":[...original["attack.normal"]],"damage.normal":[...original["damage.normal"]]};
- const label=apText("Munition PF1AE","PF1AE ammunition");
+ const label=apText("Munition","Ammunition");
  if(delta.attack)result["attack.normal"].push(delta.attack+"["+label+"]");
  if(delta.damage)result["damage.normal"].push([delta.damage+"["+label+"]",[...primary],false]);
  AP_OUTPUTS.set(result,true);
