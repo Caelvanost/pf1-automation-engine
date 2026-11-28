@@ -108,3 +108,7 @@ Native hook pf1CreateActionUse installs per-instance _getConditionalParts wrappe
 ### Sheet rendering correction (1.52.2)
 
 The 1.52.1 user report showed no fields on the native loot/ammo Details tab. Observe renderApplicationV2 plus legacy and item-specific render hooks, resolve item/document/object, use window.content and specific tab-content selectors instead of generic data-tab navigation matches, then insert near the native ammo control or top of Details. Native document subtype getter is accepted alongside system.subType. Duplicate hooks are idempotent. The panel remains visible but read-only with Roll Bonuses active. API ammunition.sheetDiagnostic() returns the last eligible sheet render status, hook, item type, subtype, sheet class, and editability/error. Tests simulate V2 markup and hook arguments; exact live markup still requires confirmation.
+
+### Inactive legacy flag scope correction (1.52.3)
+
+Foundry V13 rejects Document.getFlag() for an inactive/uninstalled module scope, as observed in the live loot/ammo sheet error. Read own keys directly from document.flags and, if absent, document._source.flags. Call getFlag only for active module scopes. Missing legacy flags are normal; existing values are preserved for explicit migration even after Roll Bonuses is removed. No mutation of the legacy scope. Regression harness now throws on inactive getFlag, checks inactive/uninstalled migration and rendering, and verifies original flags survive saving. Live retest pending.

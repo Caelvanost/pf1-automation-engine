@@ -16,7 +16,16 @@ const apEligible=item=>item?.type==="ammo"||item?.type==="loot"&&
  (item.subType==="ammo"||item.system?.subType==="ammo");
 const apSupported=()=>game.release?.generation===13&&game.system?.id==="pf1"&&game.system?.version==="11.11"&&game.modules.get(AP_NS)?.active===true;
 const apEnabled=()=>apSupported()&&game.settings.get(AP_NS,"genericEnabled")===true&&game.settings.get(AP_NS,AP_SETTING)===true&&!game.modules.get(AP_RB)?.active;
-const apReadFlag=(item,ns,key)=>item?.getFlag?.(ns,key)??item?.flags?.[ns]?.[key];
+function apReadFlag(item,ns,key){
+ // Foundry v13 validates the scope in getFlag(), including on reads.
+ // Legacy flags survive module deactivation/uninstallation: inspect the
+ // stored document data without invoking getFlag on an inactive scope.
+ const prepared=item?.flags?.[ns],source=item?._source?.flags?.[ns];
+ if(prepared&&Object.hasOwn(prepared,key))return prepared[key];
+ if(source&&Object.hasOwn(source,key))return source[key];
+ if(game.modules.get(ns)?.active===true)return item?.getFlag?.(ns,key);
+ return undefined;
+}
 const apNumber=x=>Number.isSafeInteger(x)&&x>=0&&x<=100?x:
  typeof x==="string"&&/^\s*\+?\d+\s*$/.test(x)&&Number(x)<=100?Number(x):null;
 function apNormalize(raw){

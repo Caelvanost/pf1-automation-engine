@@ -1,3 +1,8 @@
+# 1.52.3 — Lecture des flags Roll Bonuses désactivé
+
+- Corrige l'exception Foundry V13 `Flag scope "ckl-roll-bonuses" is not valid or not currently active` observée en ouvrant Butin/Munitions. Lecture directe des flags du document (et de sa source si nécessaire) ; getFlag réservé aux modules actifs. Les anciennes valeurs restent importables après désactivation ou désinstallation, sans effacement.
+- Tests de régression : getFlag simulé refuse les scopes inactifs, lecture et rendu avec Roll Bonuses désactivé/absent, lecture source, sauvegarde PF1AE sans supprimer les flags historiques. Aucun changement de formule ou de consommation de munitions. Validation du rendu réel à confirmer.
+
 # 1.52.2 — Affichage des propriétés de munition dans les fiches PF1 V2
 
 - Corrige le signalement utilisateur : panneau absent sur Butin/Munitions. Écoute renderApplicationV2 et hooks spécifiques, priorité au contenu complet de la fenêtre, exclusion des onglets de navigation, insertion dans la vraie section Détails. Accepte le sous-type natif du document ou du modèle système. Le panneau reste visible en lecture seule lorsque Roll Bonuses est actif.
