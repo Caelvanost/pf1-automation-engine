@@ -1,4 +1,6 @@
-# PF1 Automation Engine v1.52.10
+# PF1 Automation Engine v1.52.11
+
+**Pénalités temporaires :** API `abilityPenalties` avec sources et groupes de non-cumul explicites, durée de jeu persistante et conservation du malus manuel natif. Configuration depuis les actions/cartes à intégrer ; voir [DAMAGE-RESOLUTION](docs/DAMAGE-RESOLUTION.md).
 
 **Dégâts de caractéristiques expérimentaux :** active le paramètre mondial des types et le moteur automatique des défenses, puis recharge. Configure des composantes distinctes dans l’action. Sur une carte mixte, le MJ actif désigné sélectionne un token, choisit le résultat et confirme séparément les PV et les caractéristiques. Le total natif mixte reste bloqué. Les sauvegardes et critiques sont arbitrés manuellement ; aucune automatisation du poison ou de ses répétitions. API `damageTypes`, `mixedDamage`, et limites dans [DAMAGE-RESOLUTION](docs/DAMAGE-RESOLUTION.md).
 

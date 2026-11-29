@@ -978,6 +978,201 @@ function abImmunity(actor,op){
   return {immune:null,reason:"unverified-ability-immunity"};
  return {immune:false};
 }
+
+ // Temporary ability penalties: one native manual total per ability, with
+ // explicit nonstacking groups and independent, persistent elapsed timers.
+ // A caller chooses the rules identity; no spell/feat-name heuristics.
+ const APN_FLAG="abilityPenaltySources";
+ const APN_UNITS={seconds:1,rounds:6,minutes:60,hours:3600};
+ const apnId=x=>typeof x==="string"&&/^[a-zA-Z0-9_.:-]{1,100}$/.test(x);
+ const apnDuration=d=>d&&Object.hasOwn(APN_UNITS,d.unit)&&Number.isSafeInteger(d.value)&&
+  d.value>0&&d.value*APN_UNITS[d.unit]<=31536000;
+ const apnSeconds=d=>d.value*APN_UNITS[d.unit];
+ const apnTimer=id=>typeof id==="string"&&/^ability-penalty:[a-zA-Z0-9_-]{1,80}$/.test(id);
+ const apnAvailable=()=>drAvailable()&&drChatLeader()&&
+  game.modules.get(DR_NS)?.api?.duration?.isAvailable?.()===true;
+ function apnState(actor){
+  const value=actor.getFlag?.(DR_NS,APN_FLAG)??actor.flags?.[DR_NS]?.[APN_FLAG];
+  if(value==null)return {schema:1,baseline:{},entries:[],completed:[]};
+  if(value.schema!==1||!value.baseline||Array.isArray(value.baseline)||
+     !Array.isArray(value.entries)||value.entries.length>64||
+     !Array.isArray(value.completed)||value.completed.length>64||
+     Object.entries(value.baseline).some(([k,v])=>!AB_KEYS.has(k)||!abInt(v))||
+     value.entries.some(e=>!e||!apnId(e.id)||!apnId(e.sourceKey)||!apnId(e.stackKey)||
+      !AB_KEYS.has(e.ability)||!Number.isSafeInteger(e.amount)||e.amount<1||e.amount>1000||
+      !apnDuration(e.duration)||!apnTimer(e.timerId)||!Object.hasOwn(value.baseline,e.ability))||
+     value.completed.some(e=>!e||!apnId(e.id)||typeof e.fingerprint!=="string"||e.fingerprint.length>1000)||
+     new Set([...value.entries,...value.completed].map(e=>e.id)).size!==value.entries.length+value.completed.length||
+     new Set(value.entries.map(e=>e.timerId)).size!==value.entries.length||
+     Object.keys(value.baseline).some(k=>!value.entries.some(e=>e.ability===k)))return null;
+  return {schema:1,baseline:{...value.baseline},entries:value.entries.map(e=>({...e,duration:{...e.duration}})),
+   completed:value.completed.map(e=>({...e}))};
+ }
+ function apnManaged(entries,ability){
+  const groups=new Map();
+  for(const entry of entries.filter(e=>e.ability===ability))
+   groups.set(entry.stackKey,Math.max(groups.get(entry.stackKey)??0,entry.amount));
+  return [...groups.values()].reduce((sum,n)=>sum+n,0);
+ }
+ function apnFingerprint(e){
+  return JSON.stringify([e.ability,e.amount,e.sourceKey,e.stackKey,apnSeconds(e.duration)]);
+ }
+ function apnRaw(actor,ability){
+  return abSource(actor)?.system?.abilities?.[ability];
+ }
+ function apnMatches(actor,state,ability){
+  const value=apnRaw(actor,ability)?.userPenalty;
+  return abInt(value)&&(!Object.hasOwn(state.baseline,ability)||
+   value===state.baseline[ability]+apnManaged(state.entries,ability));
+ }
+ function apnTarget(actor){
+  return actor?.documentName==="Actor"&&["character","npc"].includes(actor.type)&&
+   drTargetKind(actor)==="creature"&&drShortId(actor.uuid);
+ }
+ function apnInput(data){
+  if(!apnId(data?.id)||!apnId(data.sourceKey)||!AB_KEYS.has(data.ability)||
+     !Number.isSafeInteger(data.amount)||data.amount<1||data.amount>1000||
+     !apnDuration(data.duration)||data.stackKey!=null&&!apnId(data.stackKey))return null;
+  return {id:data.id,sourceKey:data.sourceKey,stackKey:data.stackKey??data.sourceKey,
+   ability:data.ability,amount:data.amount,duration:{value:data.duration.value,unit:data.duration.unit}};
+ }
+ function apnPlan({actor,...data}={}){
+  if(!apnTarget(actor))return drFail("unsupported-ability-target");
+  const e=apnInput(data),state=apnState(actor);
+  if(!e)return drFail("invalid-penalty-source");
+  if(!state)return drFail("invalid-penalty-ledger");
+  const prior=state.entries.find(x=>x.id===e.id),completed=state.completed.find(x=>x.id===e.id);
+  if(prior||completed){
+   const fingerprint=prior?apnFingerprint(prior):completed.fingerprint;
+   return fingerprint===apnFingerprint(e)?{supported:true,duplicate:true,id:e.id}:drFail("penalty-source-conflict");
+  }
+  if(state.entries.length>=64)return drFail("penalty-ledger-full");
+  if(!apnMatches(actor,state,e.ability))return drFail("manual-penalty-conflict");
+  const raw=apnRaw(actor,e.ability),before=raw.userPenalty;
+  const immunity=abImmunity(actor,{ability:e.ability,kind:"penalty"});
+  if(immunity.immune===null)return drFail(immunity.reason);
+  if(immunity.immune===true)return {supported:true,immune:true,entry:e,before,after:before};
+  if(!Number.isSafeInteger(raw.value)||raw.value<=0)return drFail("unverified-or-absent-ability");
+  const baseline=state.baseline[e.ability]??before;
+  const managed=apnManaged([...state.entries,e],e.ability),after=baseline+managed;
+  // Conservative admission check, not a replacement for PF1 derived
+  // statistics. The exact combined loss/penalty floor is the next milestone.
+  // Never admit a newly increased total that could exhaust a known score.
+  const prepared=actor.system?.abilities?.[e.ability];
+  if(!abInt(raw.drain)||!abInt(raw.damage)||!Number.isSafeInteger(prepared?.total)||
+     after>before&&after>=Math.min(raw.value-raw.drain,prepared.total)-raw.damage)
+   return drFail("penalty-floor-requires-review");
+  return {supported:true,entry:e,before,after,baseline,managed};
+ }
+ async function apnCommit(actor,state,ability,value){
+  const path="flags."+DR_NS+"."+APN_FLAG;
+  const field="system.abilities."+ability+".userPenalty";
+  await actor.update({[path]:state,[field]:value});
+  const stored=apnState(actor);
+  if(!stored||JSON.stringify(stored)!==JSON.stringify(state)||apnRaw(actor,ability)?.userPenalty!==value)
+   return drFail("penalty-update-unconfirmed");
+  return {supported:true};
+ }
+ function apnComplete(state,e){
+  state.completed=[...state.completed,{id:e.id,fingerprint:apnFingerprint(e)}].slice(-64);
+ }
+ async function apnApply(args={}){
+  if(!apnAvailable())return drFail("penalty-engine-disabled");
+  const actor=args.actor;
+  if(!apnTarget(actor)||typeof actor.update!=="function")return drFail("unsupported-ability-target");
+  if(AB_BUSY.has(actor.uuid))return drFail("ability-update-busy");
+  AB_BUSY.add(actor.uuid);
+  try{
+   const plan=apnPlan(args);
+   if(!plan.supported||plan.duplicate)return plan;
+   const state=apnState(actor),e=plan.entry;
+   if(plan.immune){
+    apnComplete(state,e);
+    const saved=await apnCommit(actor,state,e.ability,plan.before);
+    return saved.supported?{...plan,applied:false}:saved;
+   }
+   const random=globalThis.foundry?.utils?.randomID?.();
+   const timerId="ability-penalty:"+random;
+   if(typeof random!=="string"||!apnTimer(timerId))return drFail("penalty-timer-unavailable");
+   const duration=game.modules.get(DR_NS).api.duration;
+   if(duration.listTimers().some(t=>t.id===timerId))return drFail("penalty-timer-conflict");
+   // Schedule first: an uncertain actor write still has an expiry record.
+   // The expiry callback never waits on the actor lock, avoiding a queue
+   // cycle; missing entries on expiry are harmless orphaned timers.
+   await duration.schedule({id:timerId,penaltyActorUuid:actor.uuid,penaltyId:e.id,duration:e.duration});
+   if(!apnAvailable()||!apnMatches(actor,state,e.ability))return drFail("penalty-update-unconfirmed");
+   state.baseline[e.ability]=plan.baseline;
+   state.entries.push({...e,timerId});
+   const saved=await apnCommit(actor,state,e.ability,plan.after);
+   return saved.supported?{...plan,applied:true,timerId}:saved;
+  }catch(error){console.warn("[PF1AE][Ability penalties] Apply unconfirmed",error);return drFail("penalty-update-unconfirmed");}
+  finally{AB_BUSY.delete(actor.uuid);}
+ }
+ async function apnRemove({actor,id,timerId=null,fromTimer=false}={}){
+  // Existing effects must be able to expire when the optional HP-defense
+  // switch is disabled. The duration manager still enforces elected GM.
+  if(!drChatLeader()||!apnTarget(actor)||typeof actor.update!=="function"||!apnId(id))
+   return drFail("penalty-gm-required");
+  if(AB_BUSY.has(actor.uuid))return drFail("ability-update-busy");
+  AB_BUSY.add(actor.uuid);
+  let cancel=null;
+  try{
+   const state=apnState(actor);
+   if(!state)return drFail("invalid-penalty-ledger");
+   const e=state.entries.find(x=>x.id===id);
+   if(!e)return {supported:true,removed:false};
+   if(fromTimer&&e.timerId!==timerId)return {supported:true,removed:false};
+   if(!apnMatches(actor,state,e.ability))return drFail("manual-penalty-conflict");
+   state.entries=state.entries.filter(x=>x.id!==id);
+   const after=state.baseline[e.ability]+apnManaged(state.entries,e.ability);
+   if(!state.entries.some(x=>x.ability===e.ability))delete state.baseline[e.ability];
+   apnComplete(state,e);
+   const saved=await apnCommit(actor,state,e.ability,after);
+   if(!saved.supported)return saved;
+   cancel=fromTimer?null:e.timerId;
+   return {supported:true,removed:true,id,after};
+  }catch(error){console.warn("[PF1AE][Ability penalties] Removal unconfirmed",error);return drFail("penalty-update-unconfirmed");}
+  finally{
+   AB_BUSY.delete(actor.uuid);
+   if(cancel)try{await game.modules.get(DR_NS).api.duration.cancelTimer(cancel);}catch(error){
+    // Orphan timer will later observe the removed entry and do nothing.
+    console.warn("[PF1AE][Ability penalties] Timer cancellation unconfirmed",error);
+   }
+  }
+ }
+ function apnList(actor){
+  if(!apnTarget(actor))return drFail("unsupported-ability-target");
+  const state=apnState(actor);
+  if(!state)return drFail("invalid-penalty-ledger");
+  let timers=[];
+  try{timers=game.modules.get(DR_NS)?.api?.duration?.listTimers?.()??[];}catch(_){}
+  return {supported:true,baseline:state.baseline,entries:state.entries.map(e=>{
+   const timer=timers.find(t=>t.id===e.timerId&&t.penaltyActorUuid===actor.uuid&&t.penaltyId===e.id);
+   return {...e,remainingSeconds:timer?.remainingSeconds??null,due:timer?.due??null,
+    timerMissing:!timer,manualConflict:!apnMatches(actor,state,e.ability)};
+  })};
+ }
+ // Explicit GM recovery after a sheet edit. No guessing whether the edit
+ // was a new baseline or an intended replacement of the combined total.
+ async function apnRebase({actor,ability,baseline,confirmed=false}={}){
+  if(!drChatLeader()||!apnTarget(actor)||!AB_KEYS.has(ability)||!abInt(baseline)||confirmed!==true)
+   return drFail("invalid-penalty-rebase");
+  if(AB_BUSY.has(actor.uuid))return drFail("ability-update-busy");
+  AB_BUSY.add(actor.uuid);
+  try{
+   const state=apnState(actor),raw=apnRaw(actor,ability);
+   if(!state||!Object.hasOwn(state.baseline,ability)||!abInt(raw?.userPenalty))return drFail("invalid-penalty-ledger");
+   const after=baseline+apnManaged(state.entries,ability);
+   if(!Number.isSafeInteger(after)||after>raw.userPenalty&&
+      after>=Math.min(raw.value-raw.drain,actor.system?.abilities?.[ability]?.total??0)-raw.damage)
+    return drFail("penalty-floor-requires-review");
+   state.baseline[ability]=baseline;
+   const saved=await apnCommit(actor,state,ability,after);
+   return saved.supported?{...saved,after}:saved;
+  }catch(error){return drFail("penalty-update-unconfirmed");}
+  finally{AB_BUSY.delete(actor.uuid);}
+ }
+
 function abPreview({actor,operations,confirmUnknownImmunity=false}={}){
  const ops=abOperations(operations),raw=abSource(actor);
  if(!ops)return drFail("invalid-ability-operations");
@@ -985,6 +1180,11 @@ function abPreview({actor,operations,confirmUnknownImmunity=false}={}){
     drTargetKind(actor)!=="creature")return drFail("unsupported-ability-target");
  const rows=[],updates={};
  for(const op of ops){
+  if(op.kind==="penalty"){
+   const ledger=apnState(actor);
+   if(!ledger)return drFail("invalid-penalty-ledger");
+   if(Object.hasOwn(ledger.baseline,op.ability))return drFail("managed-ability-penalty");
+  }
   const field=AB_FIELDS[op.kind],ability=raw.system.abilities[op.ability];
   const before=ability?.[field];
   if(!abInt(before))return drFail("unverified-native-ability-field");
@@ -1290,6 +1490,20 @@ Hooks.once("init",()=>{
 Hooks.once("ready",()=>{
  const mod=game.modules.get(DR_NS);if(!mod)return;mod.api??={};
  mod.api.abilityDamage=Object.freeze({isAvailable:drAvailable,preview:abPreview,apply:abApply});
+ mod.api.abilityPenalties=Object.freeze({
+  isAvailable:apnAvailable,preview:apnPlan,apply:apnApply,list:apnList,
+  remove:args=>apnRemove({...args,fromTimer:false}),
+  rebase:apnRebase,
+  _expireTimer:async timer=>{
+   if(!apnTimer(timer?.id)||!apnId(timer.penaltyId)||!drShortId(timer.penaltyActorUuid))
+    throw Error("Invalid ability penalty timer");
+   const actor=await fromUuid(timer.penaltyActorUuid);
+   if(!actor||actor.uuid!==timer.penaltyActorUuid)throw Error("Penalty Actor unavailable");
+   const result=await apnRemove({actor,id:timer.penaltyId,timerId:timer.id,fromTimer:true});
+   if(!result.supported)throw Error(result.reason);
+   return result;
+  }
+ });
  mod.api.mixedDamage=Object.freeze({isAvailable:drChatAvailable,preview:drChatPreview,apply:drChatApply});
  mod.api.damageTypes=Object.freeze({
   isAvailable:()=>drTypeEnabled()&&DR_TYPE_STATUS.status==="registered",

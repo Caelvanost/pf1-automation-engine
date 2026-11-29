@@ -1,6 +1,6 @@
 # Roadmap — PF1 Automation Engine
 
-**Révision : 29 novembre 2026 — référence v1.52.10 (publication à vérifier)**
+**Révision : 29 novembre 2026 — référence v1.52.11 (publication à vérifier)**
 
 Ce document est la référence de planification du projet. Les numéros de versions à venir sont prévisionnels ; les correctifs peuvent les décaler. Le [CHANGELOG](CHANGELOG.md) décrit les changements effectivement livrés, le [README](README.md) l'utilisation du module.
 
@@ -72,9 +72,9 @@ Le cahier de tests A à K (106 scénarios) couvre les versions 1.51.x et 1.52.0.
 | 1.52.7 | Conservation des identifiants Argent / Argent alchimique | Implémentée — validation du rendu requise |
 | 1.52.8 | Détection native des types de créatures (correctif I02) | Publiée — retest différé |
 | 1.52.9 | Registre natif expérimental des dégâts de caractéristiques (12 types) | Publiée — rendu natif à valider |
-| 1.52.10 | Affaiblissements depuis les cartes de chat (PV séparés, adjudication explicite des sauvegardes, immunités et permissions) | Implémentée — validation en jeu requise |
-| 1.52.11 | Pénalités par source et durée | Prochaine étape de fond |
-| 1.52.12 | Seuils critiques de caractéristiques | À développer |
+| 1.52.10 | Affaiblissements depuis les cartes de chat (PV séparés, adjudication explicite des sauvegardes, immunités et permissions) | Publiée — validation en jeu requise |
+| 1.52.11 | Pénalités par source et durée (API, cumul explicite, gestionnaire de durée natif du module) | Implémentée — intégration aux actions et validation requises |
+| 1.52.12 | Seuils critiques de caractéristiques | Prochaine étape de fond |
 | 1.52.13 | Restauration et récupération naturelle | À développer |
 
 - [ ] Confirmer l'affichage du panneau Butin/Munitions, la sauvegarde et la persistance après F5 avec Roll Bonuses désactivé.
@@ -333,6 +333,6 @@ Architecture cible : PF1AE rassemble dégâts, bonus, conditions, événements, 
 
 ## 14. Prochaine action
 
-Campagne A–K : 62/106 validés, groupes A à F et H04 confirmés. La 1.52.10 implémente l’application séparée depuis les cartes, avec adjudication explicite des sauvegardes et critiques par le MJ, sans déduire automatiquement le résultat. Valider d’abord le registre dans le sélecteur, une action mixte PV/caractéristiques, une immunité et la répétition d’un clic ; reprendre ensuite I/J/K selon les fonctionnalités disponibles. Pénalités, seuils et repos restent planifiés. Les cas G/H et Argent / Argent alchimique restent indépendants. Une fiche dédiée aux objets inanimés reste proposée, à étudier avant de choisir entre modèle personnalisé et fiche de PNJ (pas encore implémentée). Prochain développement de fond : pénalités par source et durée (1.52.11).
+Campagne A–K : 62/106 validés, groupes A à F et H04 confirmés. La 1.52.10 implémente l’application séparée depuis les cartes, avec adjudication explicite des sauvegardes et critiques par le MJ, sans déduire automatiquement le résultat. Valider d’abord le registre dans le sélecteur, une action mixte PV/caractéristiques, une immunité et la répétition d’un clic ; reprendre ensuite I/J/K selon les fonctionnalités disponibles. Pénalités, seuils et repos restent planifiés. Les cas G/H et Argent / Argent alchimique restent indépendants. Une fiche dédiée aux objets inanimés reste proposée, à étudier avant de choisir entre modèle personnalisé et fiche de PNJ (pas encore implémentée). La 1.52.11 ajoute le service de pénalités temporaires ; intégration aux actions/cartes encore à réaliser. Prochain développement de fond : seuils critiques de caractéristiques (1.52.12), puis restauration/repos. Regrouper les essais en jeu plutôt que demander des macros intermédiaires.
 
 Mettre à jour cette roadmap à chaque évolution de périmètre ou clôture de jalon.

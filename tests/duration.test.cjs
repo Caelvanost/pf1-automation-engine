@@ -141,6 +141,26 @@ async function test(){
   await f5.api().schedule({id:'script',itemUuid:item.uuid,scriptId:'sync',scriptCategory:'use',duration:{value:6,unit:'seconds'}});
   await f5.tick(6);assert.equal(scriptRuns,1);
 
+  // New declarative penalty timer target uses the same world/combat
+  // projection, retains a due record on failure, and survives reload.
+  const penalized={uuid:'Actor.penalty',documentName:'Actor',type:'npc'};
+  f5.docs.set(penalized.uuid,penalized);
+  let penaltyCalls=0,failPenalty=true;
+  const penaltyService={async _expireTimer(timer){
+    assert.equal(timer.penaltyActorUuid,penalized.uuid);assert.equal(timer.penaltyId,'ray1');
+    penaltyCalls++;if(failPenalty)throw Error('manual conflict');
+  }};
+  f5.game.modules.get(NS).api.abilityPenalties=penaltyService;
+  assert.equal(f5.api().isAvailable(),true);
+  await f5.api().schedule({id:'ability-penalty:test1',penaltyActorUuid:penalized.uuid,penaltyId:'ray1',duration:{value:1,unit:'rounds'}});
+  await f5.tick(6);assert.equal(penaltyCalls,1);
+  assert.equal(f5.api().listTimers().find(t=>t.id==='ability-penalty:test1').due,true);
+  const penaltyReload=harness({storage:f5.storage,docs:f5.docs,clock:f5.clock,combats:f5.combats,users:f5.users});
+  penaltyReload.game.modules.get(NS).api.abilityPenalties=penaltyService;failPenalty=false;
+  await penaltyReload.start();assert.equal(penaltyCalls,2);
+  assert.equal(penaltyReload.api().listTimers().length,0);
+  await assert.rejects(()=>f5.api().schedule({id:'ability-penalty:bad',effectUuid:g.uuid,duration:{value:1,unit:'rounds'}}),/réservé/);
+  await assert.rejects(()=>f5.api().schedule({id:'bad',penaltyActorUuid:penalized.uuid,penaltyId:'ray1',duration:{value:1,unit:'rounds'}}),/invalide/);
   // 7. Only elected GM can write; offline GM blocked, and invalid input rejected.
   const assistant=harness({storage:f5.storage,docs:f5.docs,clock:f5.clock,combats:f5.combats,users:f5.users,user:f5.users[1]});
   await assistant.start();

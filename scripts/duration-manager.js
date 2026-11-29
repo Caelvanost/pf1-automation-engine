@@ -61,8 +61,9 @@ function durationSeconds(duration) {
   return seconds;
 }
 function durationTargetKind(data) {
-  const kinds=['effectUuid','effectGroupId','itemUuid'].filter(key=>data[key]!=null);
-  if (kinds.length!==1) throw Error('Une seule cible est autorisée : effet, groupe OU script PF1.');
+  const kinds=['effectUuid','effectGroupId','itemUuid','penaltyActorUuid'].filter(key=>data[key]!=null);
+  if (kinds.length!==1) throw Error('Une seule cible est autorisée : effet, groupe, script PF1 OU pénalité de caractéristique.');
+  if ((data.id?.startsWith?.('ability-penalty:')||data.penaltyId!=null)&&kinds[0]!=='penaltyActorUuid') throw Error('Identifiant réservé aux pénalités.');
   return kinds[0];
 }
 function durationFindScript(item, data) {
@@ -80,6 +81,17 @@ function durationFindScript(item, data) {
 }
 async function durationTarget(data) {
   const kind=durationTargetKind(data);
+  if (kind==='penaltyActorUuid') {
+    if (!durationEnabled() || !/^ability-penalty:[a-zA-Z0-9_-]{1,80}$/.test(data.id) ||
+        !durationString(data.penaltyActorUuid,400) || !/^[a-zA-Z0-9_.:-]{1,100}$/.test(data.penaltyId??''))
+      throw Error('Cible de pénalité invalide.');
+    const actor=await fromUuid(data.penaltyActorUuid);
+    if(actor?.documentName!=='Actor'||actor.uuid!==data.penaltyActorUuid||
+       !['character','npc'].includes(actor.type)||
+       typeof game.modules.get(DURATION_NS)?.api?.abilityPenalties?._expireTimer!=='function')
+      throw Error('Acteur ou moteur de pénalités indisponible.');
+    return {penaltyActorUuid:actor.uuid,penaltyId:data.penaltyId};
+  }
   if (kind==='effectUuid') {
     if (!durationString(data.effectUuid,400)) throw Error('UUID effet invalide.');
     const doc=await fromUuid(data.effectUuid);
@@ -148,6 +160,12 @@ function durationProject(timer,now,combat,ignoreCombatId=null) {
 }
 async function durationExpire(timer) {
   if (!durationLeader() || !durationEnabled()) throw Error('MJ responsable indisponible.');
+  if (timer.penaltyActorUuid) {
+    const api=game.modules.get(DURATION_NS)?.api?.abilityPenalties;
+    if(typeof api?._expireTimer!=='function')throw Error('Moteur de pénalités indisponible.');
+    await api._expireTimer(timer);
+    return;
+  }
   if (timer.effectGroupId) {
     const api=game.modules.get(DURATION_NS)?.api?.effectGroups;
     if (!api?.expireGroup) throw Error('Gestionnaire de groupes indisponible.');
@@ -265,6 +283,7 @@ Hooks.once('ready',()=>{
   const mod=game.modules.get(DURATION_NS);
   mod.api ??= {};
   mod.api.duration=Object.freeze({
+    isAvailable:()=>durationEnabled()&&durationLeader(),
     schedule:durationSchedule,
     scheduleEffect:durationSchedule,
     extendTimer:durationExtend,

@@ -811,6 +811,73 @@ const abp=(a,operations,extra={})=>ab.preview({actor:a,operations,...extra});
   game.user={isGM:true};
  }
 
- console.log('PASS ability damage and mixed chat: native fields, immunities, permissions, independent HP/ability application, receipts and local concurrency');
+
+ // Per-source penalty ledger, with exact native manual field and existing
+ // duration service. Each occurrence keeps its own deadline.
+ {
+  const service=mod.api.abilityPenalties;
+  game.user={isGM:true,id:'gm1',active:true};game.users=[game.user];
+  const target=mkAbility('humanoid');target.documentName='Actor';
+  target.system.abilities.str.userPenalty=1;
+  const timers=new Map();let sequence=0;
+  ctx.foundry={utils:{randomID:()=>'t'+(++sequence)}};
+  ctx.fromUuid=async uuid=>uuid===target.uuid?target:null;
+  mod.api.duration={
+   isAvailable:()=>true,listTimers:()=>[...timers.values()],
+   async schedule(data){timers.set(data.id,{...data,remainingSeconds:6*data.duration.value,due:false});return data.id;},
+   async cancelTimer(id){timers.delete(id);}
+  };
+  const make=(id,amount,sourceKey='ray',value=2,extra={})=>({actor:target,id,sourceKey,ability:'str',amount,duration:{value,unit:'rounds'},...extra});
+  assert.equal(service.isAvailable(),true);
+  assert.equal(service.preview(make('weak',2)).after,3);
+  assert.equal(target.writes,0);
+  const weak=await service.apply(make('weak',2));assert.equal(weak.applied,true);
+  const strong=await service.apply(make('strong',4,'ray',1));assert.equal(strong.applied,true);
+  assert.equal(target.system.abilities.str.userPenalty,5,'same group keeps maximum');
+  const other=await service.apply(make('other',2,'curse'));assert.equal(other.applied,true);
+  assert.equal(target.system.abilities.str.userPenalty,7,'different groups add');
+  assert.equal((await service.apply(make('other',2,'curse'))).duplicate,true);
+  assert.equal((await service.apply(make('other',3,'curse'))).reason,'penalty-source-conflict');
+  assert.equal(abp(target,[op('str','penalty',0,'set')]).reason,'managed-ability-penalty');
+  assert.equal(target.system.abilities.str.damage,0);assert.equal(target.system.abilities.str.drain,0);
+  assert.equal(target.system.abilities.str.value,12);
+  assert.equal(service.list(target).entries.length,3);
+  const expiry=timers.get(strong.timerId);
+  await service._expireTimer({...expiry,id:'ability-penalty:wrong'});
+  assert.equal(target.system.abilities.str.userPenalty,7,'wrong timer cannot expire a source');
+  await service._expireTimer(expiry);timers.delete(strong.timerId);
+  assert.equal(target.system.abilities.str.userPenalty,5,'weaker source resumes');
+  assert.equal((await service.apply(make('strong',4,'ray',1))).duplicate,true,'expired request not reapplied');
+  target.system.abilities.str.userPenalty=6;
+  assert.equal(service.list(target).entries.every(e=>e.manualConflict),true);
+  assert.equal((await service.remove({actor:target,id:'other'})).reason,'manual-penalty-conflict');
+  await assert.rejects(service._expireTimer(timers.get(weak.timerId)),/manual-penalty-conflict/);
+  assert.equal((await service.rebase({actor:target,ability:'str',baseline:2,confirmed:true})).after,6);
+  assert.equal((await service.remove({actor:target,id:'other'})).after,4);
+  assert.equal(timers.has(other.timerId),false);
+  settings.set('automaticDamageDefenses',false);
+  await service._expireTimer(timers.get(weak.timerId));timers.delete(weak.timerId);
+  assert.equal(target.system.abilities.str.userPenalty,2,'manual baseline preserved even with damage engine disabled');
+  settings.set('automaticDamageDefenses',true);
+  assert.equal(service.list(target).entries.length,0);
+  assert.equal(service.preview(make('floor',20)).reason,'penalty-floor-requires-review');
+  assert.equal(service.preview(make('bad',1,'x',0)).reason,'invalid-penalty-source');
+  target.system.traits.di.standard=['abilityPenalty'];
+  assert.equal((await service.apply(make('immune',2))).immune,true);assert.equal(timers.size,0);
+  target.system.traits.di.standard=[];
+  const uncertain=target.update.bind(target);
+  target.update=async()=>{throw Error('uncertain');};
+  assert.equal((await service.apply(make('uncertain',1))).reason,'penalty-update-unconfirmed');
+  assert.equal(timers.size,1,'orphan timer preserved after uncertain write');
+  target.update=uncertain;
+  await service._expireTimer([...timers.values()][0]);timers.clear();
+  assert.equal(target.system.abilities.str.userPenalty,2);
+  game.user={isGM:false,id:'player'};
+  assert.equal((await service.apply(make('denied',1))).reason,'penalty-engine-disabled');
+  delete mod.api.duration;delete game.users;delete ctx.fromUuid;delete ctx.foundry;
+  game.user={isGM:true};
+ }
+
+ console.log('PASS ability damage, mixed chat and source penalties: native fields, immunity, independent application, stacking, expiration and receipts');
 })().catch(error=>{console.error(error);process.exitCode=1;});
 console.log('PASS damage resolution: native traits, material DR, per-hit maximum RD/ER, immunity, vulnerability, ratio, conflict, manual fallback');
