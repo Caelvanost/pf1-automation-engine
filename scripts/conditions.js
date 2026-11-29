@@ -123,6 +123,10 @@ function owned(e,actor){
 // their native status from unrelated manual setCondition calls. Track states
 // remain in the native track engine (not supported by this generic router).
 function protectedStatus(e,actor){
+ // Ability thresholds have no originating Item; still protect their
+ // exact native status document from unrelated manual native toggles.
+ const threshold=api()?.abilityThresholds?._protectedStatus?.(e,actor);
+ if(threshold)return threshold;
  const f=owned(e,actor);if(f)return f.conditionId;
  const sourceItemUuid=flag(e,"sourceItemUuid"),outcomeId=flag(e,"outcomeId");
  if(!sourceItemUuid||!outcomeId||e.origin!==sourceItemUuid||e.parent?.uuid!==actor?.uuid||

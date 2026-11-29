@@ -82,6 +82,10 @@
       "ExperimentalAbilityDamageTypes": {
         "Name": "Types de dégâts de caractéristiques (expérimental)",
         "Hint": "Ajoute les affaiblissements et diminutions au sélecteur natif après rechargement. Application séparée depuis le chat par le MJ actif désigné ; les sauvegardes et critiques sont arbitrés manuellement. Expérimental, à valider dans PF1 11.11."
+      },
+      "AutomaticAbilityThresholds": {
+        "Name": "États automatiques aux seuils de caractéristiques (expérimental)",
+        "Hint": "Détecte les affaiblissements et diminutions critiques à partir des valeurs préparées PF1. Applique une source d’inconscience ou d’immobilité distincte et l’état Mort natif si nécessaire. Requiert le routeur des états, incompatible avec Improved Conditions actif. Rechargement requis ; valider en jeu avant utilisation."
       }
     },
     "Range": {

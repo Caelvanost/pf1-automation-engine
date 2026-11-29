@@ -82,6 +82,10 @@
       "ExperimentalAbilityDamageTypes": {
         "Name": "Ability damage types (experimental)",
         "Hint": "Adds ability damage and drain to the native selector after reload. Separate chat application by the elected active GM; saves and critical outcomes are manually adjudicated. Experimental, requires live PF1 11.11 validation."
+      },
+      "AutomaticAbilityThresholds": {
+        "Name": "Automatic critical ability states (experimental)",
+        "Hint": "Detects critical ability damage and drain from prepared PF1 scores. Applies separate unconscious or immobilized sources and native Dead as needed. Requires the condition router, incompatible with active Improved Conditions. Reload required; validate in play before use."
       }
     },
     "Range": {

@@ -878,6 +878,91 @@ const abp=(a,operations,extra={})=>ab.preview({actor:a,operations,...extra});
   game.user={isGM:true};
  }
 
- console.log('PASS ability damage, mixed chat and source penalties: native fields, immunity, independent application, stacking, expiration and receipts');
+
+ // Ability damage threshold != ability drain zero, and penalties do not
+ // make a creature unconscious or dead. Use the observed prepared
+ // undrained native score rather than a guessed derived modifier.
+ {
+  const service=mod.api.abilityThresholds,setting='automaticAbilityThresholds';
+  const native=(id,statuses=[])=>({id,name:id,texture:'icons/svg/aura.svg',statuses});
+  const registry=new Map([['unconscious',native('unconscious',['helpless'])],
+   ['immobilized',native('immobilized')],['dead',native('dead')]]);
+  ctx.pf1={registry:{conditions:registry}};
+  mod.api.healthConditions={nativeRouterAvailable:()=>true};
+  game.user={isGM:true,id:'gm1',active:true};game.users=[game.user];
+  const target=mkAbility('humanoid');target.documentName='Actor';target.name='Threshold';
+  for(const a of Object.values(target.system.abilities))a.undrained=12;
+  const base=target.system.abilities;
+  target.effects=[];target.statuses=new Set();let nextEffect=0;
+  let deathCalls=0;
+  const refresh=()=>{
+   target.statuses=new Set([...target.effects].filter(e=>!e.disabled).flatMap(e=>[...e.statuses]));
+  };
+  const makeEffect=data=>{
+   const e={...data,id:'e'+(++nextEffect),parent:target,statuses:new Set(data.statuses),
+    getFlag(scope,key){return this.flags?.[scope]?.[key];}};
+   target.effects.push(e);refresh();return e;
+  };
+  target.getConditionImmunities=()=>new Set();
+  target.createEmbeddedDocuments=async(kind,rows)=>{assert.equal(kind,'ActiveEffect');return rows.map(makeEffect);};
+  target.deleteEmbeddedDocuments=async(kind,ids)=>{assert.equal(kind,'ActiveEffect');target.effects=target.effects.filter(e=>!ids.includes(e.id));refresh();};
+  target.setCondition=async(id,options)=>{assert.equal(id,'dead');assert.equal(options.overlay,true);
+   deathCalls++;makeEffect({statuses:['dead'],flags:{}});};
+  assert.equal(settings.get(setting),false);
+  base.str.damage=12;
+  assert.equal(service.preview(target).wanted[0],'unconscious');
+  assert.equal((await service.reconcile(target)).reason,'ability-thresholds-unavailable');
+  settings.set(setting,true);
+  assert.equal(service.isAvailable(),true);
+  const external=makeEffect({statuses:['unconscious','helpless'],flags:{},origin:'Actor.other.Item.sleep'});
+  let result=await service.reconcile(target);
+  assert.equal(result.supported,true);assert.equal(result.created[0],'unconscious');
+  assert.equal(target.effects.length,2);
+  const owned=target.effects.find(e=>e!==external);
+  assert.equal(service._protectedStatus(owned,target),'unconscious');
+  assert.equal(service._protectedStatus(external,target),null);
+  assert.equal((await service.reconcile(target)).created.length,0);
+  base.wis.damage=12;base.str.damage=11;
+  assert.equal((await service.reconcile(target)).removed,0,'another threshold preserves unconsciousness');
+  base.wis.damage=0;
+  assert.equal((await service.reconcile(target)).removed,1);
+  assert.equal(target.effects.length,1);assert.equal(target.effects[0],external);
+  assert.equal(target.statuses.has('unconscious'),true,'external source preserved');
+  base.str.damage=0;
+  base.dex.drain=12;base.dex.total=0;
+  assert.deepEqual([...service.preview(target).wanted],['immobilized']);
+  result=await service.reconcile(target);
+  assert.equal(result.created[0],'immobilized');
+  assert.equal(target.statuses.has('paralyzed'),false);
+  base.dex.drain=0;base.dex.total=12;base.dex.damage=12;
+  result=await service.reconcile(target);
+  assert.equal(result.created[0],'unconscious','Dex damage uses unconscious threshold');
+  assert.equal(target.statuses.has('immobilized'),false);
+  base.dex.damage=0;base.dex.userPenalty=25;
+  result=await service.reconcile(target);
+  assert.equal(result.rows.find(row=>row.ability==='dex').penaltyExceedsLimit,true);
+  assert.equal(result.rows.find(row=>row.ability==='dex').penaltyLimit,11);
+  assert.equal(result.wanted.length,0);assert.equal(deathCalls,0);
+  assert.equal(base.dex.userPenalty,25,'diagnostic does not rewrite manual penalties');
+  base.dex.userPenalty=0;
+  base.con.value=0;base.con.undrained=0;base.con.total=0;
+  assert.equal(service.preview(target).dead,false,'nonability is not death');
+  base.con.value=12;base.con.undrained=12;base.con.total=8;base.con.drain=4;base.con.damage=8;
+  result=await service.reconcile(target);
+  assert.equal(result.dead,true);assert.equal(deathCalls,1);assert.equal(target.statuses.has('dead'),true);
+  assert.equal(target.system.attributes.hp.value,40,'death does not invent an HP delta');
+  base.con.drain=0;base.con.damage=0;base.con.total=12;
+  result=await service.reconcile(target);assert.equal(result.dead,false);
+  assert.equal(deathCalls,1);assert.equal(target.statuses.has('dead'),true,'restoring score is not resurrection');
+  base.str.damage=12;delete base.str.undrained;
+  assert.equal(service.preview(target).reason,'unverified-ability-threshold');
+  assert.equal((await service.reconcile(target)).supported,false);
+  assert.equal(target.effects.includes(external),true);
+  settings.set(setting,false);
+  delete mod.api.healthConditions;delete ctx.pf1;delete game.users;
+  game.user={isGM:true};
+ }
+
+ console.log('PASS ability damage, mixed chat, source penalties and critical thresholds: native fields, immunity, independent application, stacking, expiration and receipts');
 })().catch(error=>{console.error(error);process.exitCode=1;});
 console.log('PASS damage resolution: native traits, material DR, per-hit maximum RD/ER, immunity, vulnerability, ratio, conflict, manual fallback');

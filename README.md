@@ -1,4 +1,6 @@
-# PF1 Automation Engine v1.52.11
+# PF1 Automation Engine v1.52.12
+
+**Seuils critiques expérimentaux :** option mondiale désactivée par défaut, détecte les pertes critiques d’après les valeurs natives préparées, ajoute des états distincts et ne retire jamais automatiquement Mort. L’immobilité de Dextérité est un indicateur (restrictions d’action/déplacement à venir). API `abilityThresholds` ; validation en jeu nécessaire.
 
 **Pénalités temporaires :** API `abilityPenalties` avec sources et groupes de non-cumul explicites, durée de jeu persistante et conservation du malus manuel natif. Configuration depuis les actions/cartes à intégrer ; voir [DAMAGE-RESOLUTION](docs/DAMAGE-RESOLUTION.md).
 

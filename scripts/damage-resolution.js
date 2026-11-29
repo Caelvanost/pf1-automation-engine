@@ -1474,8 +1474,180 @@ async function abApply({actor,operations,requestId,confirmUnknownImmunity=false}
   parent.append(panel);
  }
 
+
+ // Critical ability thresholds, based on native prepared undrained score
+ // and persisted loss fields. Ability damage is NOT a reduced base score.
+ // Penalties alone never establish an unconscious/dead threshold.
+ const ABT_SETTING="automaticAbilityThresholds",ABT_FLAG="abilityThresholdSource";
+ const ABT_BUSY=new Set(),ABT_DIRTY=new Set(),ABT_LAST=new Map();
+ function abtPreview(actor){
+  if(!actor||!["character","npc"].includes(actor.type)||drTargetKind(actor)!=="creature")
+   return drFail("unsupported-ability-target");
+  const raw=abSource(actor)?.system?.abilities,prepared=actor.system?.abilities;
+  if(!raw||!prepared)return drFail("unverified-native-ability-field");
+  const rows=[],issues=[],wanted=new Set();let death=false;
+  for(const ability of AB_KEYS){
+   const a=raw[ability],p=prepared[ability];
+   if(!a||!abInt(a.damage)||!abInt(a.drain)||!abInt(a.userPenalty)){
+    issues.push({ability,reason:"unverified-native-ability-field"});continue;
+   }
+   // A missing score is not a zeroed score. No positive loss -> no
+   // threshold to establish, even for an absent nonability.
+   if(a.damage===0&&a.drain===0&&a.userPenalty===0)continue;
+   if(!Number.isSafeInteger(a.value)||a.value<=0||!Number.isSafeInteger(p?.undrained)||
+      p.undrained<=0||p.damage!==a.damage||p.drain!==a.drain||
+      !Number.isSafeInteger(p.total)){
+    issues.push({ability,reason:"unverified-threshold-score"});continue;
+   }
+   const score=Math.max(0,p.undrained-a.drain);
+   // PF1 prepared total must agree with the undrained/actual loss
+   // relation; tolerate a zero-score floor of one only at drain zeroing.
+   if(p.total!==score&&!(score===0&&p.total===1)){
+    issues.push({ability,reason:"inconsistent-native-threshold-score"});continue;
+   }
+   const exhaustedByDamage=a.damage>0&&a.damage>=score;
+   const exhaustedByDrain=a.drain>0&&score===0;
+   let consequence=null;
+   if(exhaustedByDamage||exhaustedByDrain){
+    if(ability==="con"){consequence="dead";death=true;}
+    else if(ability==="dex"&&exhaustedByDrain&&!exhaustedByDamage)consequence="immobilized";
+    else consequence="unconscious";
+    if(consequence!=="dead")wanted.add(consequence);
+   }
+   // Maximum additional *ability penalty points*, not a write to
+   // userPenalty or a recalculation of native modifiers or HP.
+   const penaltyLimit=Math.max(0,score-a.damage-1);
+   rows.push({ability,undrained:p.undrained,score,damage:a.damage,drain:a.drain,
+    userPenalty:a.userPenalty,penaltyLimit,penaltyExceedsLimit:a.userPenalty>penaltyLimit,
+    exhaustedByDamage,exhaustedByDrain,consequence});
+  }
+  return {supported:issues.length===0,reason:issues.length?"unverified-ability-threshold":null,
+   rows,issues,dead:death,wanted:death?[]:[...wanted]};
+ }
+ function abtEnabled(){
+  try{return game.release?.generation===13&&game.system?.id==="pf1"&&game.system?.version==="11.11"&&
+   game.modules.get(DR_NS)?.active===true&&!game.modules.get("pf1-improved-conditions")?.active&&
+   game.settings.get(DR_NS,"genericEnabled")===true&&game.settings.get(DR_NS,ABT_SETTING)===true&&
+   game.modules.get(DR_NS)?.api?.healthConditions?.nativeRouterAvailable?.()===true;
+  }catch(_){return false;}
+ }
+ const abtRegistry=()=>globalThis.pf1?.registry?.conditions;
+ const abtStatuses=id=>{const c=abtRegistry()?.get?.(id);return c?[...new Set([id,...(c.statuses??[])])]:null;};
+ const abtFlag=e=>e?.getFlag?.(DR_NS,ABT_FLAG)??e?.flags?.[DR_NS]?.[ABT_FLAG];
+ function abtProtected(effect,actor){
+  const f=abtFlag(effect),expected=abtStatuses(f?.status),actual=drArray(effect?.statuses);
+  if(!f||f.schema!==1||f.actorUuid!==actor?.uuid||effect.parent?.uuid!==actor?.uuid||
+     !["unconscious","immobilized"].includes(f.status)||!expected||!actual||
+     effect.transfer===true||effect.origin||effect.changes?.length||
+     actual.length!==expected.length||expected.some(id=>!actual.includes(id))||
+     effect.getFlag?.("pf1","autoDelete")!==true||effect.getFlag?.("core","overlay"))return null;
+  return f.status;
+ }
+ const abtEffects=actor=>(drArray(actor?.effects)??[]).filter(e=>abtFlag(e)!=null);
+ function abtActor(actor){
+  return actor?.documentName==="Actor"&&typeof actor.uuid==="string"&&
+   ["character","npc"].includes(actor.type)&&drTargetKind(actor)==="creature";
+ }
+ function abtRecord(actor,result){
+  ABT_LAST.set(actor.uuid,result);
+  if(ABT_LAST.size>500)ABT_LAST.delete(ABT_LAST.keys().next().value);
+  return result;
+ }
+ async function abtReconcileOnce(actor){
+  if(!abtEnabled()||!drChatLeader()||!abtActor(actor))return drFail("ability-thresholds-unavailable");
+  const plan=abtPreview(actor);
+  if(!plan.supported)return abtRecord(actor,plan);
+  const old=abtEffects(actor);
+  // Never delete an altered or unowned status source.
+  if(old.some(e=>!abtProtected(e,actor)))return abtRecord(actor,drFail("modified-ability-threshold-effect"));
+  if(!actor.statuses?.has||typeof actor.createEmbeddedDocuments!=="function"||
+     typeof actor.deleteEmbeddedDocuments!=="function"||typeof actor.setCondition!=="function")
+   return abtRecord(actor,drFail("native-condition-api-unavailable"));
+  const nativeDead=actor.statuses.has("dead");
+  const wanted=new Set(nativeDead||plan.dead?[]:plan.wanted);
+  const kept=new Set(),remove=[];
+  for(const e of old){
+   const id=abtProtected(e,actor);
+   if(wanted.has(id)&&!kept.has(id)&&e.disabled!==true&&e.isSuppressed!==true&&
+      abtStatuses(id).every(s=>actor.statuses.has(s)))kept.add(id);
+   else remove.push(e.id);
+  }
+  // Validate all wanted statuses before mutating; do not substitute
+  // paralyzed for Dex drain (that would also impose Str 0).
+  for(const id of wanted){
+   const native=abtRegistry()?.get?.(id);
+   if(!native||typeof native.name!=="string"||!native.texture||
+      typeof actor.getConditionImmunities!=="function"||
+      !actor.getConditionImmunities()?.has||
+      abtStatuses(id).some(status=>actor.getConditionImmunities().has(status)))
+    return abtRecord(actor,{...drFail("ability-threshold-condition-review"),status:id,plan});
+  }
+  if(plan.dead&&!nativeDead){
+   // Death is persistent and never auto-cleared after restoring a score.
+   // Native dead condition also feeds existing defeated synchronization.
+   await actor.setCondition("dead",{overlay:true});
+   if(!actor.statuses.has("dead"))return abtRecord(actor,drFail("ability-threshold-death-unconfirmed"));
+   await game.modules.get(DR_NS)?.api?.deathDefeated?.reconcileActor?.(actor);
+  }
+  const options={pf1:{updateConditionTracks:false}};
+  const created=[];
+  for(const id of wanted)if(!kept.has(id)){
+   const native=abtRegistry().get(id);
+   const [effect]=await actor.createEmbeddedDocuments("ActiveEffect",[{name:native.name,img:native.texture,
+    statuses:abtStatuses(id),transfer:false,flags:{pf1:{autoDelete:true},
+     [DR_NS]:{[ABT_FLAG]:{schema:1,actorUuid:actor.uuid,status:id}}}}],options);
+   if(!effect||!abtProtected(effect,actor)||effect.disabled===true||effect.isSuppressed===true||
+      !abtStatuses(id).every(status=>actor.statuses.has(status)))
+    return abtRecord(actor,drFail("ability-threshold-condition-unconfirmed"));
+   created.push(id);
+  }
+  if(remove.length)await actor.deleteEmbeddedDocuments("ActiveEffect",remove,options);
+  if(abtEffects(actor).some(e=>remove.includes(e.id)))
+   return abtRecord(actor,drFail("ability-threshold-removal-unconfirmed"));
+  return abtRecord(actor,{...plan,created,removed:remove.length,
+   deathApplied:plan.dead&&!nativeDead,nativeDead:actor.statuses.has("dead")});
+ }
+ async function abtReconcile(actor){
+  if(!abtEnabled()||!drChatLeader()||!abtActor(actor))return drFail("ability-thresholds-unavailable");
+  const key=actor.uuid;
+  if(ABT_BUSY.has(key)){ABT_DIRTY.add(key);return drFail("ability-threshold-update-busy");}
+  ABT_BUSY.add(key);
+  try{
+   let result;
+   // Coalesce updates while awaiting document writes; no unbounded
+   // recursion if another module modifies the actor during preparation.
+   for(let i=0;i<4;i++){
+    ABT_DIRTY.delete(key);result=await abtReconcileOnce(actor);
+    if(!ABT_DIRTY.has(key))return result;
+   }
+   return abtRecord(actor,drFail("ability-threshold-update-busy"));
+  }catch(error){
+   console.warn("[PF1AE][Ability thresholds] Reconciliation unconfirmed",error);
+   return abtRecord(actor,drFail("ability-threshold-update-unconfirmed"));
+  }finally{ABT_BUSY.delete(key);ABT_DIRTY.delete(key);}
+ }
+ function abtSchedule(actor){
+  if(abtEnabled()&&drChatLeader()&&abtActor(actor))void abtReconcile(actor).then(result=>{
+   if(result.supported===false&&result.reason!=="ability-threshold-update-busy")
+    console.warn("[PF1AE][Ability thresholds]",actor.uuid,result);
+  });
+ }
+ function abtScan(){
+  if(!abtEnabled()||!drChatLeader())return;
+  const actors=new Map();
+  for(const actor of drArray(game.actors)??[])if(abtActor(actor))actors.set(actor.uuid,actor);
+  for(const scene of drArray(game.scenes)??[])for(const token of drArray(scene.tokens)??[])
+   if(abtActor(token.actor))actors.set(token.actor.uuid,token.actor);
+  for(const actor of actors.values()){
+   if(abtEffects(actor).length||Object.values(actor.system?.abilities??{}).some(a=>a?.damage>0||a?.drain>0))
+    abtSchedule(actor);
+  }
+ }
+
 Hooks.once("init",()=>{
  drRegisterTypeSetting();
+ game.settings.register(DR_NS,ABT_SETTING,{scope:"world",config:true,restricted:true,type:Boolean,default:false,requiresReload:true,
+  name:"PF1AE.Settings.AutomaticAbilityThresholds.Name",hint:"PF1AE.Settings.AutomaticAbilityThresholds.Hint"});
  Hooks.on("renderChatMessageHTML",(message,html)=>{drRenderAbilityGuard(message,html);drRenderMixedChat(message,html);});
  Hooks.on("renderChatMessage",(message,html)=>{drRenderAbilityGuard(message,html);drRenderMixedChat(message,html);});
  game.settings.register(DR_NS,DR_SETTING,{scope:"world",config:true,restricted:true,type:Boolean,default:false,
@@ -1490,6 +1662,16 @@ Hooks.once("init",()=>{
 Hooks.once("ready",()=>{
  const mod=game.modules.get(DR_NS);if(!mod)return;mod.api??={};
  mod.api.abilityDamage=Object.freeze({isAvailable:drAvailable,preview:abPreview,apply:abApply});
+ mod.api.abilityThresholds=Object.freeze({isAvailable:()=>abtEnabled()&&drChatLeader(),
+  preview:abtPreview,reconcile:abtReconcile,_protectedStatus:abtProtected,
+  lastDiagnostic:actor=>ABT_LAST.get(typeof actor==="string"?actor:actor?.uuid)??null});
+ Hooks.on("updateActor",(actor,change)=>{
+  if(change?.system?.abilities||Object.keys(change??{}).some(k=>k.startsWith("system.abilities.")))abtSchedule(actor);
+ });
+ for(const event of ["createItem","updateItem","deleteItem"])Hooks.on(event,item=>abtSchedule(item?.actor??item?.parent));
+ Hooks.on("canvasReady",abtScan);
+ Hooks.on("updateUser",(_user,changes)=>{if(Object.hasOwn(changes??{},"active"))abtScan();});
+ abtScan();
  mod.api.abilityPenalties=Object.freeze({
   isAvailable:apnAvailable,preview:apnPlan,apply:apnApply,list:apnList,
   remove:args=>apnRemove({...args,fromTimer:false}),
