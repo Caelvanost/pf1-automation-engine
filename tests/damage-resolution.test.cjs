@@ -90,6 +90,73 @@ assert.equal(settings.get('automaticDamageDefenses'),false);
   assert.equal(types.selectorDiagnostic(),null);
   renderSelector({constructor:{name:'DamageTypeSelector'}},{});
   assert.equal(types.selectorDiagnostic().status,'native-controls-not-found');
+  // Minimal DOM fixture matching the reported PF1 11.11 form. It
+  // models node moves, delegated-control identity, and category visibility.
+  class El{
+   constructor(tag,cls='',attrs={}){this.tagName=tag.toUpperCase();this.className=cls;this.attrs=attrs;this.children=[];this.parentElement=null;this.style={};this.dataset={};this.textContent='';this.hidden=false;this.events={};this.ownerDocument=doc;}
+   append(...els){for(const el of els){if(el.parentElement)el.parentElement.children=el.parentElement.children.filter(x=>x!==el);this.children.push(el);el.parentElement=this;}}
+   contains(el){return el===this||this.children.some(c=>c.contains(el));}
+   getAttribute(k){return this.attrs[k]??null;}
+   setAttribute(k,v){this.attrs[k]=v;}
+   addEventListener(k,fn){this.events[k]=fn;}
+   matches(sel){return sel.split(',').some(s=>{
+    s=s.trim();const tag=s.match(/^[a-z][a-z0-9-]*/i)?.[0];
+    if(tag&&tag.toUpperCase()!==this.tagName)return false;
+    for(const m of s.matchAll(/\.([\w-]+)/g))if(!this.className.split(/\s+/).includes(m[1]))return false;
+    for(const m of s.matchAll(/\[([\w-]+)(?:(\*=|=)["']([^"']*)["'])?\]/g)){
+     const key=m[1],v=key==='data-pf1ae-ability-group'?this.dataset.pf1aeAbilityGroup:this.getAttribute(key);
+     if(v==null||(m[2]==='='&&v!==m[3])||(m[2]==='*='&&!v.includes(m[3])))return false;
+    }
+    return true;
+   });}
+   querySelectorAll(s){return this.children.flatMap(el=>[...(el.matches(s)?[el]:[]),...el.querySelectorAll(s)]);}
+   querySelector(s){return this.querySelectorAll(s)[0]??null;}
+   closest(s){for(let el=this;el;el=el.parentElement)if(el.matches(s))return el;return null;}
+  }
+  const doc={createElement:tag=>new El(tag)};
+  function selectorFixture(withModifiers=true){
+   const form=new El('form','application pf1-v2 damage-type-selector standard-form');
+   const window=new El('section','window-content'),body=new El('section','form-body',{'data-application-part':'form'});
+   const container=new El('div','damage-type-container'),left=new El('div','damage-type-categories'),category=new El('div','damage-types',{'data-category':'2'}),list=new El('div','icon-row');
+   const right=new El('div','native-right'),label=new El('label');label.textContent=withModifiers?'Modificateurs':'Autre';
+   const footer=new El('footer','form-footer');
+   form.append(window);window.append(body,footer);body.append(container);container.append(left,right);left.append(category);category.append(list);right.append(label);
+   const other=new El('div','damage-type',{'data-action':'toggleDamageType','data-id':'force'});list.append(other);
+   if(withModifiers)right.append(new El('div','damage-type',{'data-action':'toggleDamageType','data-id':'precision'}));
+   const nativeTiles=types.list().map(d=>{const el=new El('div','damage-type',{'data-action':'toggleDamageType','data-id':d.id});const img=new El('img','icon',{src:d.img});const checkbox=new El('input','',{type:'checkbox'});el.append(img,checkbox);list.append(el);return el;});
+   const app={constructor:{name:'DamageTypeSelector'},window:{content:window},element:form};
+   return {app,window,body,right,list,nativeTiles,other,footer};
+  }
+  const fixture=selectorFixture();
+  renderSelector(fixture.app,fixture.window);
+  const group=fixture.right.querySelector('[data-pf1ae-ability-group]');
+  assert.ok(group,'native right column receives ability group without a heading tag');
+  assert.equal(fixture.list.children.length,1);assert.equal(fixture.list.children[0],fixture.other);
+  const grids=group.children.filter(x=>x.dataset.pf1aeAbilityCategory);
+  const buttons=group.querySelectorAll('button');
+  assert.equal(grids.length,4);assert.equal(buttons.length,4);
+  assert.ok(grids.every(x=>x.children.length===6));
+  assert.equal(grids.filter(x=>!x.hidden).length,1);assert.equal(grids[0].hidden,false);
+  assert.equal(types.selectorDiagnostic().visible,6);
+  assert.ok(fixture.nativeTiles.every(x=>group.contains(x)));
+  const selected=fixture.nativeTiles[0].querySelector('input');selected.checked=true;
+  const click={preventDefault(){},stopPropagation(){}};
+  buttons[3].events.click(click);
+  assert.equal(grids[3].hidden,false);assert.equal(grids[0].style.display,'none');
+  assert.equal(buttons[3].getAttribute('aria-pressed'),'true');
+  buttons[0].events.click(click);assert.equal(selected.checked,true);
+  buttons[1].events.click(click);
+  renderSelector(fixture.app,fixture.window);assert.equal(fixture.right.querySelectorAll('[data-pf1ae-ability-group]').length,1);
+  // Native rerender creates new controls, but the selected nature persists.
+  const rerender=selectorFixture();fixture.app.window.content=rerender.window;fixture.app.element=rerender.app.element;
+  renderSelector(fixture.app,rerender.window);
+  const newGroup=rerender.right.querySelector('[data-pf1ae-ability-group]');
+  assert.equal(newGroup.children.filter(x=>x.dataset.pf1aeAbilityCategory)[1].hidden,false);
+  assert.equal(fixture.footer.style.flexShrink,'0');assert.equal(fixture.body.style.overflowY,'auto');
+  const unknown=selectorFixture(false);
+  renderSelector(unknown.app,unknown.window);
+  assert.equal(types.selectorDiagnostic().status,'modifier-column-not-found');
+  assert.equal(unknown.list.children.length,25,'unrecognized native markup remains untouched');
   register(native);assert.equal(native.size,25,'idempotent native registration');
   const id='pf1ae-ability-damage-str',drain='pf1ae-ability-drain-wis';
   assert.equal(native.get(id).category,'misc');assert.equal(native.get(id).namespace,ns);

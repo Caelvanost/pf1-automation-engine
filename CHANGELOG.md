@@ -1,3 +1,9 @@
+# 1.52.15 — Sélecteur compact et ancrage natif des caractéristiques
+
+- Corrige l'échec réel `modifier-heading-not-found` : ancrage depuis `.damage-type-container` / `.damage-type-categories` / `.icon-row`, colonne sœur identifiée par contrôles modificateurs natifs, classes ou libellé. Si la colonne est absente ou ambiguë, aucun déplacement ; diagnostic détaillé des colonnes candidates.
+- Quatre catégories exclusives (affaiblissement par défaut, diminution permanente, soins des affaiblissements, soins des diminutions), six tuiles visibles, choix mémorisé lors des rerendus de la même fenêtre. Les 24 contrôles natifs, leurs identifiants, leurs cases et leurs icônes SVG restent intacts ; aucun changement des règles ni des données.
+- Tests simulés du DOM signalé, de la visibilité, de la conservation des contrôles, du rerendu et du repli. La structure de la colonne droite et le rendu effectif sous PF1 11.11 restent à confirmer en jeu.
+
 # 1.52.14 — Présentation du sélecteur de dégâts
 
 - Déplace les 24 contrôles natifs de caractéristiques depuis Divers vers « Modifications de Caractéristiques », sous les modificateurs à droite. Quatre sous-groupes, sans recréation de contrôles ni modification des données ou des critiques. Défilement limité au sélecteur et pied de formulaire conservé. Si la structure native ne peut être reconnue, les options restent accessibles dans Divers.

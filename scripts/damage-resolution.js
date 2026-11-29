@@ -172,9 +172,33 @@ const drFloor=n=>Math.floor(n+Number.EPSILON*Math.max(1,Math.abs(n))*4);
    return DR_TYPE_DEFS.get(path.slice(prefix.length,-4))??null;
   return null;
  }
- function drSelectorHeading(root,labels){
-  return [...root.querySelectorAll("h1,h2,h3,h4,h5,legend,.category-header,.form-header")].find(el=>
-   labels.includes(String(el.textContent??"").trim().toLowerCase()))??null;
+ // Remember the category across native rerenders of the same application.
+ const DR_SELECTOR_CATEGORY=new WeakMap();
+ function drSelectorModifierColumn(list){
+  // PF1 11.11 actual DOM: .icon-row inside .damage-types inside
+  // .damage-type-categories, a direct child of .damage-type-container.
+  const left=list.closest(".damage-type-categories");
+  const container=left?.parentElement;
+  if(!left||!container?.matches(".damage-type-container"))return {status:"unverified-native-container"};
+  const siblings=[...container.children].filter(el=>el!==left);
+  const describe=el=>({tag:el.tagName,classes:String(el.className??""),labels:[...el.querySelectorAll("label,h1,h2,h3,h4,h5,legend")].map(x=>String(x.textContent??"").trim()).slice(0,8),
+   controls:[...el.querySelectorAll('[data-action="toggleDamageType"]')].map(x=>x.getAttribute("data-id")).slice(0,20)});
+  const matches=siblings.filter(el=>{
+   if(el.matches(".damage-type-modifiers,.damage-modifiers")||el.querySelector(".damage-type-modifiers,.damage-modifiers"))return true;
+   const controls=[...el.querySelectorAll('[data-action="toggleDamageType"]')];
+   if(controls.some(control=>{
+    const id=control.getAttribute("data-id");
+    const entry=globalThis.pf1?.registry?.damageTypes?.get?.(id);
+    return entry?.isModifier===true||DR_TAGS.has(id);
+   }))return true;
+   const labels=[...(el.matches("label,h1,h2,h3,h4,h5,legend")?[el]:[]),...el.querySelectorAll("label,h1,h2,h3,h4,h5,legend,.category-header,.form-header")];
+   return labels.some(x=>/^(?:modificateurs(?: (?:aux?|de) dégâts)?|(?:damage(?: type)? )?modifiers)$/i.test(String(x.textContent??"").trim()));
+  });
+  if(matches.length!==1)return {status:matches.length?"ambiguous-modifier-column":"modifier-column-not-found",siblings:siblings.map(describe)};
+  const right=matches[0];
+  const form=list.closest("form");
+  if(!form||right.closest("form")!==form)return {status:"unverified-modifier-column"};
+  return {status:"verified",right};
  }
  function drSelectorLayout(app,html){
   if(!drTypeEnabled()||DR_TYPE_STATUS.status!=="registered")return;
@@ -191,69 +215,75 @@ const drFloor=n=>Math.floor(n+Number.EPSILON*Math.max(1,Math.abs(n))*4);
    const def=drSelectorType(control)??drSelectorType(node);
    if(!def)continue;
    if(!tiles.has(def.id))tiles.set(def.id,control);
+   else if(tiles.get(def.id)!==control){DR_SELECTOR_LAST={status:"ambiguous-native-tiles"};return;}
   }
-  // Native tiles must share one category list. Lift the actual direct
-  // children of that list, including their labels/checkboxes, never clone.
   if(tiles.size!==DR_TYPE_DEFS.size){DR_SELECTOR_LAST={status:"incomplete-native-tiles",found:tiles.size};return;}
-  const nodes=[...tiles.values()];
-  let list=nodes[0].parentElement;
-  while(list&&!nodes.every(node=>list.contains(node)))list=list.parentElement;
-  if(!list||list===root){DR_SELECTOR_LAST={status:"unverified-native-category"};return;}
-  const direct=node=>{while(node&&node.parentElement!==list)node=node.parentElement;return node;};
-  const rows=[...tiles].map(([id,node])=>({id,node:direct(node)}));
-  if(rows.some(r=>!r.node)||new Set(rows.map(r=>r.node)).size!==rows.length){DR_SELECTOR_LAST={status:"ambiguous-native-tiles"};return;}
-  // Identify the existing modifier column from its heading (FR/EN).
-  // Stay within the same native form, so submission and delegated click
-  // handlers keep working. If markup differs, leave everything in Divers.
-  const heading=drSelectorHeading(root,["modificateurs aux dégâts","modificateurs de dégâts","modificateurs au dégâts","damage modifiers","damage type modifiers"]);
-  if(!heading){DR_SELECTOR_LAST={status:"modifier-heading-not-found"};return;}
-  let right=heading.parentElement;
-  // Ascend until the next ancestor contains both columns. This yields
-  // the complete right column even if the heading has its own wrapper.
-  while(right?.parentElement&&right.parentElement!==root&&!right.parentElement.contains(list))
-   right=right.parentElement;
-  if(!right||right===root||right.contains(list)||right.closest?.("form")!==list.closest?.("form")){
-   DR_SELECTOR_LAST={status:"unverified-modifier-column"};return;
+  const nodes=[...tiles.values()],list=nodes[0].parentElement;
+  if(!list?.matches(".icon-row")||!nodes.every(node=>node.parentElement===list&&node.matches('.damage-type[data-action="toggleDamageType"]'))){
+   DR_SELECTOR_LAST={status:"unverified-native-category"};return;
   }
-  const doc=root.ownerDocument,group=doc.createElement("section");
+  const anchor=drSelectorModifierColumn(list);
+  if(anchor.status!=="verified"){DR_SELECTOR_LAST=anchor;return;}
+  const right=anchor.right,doc=root.ownerDocument,group=doc.createElement("section");
   group.dataset.pf1aeAbilityGroup="true";
+  group.className="damage-types";
   group.style.cssText="min-width:0;max-width:100%;margin-top:0.65rem;";
-  const title=doc.createElement(heading.tagName.toLowerCase());
-  title.className=heading.className;
+  const title=doc.createElement("label");
   title.textContent=drText("Modifications de Caractéristiques","Ability Score Modifications");
   group.append(title);
-  const ordered=[["inflict","damage","Affaiblissements","Ability damage"],["inflict","drain","Diminutions","Ability drain"],
+  const ordered=[["inflict","damage","Affaiblissement","Ability damage"],["inflict","drain","Diminution permanente","Ability drain"],
    ["restore","damage","Soins des affaiblissements","Restore ability damage"],["restore","drain","Soins des diminutions","Restore ability drain"]];
-  const byId=new Map(rows.map(r=>[r.id,r.node]));
-  for(const [operation,kind,fr,en] of ordered){
-   const label=doc.createElement("div");label.textContent=drText(fr,en);
-   label.style.cssText="font-weight:600;text-align:center;margin:0.5rem 0 0.25rem;";
-   group.append(label);
-   const grid=doc.createElement("div");
-   grid.style.cssText="display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:0.35rem;align-items:start;";
-   for(const def of DR_TYPE_DEFS.values())if(def.operation===operation&&def.kind===kind){
-    const tile=byId.get(def.id);
-    // Keep native labels and title, but allow them to wrap in a compact
-    // three-column grid instead of imposing a fixed native tile width.
-    tile.style.minWidth="0";tile.style.maxWidth="100%";tile.style.width="auto";
-    tile.style.overflowWrap="anywhere";
-    const img=tile.querySelector?.("img");
-    if(img){img.src=drAbilityIcon(def);img.style.maxWidth="100%";img.style.height="48px";img.style.objectFit="contain";}
-    grid.append(tile);
+  const chooser=doc.createElement("div");
+  chooser.setAttribute("role","group");
+  chooser.setAttribute("aria-label",title.textContent);
+  chooser.style.cssText="display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:0.25rem;margin:0.35rem 0;";
+  group.append(chooser);
+  const views=new Map();
+  const select=key=>{
+   if(!views.has(key))key="inflict-damage";
+   DR_SELECTOR_CATEGORY.set(app,key);
+   for(const [id,{button,grid}] of views){
+    const active=id===key;
+    button.setAttribute("aria-pressed",String(active));
+    button.style.fontWeight=active?"bold":"normal";
+    button.style.outline=active?"2px solid currentColor":"";
+    grid.hidden=!active;
+    grid.style.display=active?"grid":"none";
    }
+   DR_SELECTOR_LAST={status:"rendered",count:tiles.size,visible:6,category:key,anchor:String(right.className??"")};
+  };
+  // Build all four groups before moving any native control.
+  for(const [operation,kind,fr,en] of ordered){
+   const key=operation+"-"+kind,button=doc.createElement("button"),grid=doc.createElement("div");
+   button.type="button";button.textContent=drText(fr,en);
+   button.style.cssText="min-width:0;white-space:normal;height:auto;line-height:1.15;padding:0.3rem;overflow-wrap:anywhere;";
+   button.addEventListener("click",event=>{event.preventDefault();event.stopPropagation();select(key);});
+   chooser.append(button);
+   grid.className="icon-row";
+   grid.dataset.pf1aeAbilityCategory=key;
+   grid.style.cssText="grid-template-columns:repeat(3,minmax(0,1fr));gap:0.35rem;align-items:start;";
    group.append(grid);
+   views.set(key,{button,grid});
   }
   right.append(group);
-  // Only this application's content scrolls. Leave the existing footer
-  // and form submission buttons intact; no global CSS rules.
-  const content=app.window?.content??root.closest?.(".window-content")??root;
-  const footer=root.querySelector("footer,.form-footer")??content.querySelector?.("footer,.form-footer");
-  const scroll=group.closest?.("[data-application-part='form']")??group.closest?.("[data-part='form']")??content;
-  scroll.style.minHeight="0";scroll.style.maxHeight="calc(100dvh - 150px)";scroll.style.overflowY="auto";
-  scroll.style.overflowX="hidden";
-  if(footer&&!scroll.contains(footer))footer.style.flexShrink="0";
-  else if(footer){footer.style.position="sticky";footer.style.bottom="0";footer.style.zIndex="1";footer.style.background="var(--color-bg, var(--color-cool-5, #24232a))";}
-  DR_SELECTOR_LAST={status:"rendered",count:rows.length};
+  for(const def of DR_TYPE_DEFS.values()){
+   const tile=tiles.get(def.id);
+   tile.style.minWidth="0";tile.style.maxWidth="100%";tile.style.width="auto";
+   tile.style.overflowWrap="anywhere";
+   const img=tile.querySelector("img");
+   if(img){img.src=drAbilityIcon(def);img.style.maxWidth="100%";img.style.height="48px";img.style.objectFit="contain";}
+   views.get(def.operation+"-"+def.kind).grid.append(tile);
+  }
+  select(DR_SELECTOR_CATEGORY.get(app)??"inflict-damage");
+  // Scope scrolling to the native form body, never the outer form/window.
+  const content=root.closest(".window-content")??app.window?.content??root;
+  const scroll=group.closest("[data-application-part='form']")??group.closest(".form-body");
+  if(scroll){
+   scroll.style.minHeight="0";scroll.style.maxHeight="calc(100dvh - 150px)";scroll.style.overflowY="auto";scroll.style.overflowX="hidden";
+   const footer=content.querySelector("footer,.form-footer");
+   if(footer&&!scroll.contains(footer))footer.style.flexShrink="0";
+   else if(footer){footer.style.position="sticky";footer.style.bottom="0";footer.style.zIndex="1";footer.style.background="var(--color-bg, var(--color-cool-5, #24232a))";}
+  }
  }
  function drRenderSelector(app,html){
   try{drSelectorLayout(app,html);}catch(error){
