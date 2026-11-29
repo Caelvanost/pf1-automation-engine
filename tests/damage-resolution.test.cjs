@@ -583,6 +583,53 @@ const abp=(a,operations,extra={})=>ab.preview({actor:a,operations,...extra});
  assert.equal(abp(absent,[op('con','damage',2)]).reason,'unverified-or-absent-ability');
  const unknown=mkAbility();delete unknown.system.traits.type;
  assert.equal(abp(unknown,[op('str','damage',2)]).reason,'unverified-ability-immunity');
+ // Live PF1 11.11 diagnostic: race-derived prepared creature types and
+ // damage/condition traits; serialized actor traits have no type field.
+ {
+  const prepared=(standard=[],custom=[])=>({base:[],custom,standard,total:[...standard,...custom],names:[]});
+  const native=(ids,custom=[])=>{
+   const target=mkAbility();delete target.system.traits.type;
+   target.system.traits.creatureTypes=prepared(ids,custom);
+   target.system.traits.creatureSubtypes=prepared(['aquatic']);
+   target.system.traits.di=prepared();target.system.traits.ci=prepared();
+   // Only the native serialized ability fields are required for writes.
+   const toObject=target.toObject.bind(target);
+   target.toObject=()=>{const raw=toObject();delete raw.system.traits.creatureTypes;delete raw.system.traits.creatureSubtypes;raw.system.traits.di=[];raw.system.traits.ci=[];return raw;};
+   return target;
+  };
+  const naga=native(['aberration']);
+  naga.system.abilities.str.value=20;
+  const first=await applyAbility(naga,[op('str','damage',1)],'i02-first');
+  assert.equal(first.applied,true);assert.equal(naga.system.abilities.str.damage,1);
+  const second=await applyAbility(naga,[op('str','damage',1)],'i02-second');
+  assert.equal(second.applied,true);assert.equal(naga.system.abilities.str.damage,2);
+  assert.equal(naga.system.abilities.str.value,20,'native base score remains unchanged');
+  assert.equal(abp(native(['humanoid']),[op('str','damage',1)]).supported,true);
+  const undead=native(['undead']);
+  assert.equal(abp(undead,[op('str','damage',1)]).rows[0].immune,true);
+  assert.equal(abp(undead,[op('wis','damage',1)]).updates['system.abilities.wis.damage'],1);
+  assert.equal(abp(undead,[op('cha','drain',1)]).rows[0].immune,true);
+  const artificial=native(['construct']);
+  assert.equal(abp(artificial,[op('str','damage',1),op('wis','drain',1)]).rows.every(x=>x.immune),true);
+  const nativeImmune=native(['humanoid']);nativeImmune.system.traits.di=prepared(['abilityDamage']);
+  assert.equal(abp(nativeImmune,[op('str','damage',1)]).rows[0].immune,true);
+  const incompleteTypes=native([]);incompleteTypes.system.traits.type='humanoid';
+  assert.equal(abp(incompleteTypes,[op('str','damage',1)]).reason,'unverified-ability-immunity','native empty registry is not overridden by legacy data');
+  const malformed=native(['humanoid']);delete malformed.system.traits.creatureTypes.total;
+  assert.equal(abp(malformed,[op('str','damage',1)]).reason,'unverified-ability-immunity');
+  assert.equal(abp(native(['unknownType']),[op('str','damage',1)]).reason,'unverified-ability-immunity');
+  assert.equal(abp(native(['humanoid'],['special']),[op('str','damage',1)]).reason,'unverified-ability-immunity');
+  assert.equal(abp(native([],['undead']),[op('str','damage',1)]).reason,'unverified-ability-immunity','custom text cannot prove a native immunity');
+  const nativeCustom=native(['humanoid']);nativeCustom.system.traits.di=prepared([],['special']);
+  assert.equal(abp(nativeCustom,[op('str','damage',1)]).reason,'unverified-ability-immunity');
+  nativeCustom.system.traits.di=prepared();nativeCustom.system.traits.ci=prepared([],['special']);
+  assert.equal(abp(nativeCustom,[op('str','damage',1)]).reason,'unverified-ability-immunity');
+  const invalidTotal=native(['humanoid']);invalidTotal.system.traits.di.total=['unknown'];
+  assert.equal(abp(invalidTotal,[op('str','damage',1)]).reason,'unverified-ability-immunity');
+  const nativeSets=native(['aberration']);nativeSets.system.traits.creatureTypes=prepared(new Set(['aberration']));
+  nativeSets.system.traits.creatureTypes.total=new Set(['aberration']);
+  assert.equal(abp(nativeSets,[op('str','damage',1)]).supported,true);
+ }
  const incomplete=mkAbility();delete incomplete.system.abilities.str.damage;
  assert.equal(abp(incomplete,[op('str','damage',2)]).reason,'unverified-native-ability-field');
  settings.set('automaticDamageDefenses',false);

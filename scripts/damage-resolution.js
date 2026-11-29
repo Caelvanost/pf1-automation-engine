@@ -745,17 +745,41 @@ function abOperations(operations){
 function abSource(actor){
  try{return actor.toObject?.()??null;}catch(_){return null;}
 }
+// PF1 11.11 live actors expose creatureTypes as a prepared registry
+// (base/custom/standard/total/names), populated by native sources such
+// as race items. Use effective IDs, not the race label or statblock text.
+// Do not fall back to obsolete data if the native registry is present
+// but incomplete. A single legacy ID is accepted only when absent.
+function abCreatureTypes(traits){
+ const native=traits?.creatureTypes;
+ if(native!=null){
+  const total=drArray(native.total);
+  const standard=drArray(native.standard);
+  const valid=!!total?.length&&total.every(id=>typeof id==="string"&&id.length>0);
+  // Only standard, effective native IDs can establish a type immunity.
+  // Custom strings must not accidentally masquerade as standard types.
+  const effective=valid&&standard?total.filter(id=>standard.includes(id)&&AB_TYPES.has(id)):[];
+  const known=valid&&!!standard&&standard.every(id=>typeof id==="string")&&
+   total.every(id=>AB_TYPES.has(id)&&standard.includes(id))&&!drCustom(native.custom);
+  return {effective,known};
+ }
+ const type=traits?.type;
+ return {effective:AB_TYPES.has(type)?[type]:[],known:AB_TYPES.has(type)};
+}
 function abImmunity(actor,op){
- const traits=actor.system?.traits,type=traits?.type;
+ const traits=actor.system?.traits,types=abCreatureTypes(traits);
  const standard=drArray(traits?.di?.standard??traits?.di?.value);
+ const total=traits?.di?.total==null?standard:drArray(traits.di.total);
  // Native ability-wide standard IDs, if present; never match translations.
  const immuneId={damage:"abilityDamage",drain:"abilityDrain",penalty:"abilityPenalty"}[op.kind];
- if(standard?.includes(immuneId))return {immune:true,reason:"native-ability-immunity"};
- if(type==="construct"&&(op.kind==="damage"||op.kind==="drain"))
+ if(standard?.includes(immuneId)&&total?.includes(immuneId))return {immune:true,reason:"native-ability-immunity"};
+ if(types.effective.includes("construct")&&(op.kind==="damage"||op.kind==="drain"))
   return {immune:true,reason:"construct-traits"};
- if(type==="undead"&&(op.kind==="drain"||["str","dex","con"].includes(op.ability)))
+ if(types.effective.includes("undead")&&(op.kind==="drain"||["str","dex","con"].includes(op.ability)))
   return {immune:true,reason:"undead-traits"};
- if(!AB_TYPES.has(type)||!standard||standard.some(x=>typeof x!=="string")||
+ if(!types.known||!standard||!total||standard.some(x=>typeof x!=="string")||
+    total.some(x=>typeof x!=="string"||!standard.includes(x))||
+    standard.some(x=>!total.includes(x))||
     drCustom(traits?.di?.custom)||drCustom(traits?.ci?.custom))
   return {immune:null,reason:"unverified-ability-immunity"};
  return {immune:false};

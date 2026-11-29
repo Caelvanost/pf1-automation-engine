@@ -1,3 +1,9 @@
+# 1.52.8 — Lecture native des types de créatures pour les affaiblissements
+
+- Corrige le blocage I02 `unverified-ability-immunity` sur un PNJ PF1 11.11 : le type de créature effectif provient de `system.traits.creatureTypes.total` et `standard` (registre préparé, notamment alimenté par l'objet racial), non de `traits.type`.
+- Préserve les immunités connues des créatures artificielles et des morts-vivants, et vérifie les registres préparés des immunités. Les types absents, personnalisés, inconnus ou incohérents restent soumis à arbitrage manuel. L'ancienne propriété scalaire n'est utilisée que si le registre préparé est absent.
+- Les écritures natives, calculs de caractéristiques et protections contre les doublons restent inchangés. Tests de régression reproduisant le diagnostic réel d'un naga aquatique, les types immunisés et les données incomplètes ; validation en jeu requise. H04 confirmé par correction de l'action de tir, sans modification du moteur de dégâts.
+
 # 1.52.7 — Conservation du matériau exact des munitions
 
 - Corrige le remplacement involontaire d’Argent (`silver`) par Argent alchimique (`alchemicalSilver`) lors de la sauvegarde, du rechargement de la fiche et de la lecture des anciennes propriétés. Les deux identifiants restent distincts dans les profils et catalogues ; la comparaison de compatibilité des anciens flags ne modifie pas les données.

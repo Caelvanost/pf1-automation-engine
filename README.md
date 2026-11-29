@@ -1,4 +1,6 @@
-# PF1 Automation Engine v1.52.7
+# PF1 Automation Engine v1.52.8
+
+Les affaiblissements utilisent le registre préparé natif des types de créatures de PF1 11.11, notamment les types issus des objets raciaux. Les immunités inconnues restent soumises à arbitrage manuel.
 
 Le matériau sélectionné sur une munition est conservé exactement : Argent et Argent alchimique restent distincts dans la fiche et équivalents pour le contournement de la RD/argent.
 
