@@ -44,11 +44,202 @@ function drEntries(trait){
  });
 }
 const drFloor=n=>Math.floor(n+Number.EPSILON*Math.max(1,Math.abs(n))*4);
+
+ // Ability damage/drain is a different destination, not HP damage.
+ // Native IDs use a reserved module-specific raw key. Discover the
+ // registry's actual key rather than assuming a namespace separator.
+ const DR_TYPE_SETTING="experimentalAbilityDamageTypes";
+ const DR_TYPE_DEFS=new Map();
+ for(const [ability,fr,en] of [["str","Force","Strength"],["dex","Dextérité","Dexterity"],["con","Constitution","Constitution"],["int","Intelligence","Intelligence"],["wis","Sagesse","Wisdom"],["cha","Charisme","Charisma"]]){
+  for(const kind of ["damage","drain"]){
+   const id="pf1ae-ability-"+kind+"-"+ability;
+   DR_TYPE_DEFS.set(id,Object.freeze({id,ability,kind,operation:"inflict",
+    key:"PF1AE.AbilityDamageTypes."+kind+"."+ability,
+    fr:(kind==="damage"?"Affaiblissement de ":"Diminution de ")+fr,
+    en:en+(kind==="damage"?" damage":" drain")}));
+  }
+ }
+ const DR_TYPE_NATIVE_KEYS=new Map(),DR_TYPE_BUTTONS=new WeakSet();
+ let DR_TYPE_SETTING_REGISTERED=false,DR_TYPE_STATUS={status:"waiting-for-registry",registered:0};
+ function drRegisterTypeSetting(){
+  if(DR_TYPE_SETTING_REGISTERED)return;
+  game.settings.register(DR_NS,DR_TYPE_SETTING,{scope:"world",config:true,restricted:true,
+   type:Boolean,default:false,requiresReload:true,
+   name:"PF1AE.Settings.ExperimentalAbilityDamageTypes.Name",
+   hint:"PF1AE.Settings.ExperimentalAbilityDamageTypes.Hint"});
+  DR_TYPE_SETTING_REGISTERED=true;
+ }
+ function drTypeEnabled(){
+  try{return game.settings.get(DR_NS,DR_TYPE_SETTING)===true;}catch(_){return false;}
+ }
+ function drNativeTypeEntry(reg,id){
+  const matches=[...reg.entries()].filter(([key,entry])=>
+   entry?.namespace===DR_NS&&(entry._id===id||entry.id===id||key===id));
+  if(matches.length>1)throw Error("Duplicate native ability damage ID: "+id);
+  return matches[0]??null;
+ }
+ function drRegisterAbilityTypes(reg){
+  const added=[];
+  try{
+   drRegisterTypeSetting();
+   if(game.release?.generation!==13||game.system?.id!=="pf1"||game.system?.version!=="11.11"||
+      !game.modules.get(DR_NS)?.active){
+    DR_TYPE_STATUS={status:"unsupported-system",registered:0};return;
+   }
+   if(!drTypeEnabled()){DR_TYPE_STATUS={status:"disabled",registered:0};return;}
+   if(game.modules.get(DR_AD)?.active){
+    DR_TYPE_STATUS={status:"automate-damage-conflict",registered:0};return;
+   }
+   if(typeof reg?.register!=="function"||typeof reg?.unregister!=="function"||
+      typeof reg?.entries!=="function"||typeof reg?.get!=="function")
+    throw Error("Native damage type registry contract unavailable");
+   // Preflight collisions. Never overwrite another module or PF1 type.
+   for(const id of DR_TYPE_DEFS.keys()){
+    const current=reg.get(id);
+    if(current&&current.namespace!==DR_NS)throw Error("Damage type ID already in use: "+id);
+   }
+   const resolved=new Map();
+   for(const def of DR_TYPE_DEFS.values()){
+    let found=drNativeTypeEntry(reg,def.id);
+    if(!found){
+     reg.register(DR_NS,def.id,{name:def.key,category:"misc",img:"icons/svg/damage.svg",
+      color:def.kind==="damage"?"#a86b32":"#79558e",
+      flags:{ability: def.ability,kind:def.kind,destination:"ability"}});
+     added.push(def.id);
+     found=drNativeTypeEntry(reg,def.id);
+    }
+    if(!found||typeof found[0]!=="string"||reg.get(found[0])!==found[1]||
+       found[1].category!=="misc"||found[1].flags?.destination!=="ability"||
+       found[1].flags?.ability!==def.ability||found[1].flags?.kind!==def.kind)
+     throw Error("Native damage type registration not verified: "+def.id);
+    resolved.set(found[0],def.id);
+   }
+   DR_TYPE_NATIVE_KEYS.clear();
+   for(const [key,id] of resolved)DR_TYPE_NATIVE_KEYS.set(key,id);
+   DR_TYPE_STATUS={status:"registered",registered:resolved.size};
+  }catch(error){
+   // Roll back only entries added by this attempt. Preserve all prior
+   // native/third-party entries; don't try to repair or overwrite them.
+   for(const id of added.reverse())try{reg.unregister(DR_NS,id);}catch(rollback){
+    console.error("[PF1AE][Damage types] Rollback failed",id,rollback);
+   }
+   DR_TYPE_STATUS={status:"registration-failed",registered:0,reason:String(error?.message??error)};
+   console.warn("[PF1AE][Damage types]",DR_TYPE_STATUS.reason);
+  }
+ }
+ // Register at the same native lifecycle boundary as PF1 conditions.
+ // No live registry mutation after the system's own preparation.
+ Hooks.on("pf1RegisterDamageTypes",drRegisterAbilityTypes);
+ function drAbilityDefinition(id){
+  if(typeof id!=="string")return null;
+  let raw=DR_TYPE_NATIVE_KEYS.get(id)??id;
+  // Recognize our reserved raw IDs even if the experimental setting was
+  // switched off after a card was saved. No label matching or inference.
+  if(!DR_TYPE_DEFS.has(raw)){
+   for(const separator of [".",":","/","#"]){
+    const prefix=DR_NS+separator;
+    if(id.startsWith(prefix)&&DR_TYPE_DEFS.has(id.slice(prefix.length))){
+     raw=id.slice(prefix.length);break;
+    }
+   }
+  }
+  return DR_TYPE_DEFS.get(raw)??null;
+ }
+ function drTypeInfo(def){
+  const nativeId=[...DR_TYPE_NATIVE_KEYS].find(([,id])=>id===def.id)?.[0]??null;
+  const label=game.i18n?.localize?.(def.key);
+  return {id:def.id,nativeId,ability:def.ability,kind:def.kind,operation:def.operation,
+   label:typeof label==="string"&&label!==def.key?label:drText(def.fr,def.en),
+   registered:DR_TYPE_STATUS.status==="registered"&&nativeId!==null};
+ }
+ // Pure partition of evaluated components, without rolling, targeting,
+ // save resolution, critical multiplication, or writing to documents.
+ // Reject a single mixed ability/HP part or any ambiguous damage type.
+ function drPartitionTypes(components){
+  if(!Array.isArray(components)||!components.length||components.length>500)
+   return drFail("missing-typed-damage");
+  const hitPointComponents=[],abilityComponents=[];
+  try{
+   for(const component of components){
+    const value=component?.value??component?.amount;
+    const types=drArray(component?.types??component?.damageType?.types??component?.damageType);
+    if(!Number.isSafeInteger(value)||value<0||!types?.length||types.some(id=>typeof id!=="string"))
+     return drFail("unverified-damage-component");
+    const unique=[...new Set(types)],ability=unique.filter(id=>drAbilityDefinition(id));
+    if(ability.length){
+     if(unique.length!==1)return drFail("mixed-ability-damage-component");
+     const def=drAbilityDefinition(ability[0]);
+     abilityComponents.push({value,typeId:ability[0],ability:def.ability,kind:def.kind,operation:def.operation});
+    }else{
+     drComponents([{value,types:unique}]);
+     hitPointComponents.push({value,types:unique});
+    }
+   }
+   return {supported:true,hitPointComponents,abilityComponents};
+  }catch(error){return drFail(String(error?.message??error));}
+ }
+ const drHasAbilityPart=part=>(drArray(part?.types??part?.damageType?.types??part?.damageType)??[])
+  .some(id=>drAbilityDefinition(id)!==null);
+ function drHasAbilityCard(message,index){
+  try{
+   const attacks=drArray(message?.systemRolls?.attacks);
+   if(!attacks)return false;
+   // If the caller did not preserve the attack index, protect the whole
+   // card. Include critical parts as well: v1.52.9 cannot split the attack.
+   const rows=Number.isSafeInteger(index)&&index>=0&&index<attacks.length?[attacks[index]]:attacks;
+   return rows.some(attack=>[...(drArray(attack?.damage)??[]),...(drArray(attack?.critDamage)??[])]
+    .some(drHasAbilityPart));
+  }catch(_){return false;}
+ }
+ function drGuardAbilityHP(actor,options){
+  if(!options)return false;
+  let message=options.message;
+  if(!message&&typeof options.reference==="string"&&options.reference.startsWith("ChatMessage.")){
+   const id=options.reference.slice("ChatMessage.".length);
+   const candidate=game.messages?.get?.(id);
+   if(candidate?.uuid===options.reference)message=candidate;
+  }
+  if(!(drArray(options.instances)??[]).some(drHasAbilityPart)&&!drHasAbilityPart(options)&&
+     !drHasAbilityCard(message,options.attackIndex))return false;
+  // Even the manual-dialog/disabled-automation paths must never convert
+  // identified ability loss into a health delta. Do not write ability
+  // fields either: the dedicated chat application belongs to 1.52.10.
+  options.value=0;options.ratio=1;options.reduction=0;
+  drRemember(actor,drFail("ability-damage-requires-separate-application"));
+  globalThis.ui?.notifications?.warn?.(drText(
+   "Dégâts de caractéristiques : application séparée requise. N’applique pas le total aux PV.",
+   "Ability damage: separate application required. Do not apply the total to HP."));
+  return true;
+ }
+ function drRenderAbilityGuard(message,html){
+  if(!drHasAbilityCard(message))return;
+  const root=html?.[0]??html;
+  if(!root?.querySelectorAll)return;
+  const warning=drText("Dégâts de caractéristiques : application séparée non disponible.","Ability damage: separate application not available.");
+  for(const button of root.querySelectorAll('[data-action="applyDamage"]')){
+   const index=button.closest?.("[data-index]")?.dataset?.index;
+   const numeric=typeof index==="string"&&/^\d+$/.test(index)?Number(index):undefined;
+   if(!drHasAbilityCard(message,numeric))continue;
+   if("disabled" in button)button.disabled=true;
+   button.setAttribute?.("aria-disabled","true");
+   button.title=warning;
+   if(DR_TYPE_BUTTONS.has(button))continue;
+   DR_TYPE_BUTTONS.add(button);
+   const block=event=>{
+    event.preventDefault?.();event.stopImmediatePropagation?.();
+    globalThis.ui?.notifications?.warn?.(warning);
+   };
+   button.addEventListener?.("click",block,true);
+   button.addEventListener?.("contextmenu",block,true);
+  }
+ }
+
 function drComponents(input){
  if(!Array.isArray(input)||!input.length||input.length>500)throw Error("missing-typed-damage");
  return input.map(x=>{
   const amount=x?.value??x?.amount,types=drArray(x?.types??x?.damageType);
   if(!Number.isSafeInteger(amount)||amount<0||!types)throw Error("unverified-damage-component");
+  if(types.some(id=>drAbilityDefinition(id)))throw Error("ability-damage-requires-separate-application");
   const tags=[...new Set(types.filter(t=>DR_TAGS.has(t)))];
   const ids=[...new Set(types.filter(t=>!DR_TAGS.has(t)))];
   if(ids.length!==1||!DR_ENERGY.has(ids[0])&&!DR_PHYSICAL.has(ids[0])&&!DR_OTHER.has(ids[0]))
@@ -660,6 +851,9 @@ function drCardComponents(options){
  });
 }
 function drOnApply(actor,options){
+ // Independent of the optional HP-defense setting and its dialog bypass.
+ // Recognizable ability components must not be handled by native HP logic.
+ if(drGuardAbilityHP(actor,options))return false;
  if(!drAvailable()||!options||DR_SEEN.has(options))return;
  // Native dialog already computes its own adjustments. Healing, direct
  // HP changes, bleed/agonies and explicit manual reductions stay native.
@@ -850,6 +1044,9 @@ async function abApply({actor,operations,requestId,confirmUnknownImmunity=false}
  }finally{AB_BUSY.delete(actor.uuid);}
 }
 Hooks.once("init",()=>{
+ drRegisterTypeSetting();
+ Hooks.on("renderChatMessageHTML",drRenderAbilityGuard);
+ Hooks.on("renderChatMessage",drRenderAbilityGuard);
  game.settings.register(DR_NS,DR_SETTING,{scope:"world",config:true,restricted:true,type:Boolean,default:false,
   name:"PF1AE.Settings.AutomaticDamageDefenses.Name",hint:"PF1AE.Settings.AutomaticDamageDefenses.Hint"});
  Hooks.on("pf1CreateActionUse",use=>{
@@ -862,6 +1059,17 @@ Hooks.once("init",()=>{
 Hooks.once("ready",()=>{
  const mod=game.modules.get(DR_NS);if(!mod)return;mod.api??={};
  mod.api.abilityDamage=Object.freeze({isAvailable:drAvailable,preview:abPreview,apply:abApply});
+ mod.api.damageTypes=Object.freeze({
+  isAvailable:()=>drTypeEnabled()&&DR_TYPE_STATUS.status==="registered",
+  diagnostic:()=>({...DR_TYPE_STATUS,enabled:drTypeEnabled()}),
+  list:()=>[...DR_TYPE_DEFS.values()].map(drTypeInfo),
+  resolve:id=>{const def=drAbilityDefinition(id);return def?drTypeInfo(def):null;},
+  partition:drPartitionTypes
+ });
+ if(drTypeEnabled()&&DR_TYPE_STATUS.status!=="registered")
+  globalThis.ui?.notifications?.warn?.(drText(
+   "PF1AE : registre expérimental des dégâts de caractéristiques indisponible. Consulte le diagnostic.",
+   "PF1AE: experimental ability damage registry unavailable. Check the diagnostic."));
  mod.api.damageResolution=Object.freeze({
   isAvailable:drAvailable,preview:drPreview,previewObject:drPreviewObject,
   sourceSnapshot:message=>drNormalizeSnapshot(message?.getFlag?.(DR_NS,DR_SOURCE_FLAG)??message?.flags?.[DR_NS]?.[DR_SOURCE_FLAG]),

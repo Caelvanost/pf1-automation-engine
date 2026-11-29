@@ -3,7 +3,7 @@ const assert=require('node:assert/strict'),fs=require('node:fs'),path=require('n
 const ns='pf1-automation-engine',mod={active:true,api:{}},ad={active:false},hooks=new Map(),settings=new Map([['genericEnabled',true]]);
 const warnings=[],game={release:{generation:13},system:{id:'pf1',version:'11.11'},i18n:{lang:'fr'},
  modules:new Map([[ns,mod],['pf1-automate-damage',ad]]),
- settings:{register(_n,k,o){settings.set(k,o.default)},get(_n,k){return settings.get(k)}}};
+ settings:{register(_n,k,o){if(!settings.has(k))settings.set(k,o.default)},get(_n,k){return settings.get(k)}}};
 const ctx={game,console,ui:{notifications:{warn:m=>warnings.push(m)}},Hooks:{once:(n,fn)=>hooks.set(n,fn),on:(n,fn)=>hooks.set(n,fn)}};
 ctx.globalThis=ctx;vm.runInNewContext(fs.readFileSync(path.resolve(__dirname,'../scripts/damage-resolution.js'),'utf8'),ctx);
 hooks.get('init')();hooks.get('ready')();
@@ -53,6 +53,88 @@ const opts=(parts,extra={})=>{
 };
 const apply=o=>{hooks.get('pf1ApplyDamage')(actor,o);return o};
 assert.equal(settings.get('automaticDamageDefenses'),false);
+ // Experimental native registry and fail-closed HP routing, independent
+ // of the ordinary optional damage defense setting.
+ {
+  const types=mod.api.damageTypes,setting='experimentalAbilityDamageTypes';
+  class NativeRegistry extends Map{
+   constructor(qualified=false){super();this.qualified=qualified;}
+   register(namespace,id,data){
+    const key=this.qualified?namespace+':'+id:id;
+    if(this.has(key))throw Error('collision');
+    this.set(key,{_id:id,id:key,namespace,...data});return this;
+   }
+   unregister(namespace,id){const key=this.qualified?namespace+':'+id:id;this.delete(key);}
+  }
+  const register=hooks.get('pf1RegisterDamageTypes');
+  const native=new NativeRegistry();
+  native.register('pf1','fire',{category:'energy'});
+  assert.equal(settings.get(setting),false);
+  register(native);assert.equal(native.size,1);assert.equal(types.isAvailable(),false);
+  assert.equal(types.list().length,12);
+  settings.set(setting,true);
+  register(native);assert.equal(types.isAvailable(),true);assert.equal(native.size,13);
+  assert.equal(types.diagnostic().registered,12);
+  register(native);assert.equal(native.size,13,'idempotent native registration');
+  const id='pf1ae-ability-damage-str',drain='pf1ae-ability-drain-wis';
+  assert.equal(native.get(id).category,'misc');assert.equal(native.get(id).namespace,ns);
+  assert.equal(types.resolve(id).label,'Affaiblissement de Force');
+  assert.equal(types.resolve(drain).kind,'drain');
+  assert.equal(types.resolve('fire'),null);
+  const defs=types.list();defs[0].ability='bad';assert.equal(types.resolve(id).ability,'str');
+  const part=types.partition([c(12,'piercing'),c(2,id),c(1,drain)]);
+  assert.equal(part.supported,true);assert.equal(part.hitPointComponents.length,1);
+  assert.equal(part.hitPointComponents[0].value,12);
+  assert.equal(part.abilityComponents.length,2);
+  assert.equal(part.abilityComponents[0].ability,'str');assert.equal(part.abilityComponents[1].kind,'drain');
+  assert.equal(types.partition([c(3,id,'piercing')]).reason,'mixed-ability-damage-component');
+  assert.equal(types.partition([c(-1,id)]).reason,'unverified-damage-component');
+  assert.equal(types.partition([c(1,'unknown')]).supported,false);
+  assert.equal(preview([c(2,id)]).reason,'ability-damage-requires-separate-application');
+  const qualified=new NativeRegistry(true);register(qualified);
+  assert.equal(types.resolve(ns+':'+id).nativeId,ns+':'+id);
+  assert.equal(types.partition([c(2,ns+':'+id)]).abilityComponents[0].ability,'str');
+  const collision=new NativeRegistry();collision.register('other',id,{category:'misc'});
+  register(collision);assert.equal(collision.size,1);
+  assert.equal(collision.get(id).namespace,'other');
+  assert.equal(types.diagnostic().status,'registration-failed');
+  const failed=new NativeRegistry(),registerOriginal=failed.register.bind(failed);
+  failed.register=(namespace,key,data)=>{if(key===drain)throw Error('simulated failed register');return registerOriginal(namespace,key,data)};
+  register(failed);assert.equal(failed.size,0,'rollback partial registrations');
+  ad.active=true;const conflict=new NativeRegistry();register(conflict);
+  assert.equal(conflict.size,0);assert.equal(types.diagnostic().status,'automate-damage-conflict');ad.active=false;
+  register(native);
+  // A native Apply Damage click cannot apply the combined PV + ability
+  // total in this intermediate release, including a manual dialog
+  // retaining card context, or a disabled defensive engine.
+  for(const options of [
+   opts([c(12,'piercing'),c(2,id)]),
+   opts([c(2,id)],{half:true}),
+   opts([c(12,'piercing')],{critical:[c(2,drain)]}),
+   {value:2,ratio:1,reduction:0,instances:[{types:new Set([id])}]},
+   {value:14,ratio:.5,reduction:2,dialog:true,message:opts([c(12,'piercing'),c(2,id)]).message,attackIndex:0}
+  ]){
+   assert.equal(hooks.get('pf1ApplyDamage')(actor,options),false);
+   assert.equal(options.value,0);assert.equal(options.ratio,1);assert.equal(options.reduction,0);
+   assert.equal(api.lastDiagnostic(actor).reason,'ability-damage-requires-separate-application');
+  }
+  const direct={value:7,ratio:1,reduction:0};apply(direct);assert.equal(direct.value,7);
+  const button={disabled:false,setAttribute(){},addEventListener(){},closest:()=>({dataset:{index:'0'}})};
+  const root={querySelectorAll:()=>[button]};
+  hooks.get('renderChatMessageHTML')(opts([c(2,id)]).message,root);
+  assert.equal(button.disabled,true);
+  const ordinaryButton={disabled:false};
+  hooks.get('renderChatMessageHTML')(opts([c(8,'fire')]).message,{querySelectorAll:()=>[ordinaryButton]});
+  assert.equal(ordinaryButton.disabled,false);
+  settings.set(setting,false);register(new NativeRegistry());
+  assert.equal(types.isAvailable(),false);
+  const historical=opts([c(2,ns+':'+id)]);apply(historical);
+  assert.equal(historical.value,0,'saved card protected even if registry setting is now disabled');
+  settings.set(setting,true);register(native);
+  game.i18n.lang='en';assert.equal(types.resolve(id).label,'Strength damage');game.i18n.lang='fr';
+  settings.set(setting,false);
+ }
+
 t.eres.value=[{amount:5,types:['fire']},{amount:3,types:['fire']}];
 assert.equal(preview([c(4,'fire'),c(4,'fire')]).total,3,'highest resistance once per attack and type');
 assert.equal(preview([c(4,'fire'),c(4,'cold')]).total,4);

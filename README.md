@@ -1,4 +1,6 @@
-# PF1 Automation Engine v1.52.8
+# PF1 Automation Engine v1.52.9
+
+**Registre expérimental des dégâts de caractéristiques :** option mondiale désactivée par défaut, réservée aux essais de configuration après rechargement. Douze types natifs d’affaiblissement/diminution. L’application dédiée depuis le chat est prévue en 1.52.10 ; ne pas utiliser ces types en partie avant cette intégration. API `damageTypes` et détails des protections dans [DAMAGE-RESOLUTION](docs/DAMAGE-RESOLUTION.md).
 
 Les affaiblissements utilisent le registre préparé natif des types de créatures de PF1 11.11, notamment les types issus des objets raciaux. Les immunités inconnues restent soumises à arbitrage manuel.
 

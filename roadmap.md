@@ -1,6 +1,6 @@
 # Roadmap — PF1 Automation Engine
 
-**Révision : 29 novembre 2026 — référence v1.52.8 (publication à vérifier)**
+**Révision : 29 novembre 2026 — référence v1.52.9 (publication à vérifier)**
 
 Ce document est la référence de planification du projet. Les numéros de versions à venir sont prévisionnels ; les correctifs peuvent les décaler. Le [CHANGELOG](CHANGELOG.md) décrit les changements effectivement livrés, le [README](README.md) l'utilisation du module.
 
@@ -70,9 +70,9 @@ Le cahier de tests A à K (106 scénarios) couvre les versions 1.51.x et 1.52.0.
 | 1.52.5 | Libellé natif des bonus de munition | Publiée |
 | 1.52.6 | Catalogues natifs distincts des matériaux de munition | Implémentée — validation du rendu requise |
 | 1.52.7 | Conservation des identifiants Argent / Argent alchimique | Implémentée — validation du rendu requise |
-| 1.52.8 | Détection native des types de créatures (correctif I02) | Implémentée — retest en jeu requis |
-| 1.52.9 | Registre des types de dégâts personnalisés | Prochaine étape de fond |
-| 1.52.10 | Affaiblissements depuis les cartes de chat | À développer |
+| 1.52.8 | Détection native des types de créatures (correctif I02) | Publiée — retest différé |
+| 1.52.9 | Registre natif expérimental des dégâts de caractéristiques (12 types) | Implémenté — activation opt-in pour essais, application PV bloquée lorsque les types sont identifiés |
+| 1.52.10 | Affaiblissements depuis les cartes de chat (PV séparés, sauvegardes, immunités et permissions) | Prochaine étape |
 | 1.52.11 | Pénalités par source et durée | À développer |
 | 1.52.12 | Seuils critiques de caractéristiques | À développer |
 | 1.52.13 | Restauration et récupération naturelle | À développer |
@@ -120,7 +120,7 @@ Source : cahier PDF de validation v1.52.0 complété et transmis par l'utilisate
 | K — Seuils critiques et repos | 0 | 0 | 6 | — |
 | **Total** | **62** | **0** | **44** | **62/106 (58,5 %)** |
 
-Le deuxième cahier transmis valide F08–F14 (armes à feu, arme de jet, consommation, persistance du projectile et long feu). H04 confirmé en jeu après configuration native du type et du coût en munitions dans l'action de tir ; aucun changement mécanique. I02 bloqué par `unverified-ability-immunity` en 1.52.7, correctif 1.52.8 à retester. Les 44 cas non validés incluent ce cas bloqué ; aucun autre résultat n'est présumé. Le cahier prioritaire de 21 cas (19 du cahier A–K + 2 matériaux) sert à alléger les essais ; 26 cas secondaires sont reportés, non validés. La validation des cas listés ne couvre pas toutes les exceptions ni toutes les combinaisons possibles. La v1.52.6 est publiée ; la concordance des deux catalogues natifs de matériaux et leurs migrations restent à vérifier séparément.
+Le deuxième cahier transmis valide F08–F14 (armes à feu, arme de jet, consommation, persistance du projectile et long feu). H04 confirmé en jeu après configuration native du type et du coût en munitions dans l'action de tir ; aucun changement mécanique. I02 bloqué par `unverified-ability-immunity` en 1.52.7, correctif 1.52.8 publié. Retest I02 et essais manuels I/J/K reportés après intégration chat 1.52.10, sans marquer les cas non réalisés comme validés. Les 44 cas non validés incluent ce cas bloqué ; aucun autre résultat n'est présumé. Le cahier prioritaire de 21 cas (19 du cahier A–K + 2 matériaux) sert à alléger les essais ; 26 cas secondaires sont reportés, non validés. La validation des cas listés ne couvre pas toutes les exceptions ni toutes les combinaisons possibles. La v1.52.6 est publiée ; la concordance des deux catalogues natifs de matériaux et leurs migrations restent à vérifier séparément.
 
 ## 5. Jalon 1.53 — Remplacement d'Automate Damage
 
@@ -333,6 +333,6 @@ Architecture cible : PF1AE rassemble dégâts, bonus, conditions, événements, 
 
 ## 14. Prochaine action
 
-Campagne A–K : 62/106 validés, groupes A à F et H04 confirmés. I02 bloqué en 1.52.7, à retester avec le correctif 1.52.8 ; J02/J03 à vérifier également. Poursuivre les cas prioritaires du nouveau cahier, vérifier Argent / Argent alchimique, sans bloquer le développement sur les cas secondaires. Une fiche dédiée aux objets inanimés est proposée, à étudier avant de choisir entre un modèle d'acteur personnalisé et une fiche de PNJ dédiée (pas encore implémentée). Prochain développement de fond : registre des types de dégâts personnalisés (1.52.9 prévisionnelle), puis affaiblissements depuis les cartes de chat.
+Campagne A–K : 62/106 validés, groupes A à F et H04 confirmés. Reporter les tests manuels I/J/K jusqu'à la disponibilité d'une configuration d'action et d'une application dédiée depuis le chat ; maintenir les régressions automatisées à chaque release. La 1.52.9 fournit les douze types expérimentaux de caractéristiques, option désactivée par défaut, à réserver aux essais de configuration. Ne pas utiliser en partie avant la 1.52.10. Prochaine étape : séparation des dégâts de PV et de caractéristiques, application explicite depuis les cartes et contrôles de sauvegarde/immunités. Les cas G/H et Argent / Argent alchimique restent indépendants. Une fiche dédiée aux objets inanimés reste proposée, à étudier avant de choisir entre modèle personnalisé et fiche de PNJ (pas encore implémentée).
 
 Mettre à jour cette roadmap à chaque évolution de périmètre ou clôture de jalon.

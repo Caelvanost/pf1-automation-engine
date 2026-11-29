@@ -78,6 +78,10 @@
       "AmmunitionBonuses": {
         "Name": "PF1AE ammunition bonuses",
         "Hint": "Suspended while Roll Bonuses is active."
+      },
+      "ExperimentalAbilityDamageTypes": {
+        "Name": "Ability damage types (experimental)",
+        "Hint": "Adds ability damage and drain to the native selector after reload. Testing only: chat application is not yet available; do not apply these card totals to HP. Leave disabled during play."
       }
     },
     "Range": {
@@ -242,6 +246,24 @@
       "anchored": "Anchored",
       "immobilized": "Immobilized",
       "slowed": "Slowed"
+    },
+    "AbilityDamageTypes": {
+      "damage": {
+        "str": "Strength damage",
+        "dex": "Dexterity damage",
+        "con": "Constitution damage",
+        "int": "Intelligence damage",
+        "wis": "Wisdom damage",
+        "cha": "Charisma damage"
+      },
+      "drain": {
+        "str": "Strength drain",
+        "dex": "Dexterity drain",
+        "con": "Constitution drain",
+        "int": "Intelligence drain",
+        "wis": "Wisdom drain",
+        "cha": "Charisma drain"
+      }
     }
   }
 }

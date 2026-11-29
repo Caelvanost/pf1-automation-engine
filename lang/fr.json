@@ -78,6 +78,10 @@
       "AmmunitionBonuses": {
         "Name": "Bonus de munitions PF1AE",
         "Hint": "Suspendus lorsque Roll Bonuses est actif."
+      },
+      "ExperimentalAbilityDamageTypes": {
+        "Name": "Types de dégâts de caractéristiques (expérimental)",
+        "Hint": "Ajoute les affaiblissements et diminutions au sélecteur natif après rechargement. Réservé aux essais : l’application depuis le chat n’est pas encore disponible, ne pas appliquer les totaux de ces cartes aux PV. Laisser désactivé en partie."
       }
     },
     "Range": {
@@ -242,6 +246,24 @@
       "anchored": "Ancré",
       "immobilized": "Immobilisé",
       "slowed": "Ralenti"
+    },
+    "AbilityDamageTypes": {
+      "damage": {
+        "str": "Affaiblissement de Force",
+        "dex": "Affaiblissement de Dextérité",
+        "con": "Affaiblissement de Constitution",
+        "int": "Affaiblissement de Intelligence",
+        "wis": "Affaiblissement de Sagesse",
+        "cha": "Affaiblissement de Charisme"
+      },
+      "drain": {
+        "str": "Diminution de Force",
+        "dex": "Diminution de Dextérité",
+        "con": "Diminution de Constitution",
+        "int": "Diminution de Intelligence",
+        "wis": "Diminution de Sagesse",
+        "cha": "Diminution de Charisme"
+      }
     }
   }
 }

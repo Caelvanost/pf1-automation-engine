@@ -1,3 +1,10 @@
+# 1.52.9 — Registre expérimental des dégâts de caractéristiques
+
+- Ajoute 12 définitions déclaratives (affaiblissement et diminution permanente, pour les six caractéristiques) au registre natif PF1 via `pf1RegisterDamageTypes`, sur activation d’un paramètre mondial expérimental désactivé par défaut et après rechargement. Libellés natifs FR/EN, identifiants réservés, aucune modification des types natifs existants. Pas de registration si Automate Damage est actif.
+- API `damageTypes.list`, `resolve`, `partition`, `diagnostic`, `isAvailable` : séparation pure des composantes évaluées de PV et de caractéristiques, sans relancer les dés ni écrire sur un acteur. Refuse les composantes ambiguës.
+- Protection transitoire : désactive les boutons natifs d’application des dégâts des attaques identifiées comme contenant des affaiblissements ; bloque les applications de PV lorsque les types sont présents dans les instances ou les jets de la carte, même moteur de défenses désactivé ou dialogue natif. Une opération manuelle ne transportant aucun type ni contexte de carte ne peut pas être distinguée d’une opération de PV ordinaire. Ne pas utiliser ces types en partie avant l’intégration chat 1.52.10.
+- Tests simulés du registre, des collisions, de la séparation et du garde-fou. Rendu natif, cycle exact d’enregistrement et voies de dialogue PF1 11.11 à vérifier en jeu. Les tests manuels I–K sont reportés à l’intégration depuis le chat.
+
 # 1.52.8 — Lecture native des types de créatures pour les affaiblissements
 
 - Corrige le blocage I02 `unverified-ability-immunity` sur un PNJ PF1 11.11 : le type de créature effectif provient de `system.traits.creatureTypes.total` et `standard` (registre préparé, notamment alimenté par l'objet racial), non de `traits.type`.
