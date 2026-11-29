@@ -1,3 +1,10 @@
+# 1.52.17 — Reconnaissance des instances de dégâts non encore enregistrées
+
+- Corrige le diagnostic réel PF1 11.11 : deux champs de formule détectés mais une seule ligne reconnue, ce qui bloquait le sélecteur de la deuxième instance. La reconnaissance du chemin de formulaire ne dépend plus de l'existence immédiate du modèle ni de l'égalité de la formule affichée ; les données et permissions sont toujours vérifiées avant toute écriture.
+- Lie le sélecteur à l'UUID et au chemin exact de l'instance présente dans le DOM courant. Lit les cases natives cochées via `input.checked` au lieu d'exiger une propriété `app.types` non confirmée. Maintient les tuiles natives et le repli pour les sélections historiques.
+- Diagnostic par ligne : présence du modèle, sérialisation, concordance de la formule, types actuels. Refus explicite d'une écriture si des formules ou instances n'ont pas encore été enregistrées par PF1, pour ne pas écraser les modifications natives.
+- Tests simulés de la deuxième ligne absente du modèle, formule en cours d'édition, sélection sans getter `app.types`, restauration et protection des données non enregistrées. Validation du rendu réel et de l'écriture sur PF1 11.11 encore nécessaire.
+
 # 1.52.16 — Types génériques et caractéristique par instance
 
 - Remplace le regroupement de 24 icônes par deux tuiles natives génériques dans Divers sur les sélecteurs d'instance d'action reconnus : Affaiblissement de caractéristique et Diminution de caractéristique. Les actions de soin reconnues affichent les deux natures de restauration. Force est la valeur initiale, explicitement signalée ; une caractéristique déjà sélectionnée reste conservée.

@@ -222,6 +222,16 @@ const drFloor=n=>Math.floor(n+Number.EPSILON*Math.max(1,Math.abs(n))*4);
   const current=drActionPart(action,row);
   if(!current||current.part.formula!==expected.formula||current.parts.length!==expected.length||!drSameTypes(current.types,expected.types))
    throw Error("Damage instance changed; reopen the action");
+  const bound=DR_ACTION_SHEETS.get(action.uuid);
+  if(!bound||bound.sheet!==sheet||!bound.root.contains(row.input))
+   throw Error("Damage instance UI changed; reopen the action");
+  // A native sheet may contain unsubmitted formula edits or a new row.
+  // Never overwrite them with a stale snapshot of the component array.
+  for(const field of drActionRows(bound.root).rows.values()){
+   const live=drActionPart(action,field);
+   if(!live||typeof field.input.value==="string"&&field.input.value!==live.part.formula)
+    throw Error("Save native damage formulas before changing the ability");
+  }
   const desired=drReplaceAbility(current.types,ability);
   if(!desired)throw Error("Ambiguous ability damage instance");
   if(drSameTypes(current.types,desired))return true;
@@ -238,6 +248,19 @@ const drFloor=n=>Math.floor(n+Number.EPSILON*Math.max(1,Math.abs(n))*4);
    return true;
   }finally{DR_ACTION_EDITS.delete(item);}
  }
+ // Recognize a native formula field even when the new row has not yet
+ // been persisted by PF1. Only a later document write needs a live model.
+ function drActionRows(root){
+  const rows=new Map(),duplicates=new Set(),inputs=[...root.querySelectorAll("input[name]")];
+  for(const input of inputs){
+   const row=drActionTypePath(input.getAttribute("name"));
+   if(!row||typeof input.insertAdjacentElement!=="function")continue;
+   if(rows.has(row.path)){duplicates.add(row.path);continue;}
+   rows.set(row.path,{...row,input});
+  }
+  for(const path of duplicates)rows.delete(path);
+  return {rows,inputs};
+ }
  function drRenderActionAbility(sheet,html){
   if(!drTypeEnabled()||DR_TYPE_STATUS.status!=="registered")return;
   const cls=globalThis.pf1?.applications?.component?.ItemActionSheet;
@@ -247,27 +270,21 @@ const drFloor=n=>Math.floor(n+Number.EPSILON*Math.max(1,Math.abs(n))*4);
   const root=candidate?.querySelector?candidate:null;
   if(!root||!context){DR_ACTION_SELECTOR_LAST={status:"native-action-unavailable"};return;}
   const {action,item}=context;
-  const uuid=action.uuid,rows=new Map(),inputs=[...root.querySelectorAll("input[name]")];
-  const duplicate=new Set();
-  for(const input of inputs){
-   const row=drActionTypePath(input.getAttribute("name"));
-   const part=row&&drActionPart(action,row);
-   if(!part||!part.parts.every(p=>typeof p?.toObject==="function")||
-      (typeof input.value==="string"&&input.value!==part.part.formula)||
-      typeof input.insertAdjacentElement!=="function")continue;
-   if(rows.has(row.path)){duplicate.add(row.path);continue;}
-   rows.set(row.path,{...row,input});
-  }
-  for(const path of duplicate)rows.delete(path);
+  const uuid=action.uuid,{rows,inputs}=drActionRows(root);
   DR_ACTION_SHEETS.set(uuid,{sheet,root,rows,healing:action.actionType==="heal"||action.isHealing===true});
   // Bound cached UI references; closing a sheet also removes its entry.
   if(DR_ACTION_SHEETS.size>128)DR_ACTION_SHEETS.delete(DR_ACTION_SHEETS.keys().next().value);
   let count=0;
+  const rowDiagnostics=[];
   for(const row of rows.values()){
-   const {part,types,parts}=drActionPart(action,row),def=drSingleAbility(types);
+   const model=drActionPart(action,row);
+   const serializable=!!model&&model.parts.every(p=>typeof p?.toObject==="function");
+   const def=model&&drSingleAbility(model.types);
    const selector=row.input.nextElementSibling;
    const existing=selector?.getAttribute?.("data-pf1ae-ability-select")===row.path?selector:null;
-   if(!def){existing?.remove();continue;}
+   rowDiagnostics.push({path:row.path,modelPresent:!!model,serializable,formulaMatches:!!model&&(typeof row.input.value!=="string"||row.input.value===model.part.formula),types:model?.types??null});
+   if(!def||!serializable){existing?.remove();continue;}
+   const {part,types,parts}=model;
    existing?.remove();
    const select=root.ownerDocument.createElement("select");
    select.setAttribute("data-pf1ae-ability-select",row.path);
@@ -300,7 +317,7 @@ const drFloor=n=>Math.floor(n+Number.EPSILON*Math.max(1,Math.abs(n))*4);
    row.input.insertAdjacentElement("afterend",select);count++;
   }
   DR_ACTION_SELECTOR_LAST={status:rows.size?"rendered":"native-formula-fields-not-found",rows:rows.size,dropdowns:count,
-   fields:inputs.map(el=>el.getAttribute("name")).filter(n=>String(n).includes("damage")).slice(0,40)};
+   rowDetails:rowDiagnostics,fields:inputs.map(el=>el.getAttribute("name")).filter(n=>String(n).includes("damage")).slice(0,40)};
  }
  function drRenderActionAbilitySafe(sheet,html){
   try{drRenderActionAbility(sheet,html);}catch(error){
@@ -321,7 +338,9 @@ const drFloor=n=>Math.floor(n+Number.EPSILON*Math.max(1,Math.abs(n))*4);
   let binding=null;
   for(const [uuid,entry] of DR_ACTION_SHEETS){
    if(entry.sheet.rendered===false)continue;
-   for(const row of entry.rows.values()){
+   // Read the current HTML rather than the render-time model snapshot.
+   // Native PF1 may append a new damage row before updating the action.
+   for(const row of drActionRows(entry.root).rows.values()){
     const expected="DamageTypeSelector-"+uuid.replaceAll(".","-")+"-"+row.path.replaceAll(".","_");
     if(formId===expected&&entry.root.contains(row.input)){binding={...entry,row};break;}
    }
@@ -331,11 +350,22 @@ const drFloor=n=>Math.floor(n+Number.EPSILON*Math.max(1,Math.abs(n))*4);
   // damage instance path in its ID. Never simplify other selector usages.
   if(!binding){DR_SELECTOR_LAST={status:"native-action-row-not-verified",formId};return;}
   const live=drLiveAction(binding.sheet);
-  const part=live&&drActionPart(live.action,binding.row);
-  const selected=drArray(app.types);
-  if(!part||!selected||!drCanEditAction(binding.sheet,live.item)||!part.parts.every(p=>typeof p?.toObject==="function")){
+  if(!live||!drCanEditAction(binding.sheet,live.item)){
    DR_SELECTOR_LAST={status:"native-selector-state-not-verified"};return;
   }
+  // Verified PF1 11.11 markup: each native tile has its data-id and
+  // a checkbox. Read the live checked property (not the HTML attribute).
+  // Do not assume the selector exposes a public app.types getter.
+  const nativeControls=[...root.querySelectorAll('[data-action="toggleDamageType"]')];
+  const checked=[];
+  for(const control of nativeControls){
+   const checkbox=control.querySelector('input[type="checkbox"]'),id=control.getAttribute("data-id");
+   if(!id||typeof checkbox?.checked!=="boolean"){
+    DR_SELECTOR_LAST={status:"native-selector-checkbox-not-verified",id};return;
+   }
+   if(checkbox.checked)checked.push(id);
+  }
+  const selected=checked;
   const abilitySelected=selected.filter(id=>drAbilityDefinition(id));
   const operation=binding.healing?"restore":"inflict";
   // Keep the full native options accessible for preexisting unusual/mixed
@@ -375,7 +405,8 @@ const drFloor=n=>Math.floor(n+Number.EPSILON*Math.max(1,Math.abs(n))*4);
    tile.setAttribute("data-pf1ae-generic-ability","true");
    tile.title=drText("Force par défaut ; choisis la caractéristique sur la ligne de dégâts après validation.","Strength by default; choose the ability on the damage row after saving.");
   }
-  DR_SELECTOR_LAST={status:"rendered",count:tiles.size,visible:2,operation,path:binding.row.path,defaultAbility:"str"};
+  DR_SELECTOR_LAST={status:"rendered",count:tiles.size,visible:2,operation,path:binding.row.path,defaultAbility:"str",
+   modelPresent:!!drActionPart(live.action,binding.row),selected:[...selected]};
  }
  function drRenderSelector(app,html){
   try{drSelectorLayout(app,html);}catch(error){
