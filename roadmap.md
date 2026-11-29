@@ -1,6 +1,6 @@
 # Roadmap — PF1 Automation Engine
 
-**Révision : 29 novembre 2026 — référence v1.52.13 (publication à vérifier)**
+**Révision : 29 novembre 2026 — référence v1.52.14 (publication à vérifier)**
 
 Ce document est la référence de planification du projet. Les numéros de versions à venir sont prévisionnels ; les correctifs peuvent les décaler. Le [CHANGELOG](CHANGELOG.md) décrit les changements effectivement livrés, le [README](README.md) l'utilisation du module.
 
@@ -75,7 +75,8 @@ Le cahier de tests A à K (106 scénarios) couvre les versions 1.51.x et 1.52.0.
 | 1.52.10 | Affaiblissements depuis les cartes de chat (PV séparés, adjudication explicite des sauvegardes, immunités et permissions) | Publiée — validation en jeu requise |
 | 1.52.11 | Pénalités par source et durée (API, cumul explicite, gestionnaire de durée natif du module) | Publiée — intégration aux actions et validation requises |
 | 1.52.12 | Seuils critiques de caractéristiques (API, états natifs opt-in, distinction affaiblissement/diminution) | Publiée — validation du schéma préparé et restrictions d’immobilité à compléter |
-| 1.52.13 | Restauration depuis les cartes et audit du repos natif (sans double soin) | Implémentée — validation en jeu requise |
+| 1.52.13 | Restauration depuis les cartes et audit du repos natif (sans double soin) | Publiée — types visibles après activation, calculs à valider |
+| 1.52.14 | Présentation du sélecteur de caractéristiques, icônes locales et défilement | Implémentée — rendu natif à vérifier |
 
 - [ ] Confirmer l'affichage du panneau Butin/Munitions, la sauvegarde et la persistance après F5 avec Roll Bonuses désactivé.
 - [ ] Valider le non-cumul lanceur/projectile, la qualité de maître, les critiques, les multiplicateurs, les RD et l'interaction PF1FR.

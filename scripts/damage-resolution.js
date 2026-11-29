@@ -107,7 +107,7 @@ const drFloor=n=>Math.floor(n+Number.EPSILON*Math.max(1,Math.abs(n))*4);
    for(const def of DR_TYPE_DEFS.values()){
     let found=drNativeTypeEntry(reg,def.id);
     if(!found){
-     reg.register(DR_NS,def.id,{name:def.key,category:"misc",img:"icons/svg/damage.svg",
+     reg.register(DR_NS,def.id,{name:def.key,category:"misc",img:drAbilityIcon(def),
       color:def.operation==="restore"?"#43846a":def.kind==="damage"?"#a86b32":"#79558e",
       flags:{ability:def.ability,kind:def.kind,operation:def.operation,destination:"ability"}});
      added.push(def.id);
@@ -151,11 +151,123 @@ const drFloor=n=>Math.floor(n+Number.EPSILON*Math.max(1,Math.abs(n))*4);
   }
   return DR_TYPE_DEFS.get(raw)??null;
  }
+
+ // Keep native registry categories and controls intact. The selector only
+ // supports physical/energy/misc, so regroup its DOM after native render.
+ function drAbilityIcon(def){return "modules/"+DR_NS+"/icons/ability-types/"+def.id+".svg";}
+ let DR_SELECTOR_LAST=null;
+ function drSelectorType(node){
+  if(!node)return null;
+  for(const a of ["data-type","data-damage-type","data-id","data-value","value","name"]){
+   const value=node.getAttribute?.(a);
+   const def=drAbilityDefinition(value);
+   if(def)return def;
+  }
+  // Native PF1 displays registered image paths in the tile. Match only
+  // our exact bundled filenames, not labels or arbitrary damage types.
+  const img=node.matches?.("img")?node:node.querySelector?.("img");
+  const path=img?.getAttribute?.("src")??"";
+  const prefix="modules/"+DR_NS+"/icons/ability-types/";
+  if(path.startsWith(prefix)&&path.endsWith(".svg"))
+   return DR_TYPE_DEFS.get(path.slice(prefix.length,-4))??null;
+  return null;
+ }
+ function drSelectorHeading(root,labels){
+  return [...root.querySelectorAll("h1,h2,h3,h4,h5,legend,.category-header,.form-header")].find(el=>
+   labels.includes(String(el.textContent??"").trim().toLowerCase()))??null;
+ }
+ function drSelectorLayout(app,html){
+  if(!drTypeEnabled()||DR_TYPE_STATUS.status!=="registered")return;
+  const cls=globalThis.pf1?.applications?.DamageTypeSelector;
+  if(!(typeof cls==="function"&&app instanceof cls)&&app?.constructor?.name!=="DamageTypeSelector")return;
+  const roots=[app.window?.content,html,app.element].map(x=>x?.querySelector?x:x?.[0]).filter(x=>x?.querySelector);
+  const root=roots.find(x=>x.querySelector('[data-action="toggleDamageType"]')||x.querySelector('img[src*="/icons/ability-types/"]'));
+  if(!root){DR_SELECTOR_LAST={status:"native-controls-not-found"};return;}
+  if(root.querySelector("[data-pf1ae-ability-group]"))return;
+  const candidates=[...root.querySelectorAll('[data-action="toggleDamageType"],img[src*="/icons/ability-types/"]')];
+  const tiles=new Map();
+  for(const node of candidates){
+   const control=node.closest?.('[data-action="toggleDamageType"]')??node;
+   const def=drSelectorType(control)??drSelectorType(node);
+   if(!def)continue;
+   if(!tiles.has(def.id))tiles.set(def.id,control);
+  }
+  // Native tiles must share one category list. Lift the actual direct
+  // children of that list, including their labels/checkboxes, never clone.
+  if(tiles.size!==DR_TYPE_DEFS.size){DR_SELECTOR_LAST={status:"incomplete-native-tiles",found:tiles.size};return;}
+  const nodes=[...tiles.values()];
+  let list=nodes[0].parentElement;
+  while(list&&!nodes.every(node=>list.contains(node)))list=list.parentElement;
+  if(!list||list===root){DR_SELECTOR_LAST={status:"unverified-native-category"};return;}
+  const direct=node=>{while(node&&node.parentElement!==list)node=node.parentElement;return node;};
+  const rows=[...tiles].map(([id,node])=>({id,node:direct(node)}));
+  if(rows.some(r=>!r.node)||new Set(rows.map(r=>r.node)).size!==rows.length){DR_SELECTOR_LAST={status:"ambiguous-native-tiles"};return;}
+  // Identify the existing modifier column from its heading (FR/EN).
+  // Stay within the same native form, so submission and delegated click
+  // handlers keep working. If markup differs, leave everything in Divers.
+  const heading=drSelectorHeading(root,["modificateurs aux dégâts","modificateurs de dégâts","modificateurs au dégâts","damage modifiers","damage type modifiers"]);
+  if(!heading){DR_SELECTOR_LAST={status:"modifier-heading-not-found"};return;}
+  let right=heading.parentElement;
+  // Ascend until the next ancestor contains both columns. This yields
+  // the complete right column even if the heading has its own wrapper.
+  while(right?.parentElement&&right.parentElement!==root&&!right.parentElement.contains(list))
+   right=right.parentElement;
+  if(!right||right===root||right.contains(list)||right.closest?.("form")!==list.closest?.("form")){
+   DR_SELECTOR_LAST={status:"unverified-modifier-column"};return;
+  }
+  const doc=root.ownerDocument,group=doc.createElement("section");
+  group.dataset.pf1aeAbilityGroup="true";
+  group.style.cssText="min-width:0;max-width:100%;margin-top:0.65rem;";
+  const title=doc.createElement(heading.tagName.toLowerCase());
+  title.className=heading.className;
+  title.textContent=drText("Modifications de Caractéristiques","Ability Score Modifications");
+  group.append(title);
+  const ordered=[["inflict","damage","Affaiblissements","Ability damage"],["inflict","drain","Diminutions","Ability drain"],
+   ["restore","damage","Soins des affaiblissements","Restore ability damage"],["restore","drain","Soins des diminutions","Restore ability drain"]];
+  const byId=new Map(rows.map(r=>[r.id,r.node]));
+  for(const [operation,kind,fr,en] of ordered){
+   const label=doc.createElement("div");label.textContent=drText(fr,en);
+   label.style.cssText="font-weight:600;text-align:center;margin:0.5rem 0 0.25rem;";
+   group.append(label);
+   const grid=doc.createElement("div");
+   grid.style.cssText="display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:0.35rem;align-items:start;";
+   for(const def of DR_TYPE_DEFS.values())if(def.operation===operation&&def.kind===kind){
+    const tile=byId.get(def.id);
+    // Keep native labels and title, but allow them to wrap in a compact
+    // three-column grid instead of imposing a fixed native tile width.
+    tile.style.minWidth="0";tile.style.maxWidth="100%";tile.style.width="auto";
+    tile.style.overflowWrap="anywhere";
+    const img=tile.querySelector?.("img");
+    if(img){img.src=drAbilityIcon(def);img.style.maxWidth="100%";img.style.height="48px";img.style.objectFit="contain";}
+    grid.append(tile);
+   }
+   group.append(grid);
+  }
+  right.append(group);
+  // Only this application's content scrolls. Leave the existing footer
+  // and form submission buttons intact; no global CSS rules.
+  const content=app.window?.content??root.closest?.(".window-content")??root;
+  const footer=root.querySelector("footer,.form-footer")??content.querySelector?.("footer,.form-footer");
+  const scroll=group.closest?.("[data-application-part='form']")??group.closest?.("[data-part='form']")??content;
+  scroll.style.minHeight="0";scroll.style.maxHeight="calc(100dvh - 150px)";scroll.style.overflowY="auto";
+  scroll.style.overflowX="hidden";
+  if(footer&&!scroll.contains(footer))footer.style.flexShrink="0";
+  else if(footer){footer.style.position="sticky";footer.style.bottom="0";footer.style.zIndex="1";footer.style.background="var(--color-bg, var(--color-cool-5, #24232a))";}
+  DR_SELECTOR_LAST={status:"rendered",count:rows.length};
+ }
+ function drRenderSelector(app,html){
+  try{drSelectorLayout(app,html);}catch(error){
+   DR_SELECTOR_LAST={status:"render-error",reason:String(error?.message??error)};
+   console.warn("[PF1AE][Damage selector]",error);
+  }
+ }
+
  function drTypeInfo(def){
   const nativeId=[...DR_TYPE_NATIVE_KEYS].find(([,id])=>id===def.id)?.[0]??null;
   const label=game.i18n?.localize?.(def.key);
   return {id:def.id,nativeId,ability:def.ability,kind:def.kind,operation:def.operation,
    label:typeof label==="string"&&label!==def.key?label:drText(def.fr,def.en),
+   img:drAbilityIcon(def),
    registered:DR_TYPE_STATUS.status==="registered"&&nativeId!==null};
  }
  // Pure partition of evaluated components, without rolling, targeting,
@@ -1674,6 +1786,8 @@ Hooks.once("init",()=>{
  drRegisterTypeSetting();
  game.settings.register(DR_NS,ABT_SETTING,{scope:"world",config:true,restricted:true,type:Boolean,default:false,requiresReload:true,
   name:"PF1AE.Settings.AutomaticAbilityThresholds.Name",hint:"PF1AE.Settings.AutomaticAbilityThresholds.Hint"});
+ Hooks.on("renderApplicationV2",drRenderSelector);
+ Hooks.on("renderDamageTypeSelector",drRenderSelector);
  Hooks.on("renderChatMessageHTML",(message,html)=>{drRenderAbilityGuard(message,html);drRenderMixedChat(message,html);});
  Hooks.on("renderChatMessage",(message,html)=>{drRenderAbilityGuard(message,html);drRenderMixedChat(message,html);});
  game.settings.register(DR_NS,DR_SETTING,{scope:"world",config:true,restricted:true,type:Boolean,default:false,
@@ -1716,6 +1830,7 @@ Hooks.once("ready",()=>{
  mod.api.damageTypes=Object.freeze({
   isAvailable:()=>drTypeEnabled()&&DR_TYPE_STATUS.status==="registered",
   diagnostic:()=>({...DR_TYPE_STATUS,enabled:drTypeEnabled()}),
+  selectorDiagnostic:()=>DR_SELECTOR_LAST?{...DR_SELECTOR_LAST}:null,
   list:()=>[...DR_TYPE_DEFS.values()].map(drTypeInfo),
   resolve:id=>{const def=drAbilityDefinition(id);return def?drTypeInfo(def):null;},
   partition:drPartitionTypes

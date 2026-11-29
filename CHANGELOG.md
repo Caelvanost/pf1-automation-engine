@@ -1,3 +1,8 @@
+# 1.52.14 — Présentation du sélecteur de dégâts
+
+- Déplace les 24 contrôles natifs de caractéristiques depuis Divers vers « Modifications de Caractéristiques », sous les modificateurs à droite. Quatre sous-groupes, sans recréation de contrôles ni modification des données ou des critiques. Défilement limité au sélecteur et pied de formulaire conservé. Si la structure native ne peut être reconnue, les options restent accessibles dans Divers.
+- 24 SVG locaux empaquetés, distinctifs par caractéristique, perte/soin et nature. Vérification des fichiers et chemins dans les régressions et le ZIP. Diagnostic `damageTypes.selectorDiagnostic()` ; rendu réel à confirmer dans PF1 11.11.
+
 # 1.52.13 — Restauration et audit de récupération naturelle
 
 - Douze types supplémentaires de restauration des caractéristiques (six affaiblissements, six diminutions), pour un total de 24 types expérimentaux. Canal chat distinct : montant du jet ou restauration complète explicitement confirmée par le MJ, limitée aux pertes indiquées dans les composantes normales. Ne multiplie pas les soins par les critiques, n’applique ni PV ni autres soins implicites. Préserve les autres pertes, refuse une cible marquée Morte, reçus séparés et stables.

@@ -1,4 +1,6 @@
-# PF1 Automation Engine v1.52.13
+# PF1 Automation Engine v1.52.14
+
+Sélecteur natif : les types de caractéristiques sont regroupés sous les modificateurs, avec icônes SVG locales et défilement limité à la fenêtre. Si la structure du sélecteur diffère, les entrées restent dans Divers.
 
 **Restauration des caractéristiques :** douze types de soins supplémentaires, canal distinct dans le chat (montant du jet ou restauration complète des types indiqués, confirmation MJ). Le repos natif reste seul responsable de la récupération naturelle ; `restRecovery` fournit les différences avant/après sans soins supplémentaires. Validation en jeu nécessaire.
 

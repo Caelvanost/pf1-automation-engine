@@ -75,6 +75,21 @@ assert.equal(settings.get('automaticDamageDefenses'),false);
   settings.set(setting,true);
   register(native);assert.equal(types.isAvailable(),true);assert.equal(native.size,25);
   assert.equal(types.diagnostic().registered,24);
+  for(const def of types.list()){
+   const icon=def.img;
+   assert.equal(native.get(def.nativeId).img,icon);
+   const file=path.resolve(__dirname,'..',icon.replace('modules/'+ns+'/',''));
+   assert.ok(fs.existsSync(file),'bundled SVG '+icon);
+   assert.match(fs.readFileSync(file,'utf8'),/^<svg xmlns="http:\/\/www.w3.org\/2000\/svg"/);
+  }
+  assert.equal(new Set(types.list().map(d=>d.img)).size,24);
+  // Scope strictly to the native selector; no effects on unrelated apps.
+  const renderSelector=hooks.get('renderDamageTypeSelector');
+  assert.equal(typeof renderSelector,'function');
+  renderSelector({constructor:{name:'Unrelated'}},{});
+  assert.equal(types.selectorDiagnostic(),null);
+  renderSelector({constructor:{name:'DamageTypeSelector'}},{});
+  assert.equal(types.selectorDiagnostic().status,'native-controls-not-found');
   register(native);assert.equal(native.size,25,'idempotent native registration');
   const id='pf1ae-ability-damage-str',drain='pf1ae-ability-drain-wis';
   assert.equal(native.get(id).category,'misc');assert.equal(native.get(id).namespace,ns);
