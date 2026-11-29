@@ -6,7 +6,7 @@ const ctx={game,console,Hooks:{once:(n,fn)=>hooks.set(n,fn),on:(n,fn)=>hooks.set
 const materials=new Map([
  ['steel',{basic:true,name:'Acier'}],['wood',{basic:true,name:'Bois'}],['bronze',{basic:true,name:'Bronze'}],
  ['cloth',{basic:true,name:'Tissu'}],['glass',{basic:true,name:'Verre'}],
- ['alchemicalSilver',{basic:false,name:'Argent',addon:true}],['adamantine',{basic:false,name:'Adamantium'}],
+ ['silver',{basic:false,name:'Argent'}],['alchemicalSilver',{basic:false,name:'Argent alchimique',addon:true}],['adamantine',{basic:false,name:'Adamantium'}],
  ['coldIron',{basic:false,name:'Fer froid'}],['mithral',{basic:false,name:'Mithral'}],
  ['fireForgedSteel',{basic:false,name:'Acier du Bûcher'}],
  ['darkwood',{basic:false,name:'Bois sombre'}],
@@ -109,13 +109,15 @@ assert.ok(renderedFields.some(x=>x.dataset.pf1aeAmmoField==='baseMaterial'));
 assert.ok(renderedFields.some(x=>x.dataset.pf1aeAmmoField==='materialCustom'));
 const optionsOf=key=>renderedFields.find(x=>x.dataset.pf1aeAmmoField===key).children.map(x=>x.value);
 assert.deepEqual(optionsOf('baseMaterial'),['ordinaryAmmo','steel','wood','bronze','cloth','glass']);
-assert.deepEqual(optionsOf('material'),['ordinaryAmmo','fireForgedSteel','adamantine','alchemicalSilver','darkwood','coldIron','mithral']);
+assert.deepEqual(optionsOf('material'),['ordinaryAmmo','fireForgedSteel','adamantine','silver','alchemicalSilver','darkwood','coldIron','mithral']);
 assert.equal(api.sheetDiagnostic().materialCatalogue,'native');
 assert.equal(api.materialCatalogue().base.some(x=>x.id==='alchemicalSilver'),false);
 assert.equal(api.materialCatalogue().special.some(x=>x.id==='steel'),false);
 assert.equal(api.materialCatalogue().special.some(x=>x.id==='magic'),false);
 assert.equal(api.materialCatalogue().special.some(x=>x.id==='armorOnly'),false);
 delete ctx.pf1;assert.equal(api.materialCatalogue().native,false);
+assert.equal(api.materialCatalogue().special.find(x=>x.id==='silver').label,'Argent');
+assert.equal(api.materialCatalogue().special.find(x=>x.id==='alchemicalSilver').label,'Argent alchimique');
 ctx.pf1={registry:{materials}};
 assert.ok(renderedFields.every(x=>typeof x.listeners.change==='function'),'autosave fields');
 const migratedLoot=ammo();migratedLoot.type='loot';migratedLoot.subType='ammo';
@@ -171,6 +173,43 @@ assert.equal(api.sheetDiagnostic().status,'details-not-found');
  field.value='2';await field.listeners.change({stopPropagation(){}});
  assert.equal(api.inspect(loot).profile.enhancement,2,'native-style autosave');
  assert.equal(loot.system.masterwork,true);
+ // Exact reported UI regression: selecting Argent must not select
+ // Argent alchimique after save, another edit or reopening the sheet.
+ {
+  const materialField=renderedFields.find(x=>x.dataset.pf1aeAmmoField==='material');
+  for(const id of ['silver','alchemicalSilver','silver']){
+   materialField.value=id;
+   await materialField.listeners.change({stopPropagation(){}});
+   assert.equal(materialField.value,id);
+   assert.equal(api.inspect(loot).profile.materialOverride.value,id);
+   assert.equal(api.inspect(loot).profile.material,id);
+   assert.equal(loot.flags[ns].ammunitionProperties.materialOverride.value,id);
+   const reopened=document.createElement('form'),pane=document.createElement('section');
+   pane.dataset.tab='details';reopened.append(pane);
+   hooks.get('renderApplicationV2')({document:loot,element:reopened,isEditable:true},reopened);
+   assert.equal(fieldsOf(pane.querySelector('[data-pf1ae-ammunition]')).find(x=>x.dataset.pf1aeAmmoField==='material').value,id);
+  }
+  field.value='3';await field.listeners.change({stopPropagation(){}});
+  assert.equal(api.inspect(loot).profile.material,'silver','unrelated edit preserves selected material');
+  for(const id of ['silver','alchemicalSilver']){
+   const legacySilver=ammo();legacySilver.system.flags.dictionary.Material=id;
+   assert.equal(api.inspect(legacySilver).profile.materialOverride.value,id,'legacy dictionary exact ID');
+   const nativeSilver=ammo();nativeSilver.system.material={base:{value:'steel',custom:false},normal:{value:id,custom:false}};
+   nativeSilver.normalMaterial=id;
+   assert.equal(api.inspect(nativeSilver).profile.material,id,'native material exact ID');
+   const oldSilver=ammo();oldSilver.flags[ns]={ammunitionProperties:{schema:1,enhancement:0,magic:false,material:id,alignments:alignment}};
+   assert.equal(api.inspect(oldSilver).profile.materialOverride.value,id,'old single material profile preserves ID');
+   await api.save(oldSilver,api.inspect(oldSilver).profile);
+   assert.equal(oldSilver.flags[ns].ammunitionProperties.material,id);
+  }
+  const alias=ammo();alias.system.flags.dictionary.Material='alchemicalSilver';
+  alias.system.material={base:{value:'steel',custom:false},normal:{value:'silver',custom:false}};alias.normalMaterial='silver';
+  assert.equal(api.inspect(alias).supported,true,'compatible legacy aliases');
+  assert.equal(api.inspect(alias).profile.material,'silver','native ID retained despite alias');
+  await api.save(p,{schema:1,enhancement:0,magic:false,baseMaterial:{value:'steel',custom:false},materialOverride:{value:'silver',custom:true},alignments:alignment});
+  assert.equal(api.inspect(p).profile.materialOverride.value,'silver','custom text unchanged');
+  assert.equal(api.inspect(p).profile.material,'customAmmoMaterial','custom text not interpreted as native ID');
+ }
  const old=ammo();old.flags[ns]={ammunitionProperties:{schema:1,enhancement:0,masterwork:true,magic:false,material:'alchemicalSilver',alignments:alignment}};
  assert.equal(api.inspect(old).profile.material,'alchemicalSilver');
  assert.equal(api.inspect(old).profile.materialOverride.value,'alchemicalSilver');

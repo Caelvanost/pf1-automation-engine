@@ -8,15 +8,15 @@ const AP_SETTING="ammunitionBonuses";
 // Compatibility list, not the live catalogue. The PF1 registry supplies
 // the two native material categories and localized names.
 const AP_BASIC_FALLBACK=["steel","wood","bronze","leather","obsidian","gold","bone","stone","cloth","glass","iron"];
-const AP_SPECIAL_FALLBACK=["alchemicalSilver","mithral","coldIron","adamantine"];
-const AP_MATERIALS=["ordinaryAmmo",...AP_BASIC_FALLBACK,...AP_SPECIAL_FALLBACK,"silver"];
+const AP_SPECIAL_FALLBACK=["silver","alchemicalSilver","mithral","coldIron","adamantine"];
+const AP_MATERIALS=["ordinaryAmmo",...AP_BASIC_FALLBACK,...AP_SPECIAL_FALLBACK];
 function apCatalog(){
  const registry=globalThis.pf1?.registry?.materials??globalThis.pf1?.registry?.materialTypes;
  const base=[],special=[];
  const fallbackNames={steel:["Acier","Steel"],wood:["Bois","Wood"],bronze:["Bronze","Bronze"],
   leather:["Cuir","Leather"],obsidian:["Obsidienne","Obsidian"],gold:["Or","Gold"],bone:["Os","Bone"],
   stone:["Pierre","Stone"],cloth:["Tissu","Cloth"],glass:["Verre","Glass"],iron:["Fer","Iron"],
-  alchemicalSilver:["Argent","Silver"],mithral:["Mithral","Mithral"],coldIron:["Fer froid","Cold iron"],adamantine:["Adamantium","Adamantine"]};
+  silver:["Argent","Silver"],alchemicalSilver:["Argent alchimique","Alchemical silver"],mithral:["Mithral","Mithral"],coldIron:["Fer froid","Cold iron"],adamantine:["Adamantium","Adamantine"]};
  const add=(target,id,label)=>target.push({id,label});
  let native=false;
  try{
@@ -50,8 +50,9 @@ function apKnownMaterial(id){
  try{return typeof registry?.get==="function"&&!!registry.get(id)&&id!=="magic"&&id!=="epic";}catch(_){return false;}
 }
 function apIsSpecial(id){
- if(AP_SPECIAL_FALLBACK.includes(id))return true;
- return apCatalog().special.some(entry=>entry.id===id&&id!=="ordinaryAmmo");
+ const catalogue=apCatalog();
+ if(catalogue.base.some(entry=>entry.id===id))return false;
+ return catalogue.special.some(entry=>entry.id===id)||AP_SPECIAL_FALLBACK.includes(id);
 }
 const AP_ALIGN=["good","evil","lawful","chaotic"];
 const AP_PHYSICAL=["slashing","piercing","bludgeoning"];
@@ -80,7 +81,10 @@ const apNumber=x=>Number.isSafeInteger(x)&&x>=0&&x<=100?x:
 // Custom text is kept verbatim for display, never interpreted as an ID.
 function apMaterialField(value){
  if(!value||typeof value.custom!=="boolean"||typeof value.value!=="string"||value.value.length>200)return null;
- const id=value.value==="silver"?"alchemicalSilver":value.value;
+ // Persist the selected native material ID exactly. Silver and
+ // alchemicalSilver are mechanically equivalent for silver DR, not
+ // interchangeable item properties. The damage engine handles that.
+ const id=value.value;
  // Persisted registry IDs can outlive the supplying module. Keep such
  // IDs selectable as legacy values; the DR engine treats unknowns conservatively.
  if(!value.custom&&!apKnownMaterial(id)&&!/^[-\w.:]{1,200}$/.test(id))return null;
@@ -126,12 +130,14 @@ function apLegacy(item){
  const rawMat=lookup("Material"),normal=item.normalMaterial,addons=apArray(item.addonMaterial)??[];
  const nativeMaterial=sys.material;
  const nativeBase=nativeMaterial?.base,nativeOverride=nativeMaterial?.normal;
- const canon=value=>value==="silver"?"alchemicalSilver":value;
- const baseMaterial=apMaterialField({value:nativeBase?.custom===true?String(nativeBase.value??""):canon(nativeBase?.value||rawMat||normal||"ordinaryAmmo"),custom:nativeBase?.custom===true});
- const materialOverride=apMaterialField({value:nativeOverride?.custom===true?String(nativeOverride.value??""):canon(nativeOverride?.value||"ordinaryAmmo"),custom:nativeOverride?.custom===true});
+ // Only compare legacy silver aliases for compatibility; never rewrite
+ // either stored/native material. Explicit native fields take precedence.
+ const comparable=value=>value==="silver"?"alchemicalSilver":value;
+ const baseMaterial=apMaterialField({value:nativeBase?.custom===true?String(nativeBase.value??""):(nativeBase?.value||rawMat||normal||"ordinaryAmmo"),custom:nativeBase?.custom===true});
+ const materialOverride=apMaterialField({value:nativeOverride?.custom===true?String(nativeOverride.value??""):(nativeOverride?.value||"ordinaryAmmo"),custom:nativeOverride?.custom===true});
  if(!baseMaterial||!materialOverride||addons.length||
     rawMat!==undefined&&!apKnownMaterial(rawMat)||normal!=null&&normal!==""&&!apKnownMaterial(normal)&&!nativeBase?.custom&&!nativeOverride?.custom||
-    rawMat!==undefined&&normal&&canon(rawMat)!==canon(normal))issues.push("material-conflict-or-custom");
+    rawMat!==undefined&&normal&&comparable(rawMat)!==comparable(normal))issues.push("material-conflict-or-custom");
  const rawAlign=lookup("Alignment");
  if(rawAlign!==undefined&&!AP_ALIGN.includes(rawAlign))issues.push("custom-alignment");
  const profile=apNormalize({schema:1,enhancement:declared[0]??0,masterwork:sys.masterwork===true,

@@ -1,3 +1,9 @@
+# 1.52.7 — Conservation du matériau exact des munitions
+
+- Corrige le remplacement involontaire d’Argent (`silver`) par Argent alchimique (`alchemicalSilver`) lors de la sauvegarde, du rechargement de la fiche et de la lecture des anciennes propriétés. Les deux identifiants restent distincts dans les profils et catalogues ; la comparaison de compatibilité des anciens flags ne modifie pas les données.
+- Aucun changement des règles de RD : le moteur reconnaît déjà les deux identifiants et le mithral. Le matériau sélectionné est conservé dans le snapshot d’attaque. Les valeurs précédemment converties ne sont pas remappées à l’aveugle ; sélectionner à nouveau le matériau désiré si nécessaire.
+- Tests simulés de sauvegarde/réouverture, modification indépendante, profils anciens et RD depuis le service de munitions. Validation en jeu requise. Registre des types de dégâts décalé à 1.52.8.
+
 # 1.52.6 — Catalogues natifs distincts des matériaux de munition
 
 - Utilise le registre PF1 des matériaux et sa classification basic, noms localisés et tri alphabétique : matériaux de base d’un côté, matériaux spéciaux utilisables sur des armes de l’autre. Magique/Épique restent dans Complément. Repli limité si le registre ne présente pas le contrat attendu ; diagnostic materialCatalogue.

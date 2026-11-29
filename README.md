@@ -1,4 +1,6 @@
-# PF1 Automation Engine v1.52.6
+# PF1 Automation Engine v1.52.7
+
+Le matériau sélectionné sur une munition est conservé exactement : Argent et Argent alchimique restent distincts dans la fiche et équivalents pour le contournement de la RD/argent.
 
 Les munitions distinguent les matériaux de base et spéciaux à partir du registre natif PF1, avec conservation des anciennes valeurs.
 

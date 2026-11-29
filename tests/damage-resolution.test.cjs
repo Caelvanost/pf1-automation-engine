@@ -413,6 +413,23 @@ t.dr.value=[{amount:5,types:['silver']}];
 let bow=ranged(5,'silver'),arrow=ammo(bow,'a');
 assert.equal(shoot(bow,arrow),7,'launcher silver and +5 do not transfer material bypass');
 assert.equal(shoot(bow,ammo(bow,'a',{Material:'alchemicalSilver'})),12);
+ // Explicit ammo service profile retains the exact stored ID in the
+ // immutable card while both aliases still bypass both silver DR IDs.
+ {
+  const alignments={good:false,evil:false,lawful:false,chaotic:false};
+  for(const criterion of ['silver','alchemicalSilver']){
+   t.dr.value=[{amount:5,types:[criterion]}];
+   for(const material of ['silver','alchemicalSilver','mithral','steel']){
+    mod.api.ammunition={inspect:()=>({supported:true,source:'pf1ae',profile:{material,enhancement:0,magic:false,epic:false,alignments}})};
+    const action=ranged(),entry=ammo(action,'silverTest');
+    const card=opts([c(12,'piercing')],{action,ammoEntries:[entry]});
+    assert.equal(api.sourceSnapshot(card.message).perAttack[0].material.normal,material);
+    assert.equal(apply(card).value,material==='steel'?7:12);
+   }
+  }
+  delete mod.api.ammunition;
+  t.dr.value=[{amount:5,types:['silver']}];
+ }
 assert.equal(shoot(bow,ammo(bow,'a',{Enhancement:3})),12);
 assert.equal(shoot(bow,ammo(bow,'a',{Enhancement:2})),7);
 t.dr.value=[{amount:5,types:['magic']}];

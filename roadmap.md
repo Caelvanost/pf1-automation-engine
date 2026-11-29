@@ -1,6 +1,6 @@
 # Roadmap — PF1 Automation Engine
 
-**Révision : 29 novembre 2026 — référence v1.52.6**
+**Révision : 29 novembre 2026 — référence v1.52.7 (publication à vérifier)**
 
 Ce document est la référence de planification du projet. Les numéros de versions à venir sont prévisionnels ; les correctifs peuvent les décaler. Le [CHANGELOG](CHANGELOG.md) décrit les changements effectivement livrés, le [README](README.md) l'utilisation du module.
 
@@ -69,11 +69,12 @@ Le cahier de tests A à K (106 scénarios) couvre les versions 1.51.x et 1.52.0.
 | 1.52.4 | Présentation native des munitions et suppression du doublon de maître | Validée en jeu |
 | 1.52.5 | Libellé natif des bonus de munition | Publiée |
 | 1.52.6 | Catalogues natifs distincts des matériaux de munition | Implémentée — validation du rendu requise |
-| 1.52.7 | Registre des types de dégâts personnalisés | Prochaine étape |
-| 1.52.8 | Affaiblissements depuis les cartes de chat | À développer |
-| 1.52.9 | Pénalités par source et durée | À développer |
-| 1.52.10 | Seuils critiques de caractéristiques | À développer |
-| 1.52.11 | Restauration et récupération naturelle | À développer |
+| 1.52.7 | Conservation des identifiants Argent / Argent alchimique | Implémentée — validation du rendu requise |
+| 1.52.8 | Registre des types de dégâts personnalisés | Prochaine étape |
+| 1.52.9 | Affaiblissements depuis les cartes de chat | À développer |
+| 1.52.10 | Pénalités par source et durée | À développer |
+| 1.52.11 | Seuils critiques de caractéristiques | À développer |
+| 1.52.12 | Restauration et récupération naturelle | À développer |
 
 - [ ] Confirmer l'affichage du panneau Butin/Munitions, la sauvegarde et la persistance après F5 avec Roll Bonuses désactivé.
 - [ ] Valider le non-cumul lanceur/projectile, la qualité de maître, les critiques, les multiplicateurs, les RD et l'interaction PF1FR.
@@ -331,6 +332,6 @@ Architecture cible : PF1AE rassemble dégâts, bonus, conditions, événements, 
 
 ## 14. Prochaine action
 
-Les neuf tests de base des munitions sont validés en jeu. Campagne A–K : 61/106 validés, aucun échec enregistré, groupes A à F terminés. Reprendre à G01 puis G–K. Vérifier les catalogues natifs de matériaux de la 1.52.6. Prochain développement : registre des types de dégâts personnalisés (1.52.7 prévisionnelle), puis application des affaiblissements depuis les cartes de chat.
+Les neuf tests de base des munitions sont validés en jeu. Campagne A–K : 61/106 validés, aucun échec enregistré, groupes A à F terminés. Reprendre à G01 puis G–K. Vérifier les catalogues natifs de matériaux de la 1.52.6 et la conservation Argent / Argent alchimique de la 1.52.7 (sélection, sauvegarde, F5, RD). Prochain développement : registre des types de dégâts personnalisés (1.52.8 prévisionnelle), puis application des affaiblissements depuis les cartes de chat, sans bloquer le développement sur la fin du cahier A–K.
 
 Mettre à jour cette roadmap à chaque évolution de périmètre ou clôture de jalon.
