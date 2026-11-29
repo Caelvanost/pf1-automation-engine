@@ -81,7 +81,7 @@
       },
       "ExperimentalAbilityDamageTypes": {
         "Name": "Ability damage types (experimental)",
-        "Hint": "Adds ability damage and drain to the native selector after reload. Testing only: chat application is not yet available; do not apply these card totals to HP. Leave disabled during play."
+        "Hint": "Adds ability damage and drain to the native selector after reload. Separate chat application by the elected active GM; saves and critical outcomes are manually adjudicated. Experimental, requires live PF1 11.11 validation."
       }
     },
     "Range": {

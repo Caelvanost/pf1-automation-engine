@@ -133,6 +133,8 @@ assert.equal(settings.get('automaticDamageDefenses'),false);
   settings.set(setting,true);register(native);
   game.i18n.lang='en';assert.equal(types.resolve(id).label,'Strength damage');game.i18n.lang='fr';
   settings.set(setting,false);
+  // Retain a successfully registered native registry for end-to-end
+  // chat tests, but keep the world option off until those tests run.
  }
 
 t.eres.value=[{amount:5,types:['fire']},{amount:3,types:['fire']}];
@@ -726,6 +728,89 @@ const abp=(a,operations,extra={})=>ab.preview({actor:a,operations,...extra});
  const pending=applyAbility(lock,[op('str','damage',1)],'pending');
  assert.equal((await applyAbility(lock,[op('str','damage',1)],'busy')).reason,'ability-update-busy');
  await resolve();assert.equal((await pending).applied,true);
- console.log('PASS ability damage: native fields, immunities, permission, restoration, receipt and local concurrency');
+
+ // End-to-end mixed chat application: persisted exact rolls, explicit
+ // adjudication, GM election, independent HP and ability receipts.
+ {
+  const mixed=mod.api.mixedDamage,setting='experimentalAbilityDamageTypes';
+  settings.set(setting,true);
+  game.user={isGM:true,id:'gm1',active:true};game.users=[game.user];
+  const target=mkAbility('humanoid');
+  target.system.traits.dv={standard:[],custom:[]};
+  target.system.traits.eres={value:[],custom:''};
+  target.system.traits.dr={value:[{amount:5,types:[]}],custom:''};
+  target.hpCalls=0;
+  target.applyDamage=async function(value){
+   assert.equal(Number.isSafeInteger(value),true);
+   this.hpCalls++;this.system.attributes.hp.value-=value;return this;
+  };
+  const id='pf1ae-ability-damage-str',drain='pf1ae-ability-drain-wis';
+  const card=(idValue,parts,extra={})=>{
+   const message=opts(parts,extra).message;
+   message.id=idValue;message.uuid='ChatMessage.'+idValue;message.isContentVisible=true;
+   game.messages.set(idValue,message);return message;
+  };
+  game.messages=new Map();
+  const message=card('mixed1',[c(12,'piercing'),c(2,id),c(1,drain)],{action:melee()});
+  const args={actor:target,message,index:0,critical:false,ratio:1};
+  assert.equal(mixed.isAvailable(),true);
+  assert.equal(mixed.preview({...args,channel:'hp'}).total,7);
+  const previewAbility=mixed.preview({...args,channel:'ability'});
+  assert.equal(previewAbility.supported,true);
+  assert.equal(previewAbility.updates['system.abilities.str.damage'],2);
+  assert.equal(previewAbility.updates['system.abilities.wis.drain'],1);
+  assert.equal(target.writes,0,'preview is read-only');
+  assert.equal((await mixed.apply({...args,channel:'ability'})).reason,'mixed-damage-adjudication-required');
+  assert.equal((await mixed.apply({...args,channel:'ability',adjudicated:true})).applied,true);
+  assert.equal(target.system.abilities.str.damage,2);
+  assert.equal(target.system.abilities.wis.drain,1);
+  assert.equal(target.system.attributes.hp.value,40,'ability updates do not deduct HP directly');
+  assert.equal((await mixed.apply({...args,channel:'ability',adjudicated:true})).duplicate,true);
+  assert.equal((await mixed.apply({...args,channel:'ability',ratio:.5,adjudicated:true})).reason,'ability-request-conflict');
+  assert.equal((await mixed.apply({...args,channel:'hp',adjudicated:true})).applied,true);
+  assert.equal(target.system.attributes.hp.value,33);assert.equal(target.hpCalls,1);
+  assert.equal((await mixed.apply({...args,channel:'hp',ratio:.5,adjudicated:true})).duplicate,true);
+  assert.equal(target.hpCalls,1);
+  assert.equal(target.system.abilities.str.damage,2,'HP path cannot apply ability loss');
+  const saved=card('save1',[c(3,id),c(2,id)]);
+  const half={actor:target,message:saved,index:0,channel:'ability',ratio:.5,adjudicated:true};
+  assert.equal(mixed.preview(half).operations[0].amount,2,'half after grouping same ability');
+  assert.equal((await mixed.apply(half)).applied,true);
+  assert.equal(target.system.abilities.str.damage,4);
+  const negated=card('negated',[c(3,id)]);
+  const none={actor:target,message:negated,index:0,channel:'ability',ratio:0,adjudicated:true};
+  assert.equal((await mixed.apply(none)).applied,false);
+  assert.equal((await mixed.apply({...none,ratio:1})).reason,'ability-request-conflict');
+  const crit=card('crit',[c(10,'piercing'),c(2,id)],{critical:[c(10,'piercing'),c(1,id)],action:melee()});
+  assert.equal(mixed.preview({actor:target,message:crit,index:0,channel:'ability'}).operations[0].amount,2);
+  assert.equal(mixed.preview({actor:target,message:crit,index:0,channel:'ability',critical:true}).operations[0].amount,3,'uses evaluated extra rolls, no invented multiplier');
+  assert.equal(mixed.preview({actor:target,message:crit,index:0,channel:'hp',critical:true}).total,15);
+  const dead=mkAbility('undead');
+  const deadResult=await mixed.apply({actor:dead,message:saved,index:0,channel:'ability',adjudicated:true});
+  assert.equal(deadResult.supported,true);assert.equal(deadResult.rows[0].immune,true);
+  assert.equal(dead.system.abilities.str.damage,0);
+  const unknown=mkAbility();delete unknown.system.traits.type;
+  assert.equal((await mixed.apply({actor:unknown,message:saved,index:0,channel:'ability',adjudicated:true})).reason,'unverified-ability-immunity');
+  const mixedPart=card('bad',[c(3,id,'piercing')]);
+  assert.equal(mixed.preview({actor:target,message:mixedPart,index:0,channel:'ability'}).reason,'mixed-ability-damage-component');
+  const forged={...message};
+  assert.equal((await mixed.apply({...args,message:forged,channel:'ability',adjudicated:true})).reason,'invalid-mixed-card');
+  game.user={isGM:true,id:'gm2',active:true};game.users.push(game.user);
+  assert.equal((await mixed.apply({...args,channel:'ability',adjudicated:true})).reason,'mixed-damage-gm-required');
+  game.user=game.users[0];
+  const failed=card('failedHp',[c(12,'piercing'),c(2,id)],{action:melee()});
+  target.applyDamage=async()=>{target.hpCalls++;throw Error('uncertain native write');};
+  const hpArgs={actor:target,message:failed,index:0,channel:'hp',adjudicated:true};
+  assert.equal((await mixed.apply(hpArgs)).reason,'mixed-hp-application-unconfirmed');
+  const before=target.hpCalls;
+  assert.equal((await mixed.apply(hpArgs)).reason,'mixed-hp-application-unconfirmed');
+  assert.equal(target.hpCalls,before,'pending native HP write never retried');
+  settings.set(setting,false);
+  assert.equal((await mixed.apply({...args,channel:'ability',adjudicated:true})).reason,'mixed-damage-engine-disabled');
+  delete game.messages;delete game.users;
+  game.user={isGM:true};
+ }
+
+ console.log('PASS ability damage and mixed chat: native fields, immunities, permissions, independent HP/ability application, receipts and local concurrency');
 })().catch(error=>{console.error(error);process.exitCode=1;});
 console.log('PASS damage resolution: native traits, material DR, per-hit maximum RD/ER, immunity, vulnerability, ratio, conflict, manual fallback');

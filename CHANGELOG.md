@@ -1,3 +1,11 @@
+# 1.52.10 — Application séparée des dégâts de caractéristiques depuis le chat
+
+- Ajoute des commandes par attaque contenant un type de caractéristique, dans les cartes natives : application des PV ou des pertes de caractéristiques, sélection explicite du résultat normal/critique et entier/moitié, ou aucun effet pour les caractéristiques. Les jets déjà évalués sont utilisés, sans relance. Les boutons natifs du total mixte restent bloqués.
+- Réservé au MJ actif désigné, un token sélectionné, moteur de défenses actif et registre expérimental activé. Confirmation de l’issue de l’attaque et des sauvegardes ; le module ne déduit pas automatiquement une sauvegarde réussie, un poison, une fréquence ou la multiplication d’un effet secondaire. Le choix du critique utilise les jets supplémentaires existants.
+- PV : vérifie la provenance de l’attaque, applique les défenses existantes aux seules composantes PV, appelle `ActorPF#applyDamage(total)` ; pas de modification directe des PV ni d’événement vérifié de carte synthétisé. Caractéristiques : opérations regroupées par caractéristique/nature, vérification des immunités et API native existante. Les deux canaux sont indépendants.
+- Protection contre répétition : reçu de caractéristiques par acteur/carte/index (32 derniers reçus de l’API) ; reçu PV séparé (64 dernières entrées, les demandes incertaines ne sont pas évincées). Une écriture PV incertaine reste en attente, sans relance automatique. Pas de garantie d’atomicité multiclient. Les cas non pris en charge restent bloqués ou manuels.
+- API `mixedDamage.preview/apply/isAvailable`, tests d’intégration simulés. Rendu, registre et flux complet à confirmer en jeu ; pas de prise en charge automatique des sauvegardes, états critiques, pénalités temporaires ou repos dans cette version.
+
 # 1.52.9 — Registre expérimental des dégâts de caractéristiques
 
 - Ajoute 12 définitions déclaratives (affaiblissement et diminution permanente, pour les six caractéristiques) au registre natif PF1 via `pf1RegisterDamageTypes`, sur activation d’un paramètre mondial expérimental désactivé par défaut et après rechargement. Libellés natifs FR/EN, identifiants réservés, aucune modification des types natifs existants. Pas de registration si Automate Damage est actif.

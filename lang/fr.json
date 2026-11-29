@@ -81,7 +81,7 @@
       },
       "ExperimentalAbilityDamageTypes": {
         "Name": "Types de dégâts de caractéristiques (expérimental)",
-        "Hint": "Ajoute les affaiblissements et diminutions au sélecteur natif après rechargement. Réservé aux essais : l’application depuis le chat n’est pas encore disponible, ne pas appliquer les totaux de ces cartes aux PV. Laisser désactivé en partie."
+        "Hint": "Ajoute les affaiblissements et diminutions au sélecteur natif après rechargement. Application séparée depuis le chat par le MJ actif désigné ; les sauvegardes et critiques sont arbitrés manuellement. Expérimental, à valider dans PF1 11.11."
       }
     },
     "Range": {

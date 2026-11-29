@@ -202,8 +202,8 @@ const drFloor=n=>Math.floor(n+Number.EPSILON*Math.max(1,Math.abs(n))*4);
   if(!(drArray(options.instances)??[]).some(drHasAbilityPart)&&!drHasAbilityPart(options)&&
      !drHasAbilityCard(message,options.attackIndex))return false;
   // Even the manual-dialog/disabled-automation paths must never convert
-  // identified ability loss into a health delta. Do not write ability
-  // fields either: the dedicated chat application belongs to 1.52.10.
+  // identified ability loss into a health delta. Separate chat controls
+  // apply verified components without going through this combined total.
   options.value=0;options.ratio=1;options.reduction=0;
   drRemember(actor,drFail("ability-damage-requires-separate-application"));
   globalThis.ui?.notifications?.warn?.(drText(
@@ -215,7 +215,7 @@ const drFloor=n=>Math.floor(n+Number.EPSILON*Math.max(1,Math.abs(n))*4);
   if(!drHasAbilityCard(message))return;
   const root=html?.[0]??html;
   if(!root?.querySelectorAll)return;
-  const warning=drText("Dégâts de caractéristiques : application séparée non disponible.","Ability damage: separate application not available.");
+  const warning=drText("Utilise les commandes d’application séparées.","Use the separate application controls.");
   for(const button of root.querySelectorAll('[data-action="applyDamage"]')){
    const index=button.closest?.("[data-index]")?.dataset?.index;
    const numeric=typeof index==="string"&&/^\d+$/.test(index)?Number(index):undefined;
@@ -1043,10 +1043,241 @@ async function abApply({actor,operations,requestId,confirmUnknownImmunity=false}
   return {...result,applied:Object.keys(result.updates).length>0,duplicate:false,requestId};
  }finally{AB_BUSY.delete(actor.uuid);}
 }
+
+ // Explicit mixed-card resolution. Never infer a successful attack or
+ // saving throw from the presence of a damage roll. A GM adjudicates each
+ // channel separately and the native Actor method commits HP only.
+ const DR_CHAT_HP="abilityChatHpReceipts",DR_CHAT_BUSY=new Set();
+ const drChatAvailable=()=>drAvailable()&&drTypeEnabled()&&DR_TYPE_STATUS.status==="registered";
+ function drChatLeader(){
+  if(game.user?.isGM!==true)return false;
+  const users=drArray(game.users);
+  if(!users)return false;
+  return users.filter(u=>u?.isGM&&u.active&&typeof u.id==="string")
+   .sort((a,b)=>a.id.localeCompare(b.id))[0]?.id===game.user.id;
+ }
+ function drChatMessage(message){
+  return typeof message?.id==="string"&&/^[a-zA-Z0-9_-]{1,80}$/.test(message.id)&&
+   message.uuid==="ChatMessage."+message.id&&message.isContentVisible!==false&&
+   game.messages?.get?.(message.id)===message;
+ }
+ function drChatParts(message,index,critical=false){
+  const attacks=drArray(message?.systemRolls?.attacks);
+  if(!Number.isSafeInteger(index)||index<0||!attacks||index>=attacks.length||
+     !drHasAbilityCard(message,index))return drFail("invalid-mixed-attack");
+  const attack=attacks[index],normal=drArray(attack?.damage),extra=drArray(attack?.critDamage);
+  if(!normal||normal.length===0||critical&&(!extra||extra.length===0))
+   return drFail("missing-native-card-rolls");
+  const rows=[...normal,...(critical?extra:[])];
+  if(rows.length>500)return drFail("unverified-damage-component");
+  return drPartitionTypes(rows.map(roll=>({value:roll?.total,types:roll?.damageType?.types})));
+ }
+ function drChatPlan({actor,message,index,channel,critical=false,ratio=1}={}){
+  if(!actor?.uuid||typeof critical!=="boolean"||
+     !["hp","ability"].includes(channel)||![0,0.5,1].includes(ratio)||
+     channel==="hp"&&ratio===0)return drFail("invalid-mixed-damage-request");
+  // Objects ignore additional critical HP rolls. Ability immunity and
+  // target validation are still delegated to the ability engine.
+  const effectiveCritical=channel==="hp"&&drTargetKind(actor)==="object"?false:critical;
+  const parts=drChatParts(message,index,effectiveCritical);
+  if(!parts.supported)return parts;
+  if(channel==="ability"){
+   if(!parts.abilityComponents.length)return drFail("missing-ability-components");
+   const grouped=new Map();
+   for(const p of parts.abilityComponents){
+    const key=p.ability+"."+p.kind,prior=grouped.get(key);
+    const amount=(prior?.amount??0)+p.value;
+    if(!Number.isSafeInteger(amount))return drFail("invalid-ability-result");
+    grouped.set(key,{ability:p.ability,kind:p.kind,operation:p.operation,amount});
+   }
+   const operations=[...grouped.values()].map(op=>({...op,amount:Math.floor(op.amount*ratio)}));
+   return {supported:true,channel,index,critical:effectiveCritical,ratio,operations,
+    raw:parts.abilityComponents.reduce((sum,p)=>sum+p.value,0)};
+  }
+  if(!parts.hitPointComponents.length)return drFail("missing-hp-components");
+  // The card's combined total is not an HP total. Reuse the saved
+  // attack provenance and existing defenses engine only on HP parts.
+  const saved=drSnapshotForCard({message,attackIndex:index});
+  if(saved.state!=="captured")return drFail("damage-source-snapshot-"+saved.state);
+  if(game.settings.get("pf1","healthConfig")?.getActorConfig?.(actor)?.rules?.useWoundsAndVigor)
+   return drFail("unsupported-mixed-health-rules");
+  const result=drPreview({actor,components:parts.hitPointComponents,ratio,...saved.profile,
+   targetKind:drTargetKind(actor),asNonlethal:false});
+  return result.supported?{...result,channel,index,critical:effectiveCritical,ratio}:result;
+ }
+ function drChatPreview(args={}){
+  const result=drChatPlan(args);
+  if(!result.supported||result.channel!=="ability")return result;
+  const preview=abPreview({actor:args.actor,operations:result.operations});
+  return preview.supported?{...result,rows:preview.rows,updates:preview.updates}:preview;
+ }
+ function drChatHpReceipts(actor){
+  const rows=actor.getFlag?.(DR_NS,DR_CHAT_HP)??actor.flags?.[DR_NS]?.[DR_CHAT_HP];
+  if(rows==null)return [];
+  if(!Array.isArray(rows)||rows.length>64||new Set(rows.map(r=>r?.id)).size!==rows.length||
+     rows.some(r=>!r||!drShortId(r.id)||!["pending","applied"].includes(r.state)||
+      !Number.isSafeInteger(r.amount)||r.amount<0))return null;
+  return rows;
+ }
+ async function drChatApply({actor,message,index,channel,critical=false,ratio=1,adjudicated=false}={}){
+  if(!drChatAvailable())return drFail("mixed-damage-engine-disabled");
+  if(!drChatLeader()||!actor?.uuid||typeof actor.update!=="function")
+   return drFail("mixed-damage-gm-required");
+  if(adjudicated!==true)return drFail("mixed-damage-adjudication-required");
+  if(!drChatMessage(message))return drFail("invalid-mixed-card");
+  const plan=drChatPlan({actor,message,index,channel,critical,ratio});
+  if(!plan.supported)return plan;
+  const id="chat:"+message.id+":"+index;
+  if(channel==="ability"){
+   // Stable per actor/card/attack ID, independent of the chosen multiplier.
+   // abApply atomically records the ability field updates and receipt.
+   return abApply({actor,operations:plan.operations,requestId:id});
+  }
+  if(typeof actor.applyDamage!=="function")return drFail("native-hp-application-unavailable");
+  if(DR_CHAT_BUSY.has(actor.uuid))return drFail("mixed-hp-update-busy");
+  DR_CHAT_BUSY.add(actor.uuid);
+  try{
+   const receipts=drChatHpReceipts(actor);
+   if(!receipts)return drFail("invalid-mixed-hp-receipts");
+   const existing=receipts.find(r=>r.id===id);
+   if(existing)return existing.state==="applied"?
+    {supported:true,applied:false,duplicate:true,total:existing.amount}:
+    drFail("mixed-hp-application-unconfirmed");
+   // Preserve unresolved claims. Evict old completed entries only.
+   const next=[...receipts];
+   if(next.length===64){
+    const completed=next.findIndex(r=>r.state==="applied");
+    if(completed<0)return drFail("mixed-hp-receipts-full");
+    next.splice(completed,1);
+   }
+   next.push({id,state:"pending",amount:plan.total});
+   const path="flags."+DR_NS+"."+DR_CHAT_HP;
+   // Do not retry an uncertain native HP write. Claim first; native HP
+   // and the claim are deliberately NOT described as atomic.
+   await actor.update({[path]:next});
+   if(!drChatHpReceipts(actor)?.some(r=>r.id===id&&r.state==="pending"&&r.amount===plan.total))
+    return drFail("mixed-hp-application-unconfirmed");
+   if(!drChatLeader()||!drChatAvailable()||!drChatMessage(message))
+    return drFail("mixed-hp-application-unconfirmed");
+   // ActorPF#applyDamage(value) is the native HP/THP operation, not
+   // the static chat dialog. Do NOT pass combined instances or card
+   // reference (which the guard correctly refuses). Native verified
+   // card damage events are not synthesized for this isolated call.
+   if(plan.total>0){
+    const updated=await actor.applyDamage(plan.total);
+    if(!updated)return drFail("mixed-hp-application-unconfirmed");
+   }
+   const current=drChatHpReceipts(actor);
+   if(!current?.some(r=>r.id===id&&r.state==="pending"))
+    return drFail("mixed-hp-application-unconfirmed");
+   await actor.update({[path]:current.map(r=>r.id===id?{...r,state:"applied"}:r)});
+   if(!drChatHpReceipts(actor)?.some(r=>r.id===id&&r.state==="applied"))
+    return drFail("mixed-hp-application-unconfirmed");
+   return {...plan,applied:plan.total>0,duplicate:false};
+  }catch(error){
+   console.warn("[PF1AE][Mixed damage] HP application unconfirmed",error);
+   return drFail("mixed-hp-application-unconfirmed");
+  }finally{DR_CHAT_BUSY.delete(actor.uuid);}
+ }
+ const drChatEscape=value=>String(value).replace(/[&<>"']/g,ch=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[ch]));
+ async function drChatConfirm(title,lines){
+  const Dialog=globalThis.foundry?.applications?.api?.DialogV2;
+  if(typeof Dialog?.confirm==="function")return await Dialog.confirm({window:{title},
+   content:lines.map(line=>"<p>"+drChatEscape(line)+"</p>").join(""),rejectClose:false})===true;
+  return globalThis.confirm?.(title+"\n\n"+lines.join("\n"))===true;
+ }
+ function drChatReason(reason){
+  const names={
+   "mixed-damage-engine-disabled":["Moteur de dégâts indisponible.","Damage engine unavailable."],
+   "mixed-damage-gm-required":["Seul le MJ actif désigné peut appliquer ces dégâts.","Only the elected active GM may apply this damage."],
+   "mixed-hp-application-unconfirmed":["Application PV non confirmée. Vérifie la cible avant toute intervention manuelle ; ne répète pas l’application.","HP application unconfirmed. Check the target before manual intervention; do not retry."],
+   "unverified-ability-immunity":["Immunité aux affaiblissements non vérifiée.","Ability damage immunity unverified."],
+   "ability-request-conflict":["Cette composante a déjà été résolue avec un autre montant.","This component was already resolved with a different amount."],
+   "unsupported-ability-target":["Cible incompatible avec les affaiblissements.","Target does not support ability damage."]
+  };
+  return names[reason]?drText(...names[reason]):DR_REASONS[reason]?drText(...DR_REASONS[reason]):String(reason??"unknown");
+ }
+ function drRenderMixedChat(message,html){
+  if(!drChatAvailable()||!drChatLeader()||!drHasAbilityCard(message)||!drChatMessage(message))return;
+  const root=html?.[0]??html,parent=root?.querySelector?.(".message-content")??root;
+  const doc=parent?.ownerDocument;
+  if(!doc?.createElement||!parent?.append||parent.querySelector?.("[data-pf1ae-mixed-damage]"))return;
+  const attacks=drArray(message.systemRolls?.attacks);
+  if(!attacks||attacks.length>500)return;
+  const panel=doc.createElement("section");panel.dataset.pf1aeMixedDamage="true";
+  panel.className="card-buttons";
+  const title=doc.createElement("strong");title.textContent=drText("Application des dégâts","Damage application");panel.append(title);
+  const hint=doc.createElement("p");hint.textContent=drText(
+   "Sélectionne un token. Choisis l’issue du jet et de la sauvegarde pour chaque composante. Le poison et les effets à sauvegarde restent arbitrés par le MJ.",
+   "Select one token. Choose the attack and save outcome for each component. The GM adjudicates poison and effects with saving throws.");
+  panel.append(hint);
+  for(let index=0;index<attacks.length;index++){
+   if(!drHasAbilityCard(message,index))continue;
+   const normal=drChatParts(message,index),critical=drChatParts(message,index,true);
+   const block=doc.createElement("div");block.className="form-group";
+   const heading=doc.createElement("strong");heading.textContent=drText("Attaque ","Attack ")+(index+1);block.append(heading);
+   if(!normal.supported){
+    const error=doc.createElement("p");error.textContent=drChatReason(normal.reason);block.append(error);panel.append(block);continue;
+   }
+   for(const channel of ["hp","ability"]){
+    const list=parts=>channel==="hp"?parts.hitPointComponents:parts.abilityComponents;
+    if(!list(normal).length&&!(critical.supported&&list(critical).length))continue;
+    const label=doc.createElement("div");
+    label.textContent=channel==="hp"?drText("Points de vie","Hit points"):drText("Caractéristiques","Ability scores");
+    block.append(label);
+    const select=doc.createElement("select");
+    const add=(mode,ratio,text)=>{
+     const parts=mode==="critical"?critical:normal;
+     if(!parts.supported||!list(parts).length)return;
+     const option=doc.createElement("option");option.value=mode+":"+ratio;
+     option.textContent=text;select.append(option);
+    };
+    add("normal",1,drText("Normal — entier","Normal — full"));
+    add("normal",0.5,drText("Normal — moitié","Normal — half"));
+    add("critical",1,drText("Jets avec critique — entier","Rolls with critical — full"));
+    add("critical",0.5,drText("Jets avec critique — moitié","Rolls with critical — half"));
+    if(channel==="ability")add("normal",0,drText("Aucun effet (sauvegarde)","No effect (save)"));
+    const button=doc.createElement("button");button.type="button";
+    button.textContent=channel==="hp"?drText("Appliquer les dégâts (PV)","Apply damage (HP)"):drText("Appliquer les pertes de caractéristiques","Apply ability losses");
+    button.addEventListener("click",async event=>{
+     event.preventDefault?.();event.stopPropagation?.();
+     if(button.disabled)return;
+     const selected=globalThis.canvas?.tokens?.controlled??[];
+     if(selected.length!==1||!selected[0]?.actor){
+      globalThis.ui?.notifications?.warn?.(drText("Sélectionne exactement un token.","Select exactly one token."));return;
+     }
+     const actor=selected[0].actor,[mode,amount]=select.value.split(":");
+     const args={actor,message,index,channel,critical:mode==="critical",ratio:Number(amount)};
+     button.disabled=true;
+     try{
+      const p=drChatPreview(args);
+      if(!p.supported){globalThis.ui?.notifications?.warn?.(drChatReason(p.reason));return;}
+      const lines=[drText("Cible : ","Target: ")+actor.name,
+       drText("Confirme que l’attaque touche et que l’issue de la sauvegarde choisie est correcte.","Confirm that the attack hits and the chosen save outcome is correct.")];
+      if(channel==="hp")lines.push(drText("PV à retirer : ","HP damage: ")+p.total);
+      else for(const row of p.rows){
+       const def=DR_TYPE_DEFS.get("pf1ae-ability-"+row.kind+"-"+row.ability);
+       lines.push(drTypeInfo(def).label+" : "+row.amount+(row.immune?drText(" (immunisé)"," (immune)"):""));
+      }
+      if(args.critical)lines.push(drText("Vérifie que les jets critiques de cette composante s’appliquent réellement ; un poison distinct n’est pas multiplié par le critique de l’arme.","Verify that critical rolls actually apply to this component; a separate poison is not multiplied by the weapon critical."));
+      if(!await drChatConfirm(button.textContent,lines))return;
+      const result=await drChatApply({...args,adjudicated:true});
+      if(!result.supported){globalThis.ui?.notifications?.warn?.(drChatReason(result.reason));return;}
+      globalThis.ui?.notifications?.info?.(result.duplicate?drText("Déjà résolu pour cette cible.","Already resolved for this target."):drText("Application traitée pour ","Application resolved for ")+actor.name);
+     }catch(error){console.warn("[PF1AE][Mixed damage]",error);globalThis.ui?.notifications?.warn?.(String(error?.message??error));}
+     finally{button.disabled=false;}
+    });
+    block.append(select,button);
+   }
+   panel.append(block);
+  }
+  parent.append(panel);
+ }
+
 Hooks.once("init",()=>{
  drRegisterTypeSetting();
- Hooks.on("renderChatMessageHTML",drRenderAbilityGuard);
- Hooks.on("renderChatMessage",drRenderAbilityGuard);
+ Hooks.on("renderChatMessageHTML",(message,html)=>{drRenderAbilityGuard(message,html);drRenderMixedChat(message,html);});
+ Hooks.on("renderChatMessage",(message,html)=>{drRenderAbilityGuard(message,html);drRenderMixedChat(message,html);});
  game.settings.register(DR_NS,DR_SETTING,{scope:"world",config:true,restricted:true,type:Boolean,default:false,
   name:"PF1AE.Settings.AutomaticDamageDefenses.Name",hint:"PF1AE.Settings.AutomaticDamageDefenses.Hint"});
  Hooks.on("pf1CreateActionUse",use=>{
@@ -1059,6 +1290,7 @@ Hooks.once("init",()=>{
 Hooks.once("ready",()=>{
  const mod=game.modules.get(DR_NS);if(!mod)return;mod.api??={};
  mod.api.abilityDamage=Object.freeze({isAvailable:drAvailable,preview:abPreview,apply:abApply});
+ mod.api.mixedDamage=Object.freeze({isAvailable:drChatAvailable,preview:drChatPreview,apply:drChatApply});
  mod.api.damageTypes=Object.freeze({
   isAvailable:()=>drTypeEnabled()&&DR_TYPE_STATUS.status==="registered",
   diagnostic:()=>({...DR_TYPE_STATUS,enabled:drTypeEnabled()}),
