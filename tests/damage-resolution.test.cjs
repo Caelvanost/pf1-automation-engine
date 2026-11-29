@@ -52,6 +52,7 @@ const opts=(parts,extra={})=>{
  return options;
 };
 const apply=o=>{hooks.get('pf1ApplyDamage')(actor,o);return o};
+let selectorWriteTest;
 assert.equal(settings.get('automaticDamageDefenses'),false);
  // Experimental native registry and fail-closed HP routing, independent
  // of the ordinary optional damage defense setting.
@@ -90,11 +91,14 @@ assert.equal(settings.get('automaticDamageDefenses'),false);
   assert.equal(types.selectorDiagnostic(),null);
   renderSelector({constructor:{name:'DamageTypeSelector'}},{});
   assert.equal(types.selectorDiagnostic().status,'native-controls-not-found');
-  // Minimal DOM fixture matching the reported PF1 11.11 form. It
-  // models node moves, delegated-control identity, and category visibility.
+  // Native action sheet plus the reported selector form ID. The fake DOM
+  // models actual node identity, not a synthetic generic damage registry.
   class El{
-   constructor(tag,cls='',attrs={}){this.tagName=tag.toUpperCase();this.className=cls;this.attrs=attrs;this.children=[];this.parentElement=null;this.style={};this.dataset={};this.textContent='';this.hidden=false;this.events={};this.ownerDocument=doc;}
-   append(...els){for(const el of els){if(el.parentElement)el.parentElement.children=el.parentElement.children.filter(x=>x!==el);this.children.push(el);el.parentElement=this;}}
+   constructor(tag,cls='',attrs={}){this.tagName=tag.toUpperCase();this.className=cls;this.attrs=attrs;this.children=[];this.parentElement=null;this.style={};this.textContent='';this.hidden=false;this.events={};this.ownerDocument=doc;this.id=attrs.id??'';}
+   append(...els){for(const el of els){if(el.parentElement)el.remove();this.children.push(el);el.parentElement=this;}}
+   remove(){if(this.parentElement)this.parentElement.children=this.parentElement.children.filter(x=>x!==this);this.parentElement=null;}
+   get nextElementSibling(){return this.parentElement?.children[this.parentElement.children.indexOf(this)+1]??null;}
+   insertAdjacentElement(where,el){assert.equal(where,'afterend');const p=this.parentElement;p.children.splice(p.children.indexOf(this)+1,0,el);el.parentElement=p;}
    contains(el){return el===this||this.children.some(c=>c.contains(el));}
    getAttribute(k){return this.attrs[k]??null;}
    setAttribute(k,v){this.attrs[k]=v;}
@@ -104,8 +108,7 @@ assert.equal(settings.get('automaticDamageDefenses'),false);
     if(tag&&tag.toUpperCase()!==this.tagName)return false;
     for(const m of s.matchAll(/\.([\w-]+)/g))if(!this.className.split(/\s+/).includes(m[1]))return false;
     for(const m of s.matchAll(/\[([\w-]+)(?:(\*=|=)["']([^"']*)["'])?\]/g)){
-     const key=m[1],v=key==='data-pf1ae-ability-group'?this.dataset.pf1aeAbilityGroup:this.getAttribute(key);
-     if(v==null||(m[2]==='='&&v!==m[3])||(m[2]==='*='&&!v.includes(m[3])))return false;
+     const v=this.getAttribute(m[1]);if(v==null||(m[2]==='='&&v!==m[3])||(m[2]==='*='&&!v.includes(m[3])))return false;
     }
     return true;
    });}
@@ -114,49 +117,86 @@ assert.equal(settings.get('automaticDamageDefenses'),false);
    closest(s){for(let el=this;el;el=el.parentElement)if(el.matches(s))return el;return null;}
   }
   const doc={createElement:tag=>new El(tag)};
-  function selectorFixture(withModifiers=true){
-   const form=new El('form','application pf1-v2 damage-type-selector standard-form');
+  const typed=(formula,types)=>new DamagePartModel({formula,types});
+  const uuid='Actor.a.Item.i.Action.a';
+  const action={id:'a',uuid,actionType:'mwak',damage:{parts:[typed('1d8',['slashing']),typed('1d4',['pf1ae-ability-damage-dex'])],critParts:[]},
+   async update(patch){const key=Object.keys(patch)[0];assert.equal(key,'damage.parts');this.damage.parts=patch[key].map(p=>new DamagePartModel(p));}};
+  const item={documentName:'Item',isOwner:true,actions:new Map([['a',action]])};action.item=item;
+  const sheet={constructor:{name:'ItemActionSheet'},action,item,isEditable:true,rendered:true};
+  const actionRoot=new El('form'),row0=new El('div'),row1=new El('div'),input0=new El('input','',{name:'damage.parts.0.formula'}),input1=new El('input','',{name:'damage.parts.1.formula'});
+  actionRoot.append(row0,row1);row0.append(input0);row1.append(input1);
+  const renderSheet=hooks.get('renderItemActionSheet');assert.equal(typeof renderSheet,'function');
+  renderSheet(sheet,actionRoot);
+  const dropdown=row1.querySelector('[data-pf1ae-ability-select]');
+  assert.ok(dropdown);assert.equal(dropdown.value,'dex');assert.equal(dropdown.children.length,6);
+  assert.equal(row0.querySelector('[data-pf1ae-ability-select]'),null);
+  renderSheet(sheet,actionRoot);assert.equal(row1.querySelectorAll('[data-pf1ae-ability-select]').length,1);
+  assert.equal(types.actionSheetDiagnostic().dropdowns,1);
+  function selectorFixture(selected=[],formId='DamageTypeSelector-Actor-a-Item-i-Action-a-damage_parts_1_types'){
+   const form=new El('form','application pf1-v2 damage-type-selector standard-form',{id:formId});
    const window=new El('section','window-content'),body=new El('section','form-body',{'data-application-part':'form'});
    const container=new El('div','damage-type-container'),left=new El('div','damage-type-categories'),category=new El('div','damage-types',{'data-category':'2'}),list=new El('div','icon-row');
-   const right=new El('div','native-right'),label=new El('label');label.textContent=withModifiers?'Modificateurs':'Autre';
-   const footer=new El('footer','form-footer');
-   form.append(window);window.append(body,footer);body.append(container);container.append(left,right);left.append(category);category.append(list);right.append(label);
+   form.append(window);window.append(body);body.append(container);container.append(left);left.append(category);category.append(list);
    const other=new El('div','damage-type',{'data-action':'toggleDamageType','data-id':'force'});list.append(other);
-   if(withModifiers)right.append(new El('div','damage-type',{'data-action':'toggleDamageType','data-id':'precision'}));
-   const nativeTiles=types.list().map(d=>{const el=new El('div','damage-type',{'data-action':'toggleDamageType','data-id':d.id});const img=new El('img','icon',{src:d.img});const checkbox=new El('input','',{type:'checkbox'});el.append(img,checkbox);list.append(el);return el;});
-   const app={constructor:{name:'DamageTypeSelector'},window:{content:window},element:form};
-   return {app,window,body,right,list,nativeTiles,other,footer};
+   const nativeTiles=[...types.list()].map(d=>{const el=new El('div','damage-type',{'data-action':'toggleDamageType','data-id':d.id});const img=new El('img','icon',{src:d.img});const label=new El('span','name');label.textContent=d.label;const checkbox=new El('input','',{type:'checkbox'});checkbox.checked=selected.includes(d.id);el.append(img,label,checkbox);list.append(el);return el;});
+   const app={constructor:{name:'DamageTypeSelector'},window:{content:window},element:form,types:new Set(selected)};
+   return {app,window,list,nativeTiles,other};
   }
-  const fixture=selectorFixture();
+  const fixture=selectorFixture(['pf1ae-ability-damage-dex']);
   renderSelector(fixture.app,fixture.window);
-  const group=fixture.right.querySelector('[data-pf1ae-ability-group]');
-  assert.ok(group,'native right column receives ability group without a heading tag');
-  assert.equal(fixture.list.children.length,1);assert.equal(fixture.list.children[0],fixture.other);
-  const grids=group.children.filter(x=>x.dataset.pf1aeAbilityCategory);
-  const buttons=group.querySelectorAll('button');
-  assert.equal(grids.length,4);assert.equal(buttons.length,4);
-  assert.ok(grids.every(x=>x.children.length===6));
-  assert.equal(grids.filter(x=>!x.hidden).length,1);assert.equal(grids[0].hidden,false);
-  assert.equal(types.selectorDiagnostic().visible,6);
-  assert.ok(fixture.nativeTiles.every(x=>group.contains(x)));
-  const selected=fixture.nativeTiles[0].querySelector('input');selected.checked=true;
-  const click={preventDefault(){},stopPropagation(){}};
-  buttons[3].events.click(click);
-  assert.equal(grids[3].hidden,false);assert.equal(grids[0].style.display,'none');
-  assert.equal(buttons[3].getAttribute('aria-pressed'),'true');
-  buttons[0].events.click(click);assert.equal(selected.checked,true);
-  buttons[1].events.click(click);
-  renderSelector(fixture.app,fixture.window);assert.equal(fixture.right.querySelectorAll('[data-pf1ae-ability-group]').length,1);
-  // Native rerender creates new controls, but the selected nature persists.
-  const rerender=selectorFixture();fixture.app.window.content=rerender.window;fixture.app.element=rerender.app.element;
-  renderSelector(fixture.app,rerender.window);
-  const newGroup=rerender.right.querySelector('[data-pf1ae-ability-group]');
-  assert.equal(newGroup.children.filter(x=>x.dataset.pf1aeAbilityCategory)[1].hidden,false);
-  assert.equal(fixture.footer.style.flexShrink,'0');assert.equal(fixture.body.style.overflowY,'auto');
-  const unknown=selectorFixture(false);
+  assert.equal(types.selectorDiagnostic().visible,2);
+  assert.equal(fixture.list.children.length,25);
+  const visible=fixture.nativeTiles.filter(x=>!x.hidden);
+  assert.deepEqual(visible.map(x=>x.getAttribute('data-id')).sort(),['pf1ae-ability-damage-dex','pf1ae-ability-drain-str']);
+  assert.equal(visible.find(x=>x.getAttribute('data-id').includes('damage-dex')).querySelector('input').checked,true);
+  assert.equal(visible.find(x=>x.getAttribute('data-id').includes('damage-dex')).querySelector('.name').textContent,'Affaiblissement de caractéristique');
+  assert.equal(fixture.other.hidden,false);
+  assert.equal(fixture.nativeTiles.filter(x=>x.hidden).length,22);
+  renderSelector(fixture.app,fixture.window);assert.equal(fixture.list.children.length,25);
+  const unknown=selectorFixture([], 'UnrelatedSelector');
   renderSelector(unknown.app,unknown.window);
-  assert.equal(types.selectorDiagnostic().status,'modifier-column-not-found');
-  assert.equal(unknown.list.children.length,25,'unrecognized native markup remains untouched');
+  assert.equal(types.selectorDiagnostic().status,'native-action-row-not-verified');
+  assert.equal(unknown.nativeTiles.filter(x=>x.hidden).length,0);
+  const mixed=selectorFixture(['pf1ae-ability-damage-dex','slashing']);
+  renderSelector(mixed.app,mixed.window);assert.equal(types.selectorDiagnostic().status,'native-legacy-selection');
+  assert.equal(mixed.nativeTiles.filter(x=>x.hidden).length,0);
+  // Existing healing actions expose the two restoration kinds.
+  action.actionType='heal';action.damage.parts[1]=typed('1d4',['pf1ae-ability-restore-drain-cha']);
+  renderSheet(sheet,actionRoot);
+  assert.equal(row1.querySelector('[data-pf1ae-ability-select]').value,'cha');
+  const healing=selectorFixture(['pf1ae-ability-restore-drain-cha']);
+  renderSelector(healing.app,healing.window);
+  assert.deepEqual(healing.nativeTiles.filter(x=>!x.hidden).map(x=>x.getAttribute('data-id')).sort(),['pf1ae-ability-restore-damage-str','pf1ae-ability-restore-drain-cha']);
+  // Exercise the exact transformation independently of the native sheet.
+  assert.equal(vm.runInNewContext('drReplaceAbility(["pf1ae-ability-damage-dex"],"wis")[0]',ctx),'pf1ae-ability-damage-wis');
+  assert.equal(vm.runInNewContext('drReplaceAbility(["pf1ae-ability-restore-drain-cha"],"con")[0]',ctx),'pf1ae-ability-restore-drain-con');
+  assert.equal(vm.runInNewContext('drReplaceAbility(["pf1ae-ability-damage-dex","fire"],"wis")',ctx),null);
+  hooks.get('closeItemActionSheet')(sheet);
+  selectorWriteTest=async()=>{
+   settings.set(setting,true);register(native);
+   action.actionType='mwak';
+   action.damage.parts[1]=typed('1d4',['pf1ae-ability-damage-dex']);
+   action.damage.critParts=[typed('1d6',['fire'])];
+   const crit=action.damage.critParts;
+   renderSheet(sheet,actionRoot);
+   const select=row1.querySelector('[data-pf1ae-ability-select]');
+   select.value='wis';await select.events.change({stopPropagation(){}});
+   assert.equal(types.actionSheetDiagnostic().status,'saved');
+   assert.deepEqual([...action.damage.parts[1].types],['pf1ae-ability-damage-wis']);
+   assert.equal(action.damage.parts[1].formula,'1d4');
+   assert.deepEqual([...action.damage.parts[0].types],['slashing']);
+   assert.equal(action.damage.critParts,crit);
+   renderSheet(sheet,actionRoot);
+   const saved=row1.querySelector('[data-pf1ae-ability-select]');
+   assert.equal(saved.value,'wis');
+   action.damage.parts[1].formula='2d4';
+   saved.value='cha';await saved.events.change({stopPropagation(){}});
+   assert.equal(types.actionSheetDiagnostic().status,'save-unverified');
+   assert.deepEqual([...action.damage.parts[1].types],['pf1ae-ability-damage-wis']);
+   assert.equal(action.damage.parts[1].formula,'2d4');
+   hooks.get('closeItemActionSheet')(sheet);
+   settings.set(setting,false);
+  };
   register(native);assert.equal(native.size,25,'idempotent native registration');
   const id='pf1ae-ability-damage-str',drain='pf1ae-ability-drain-wis';
   assert.equal(native.get(id).category,'misc');assert.equal(native.get(id).namespace,ns);
@@ -710,6 +750,7 @@ const op=(ability,kind,amount,operation='inflict')=>({ability,kind,amount,operat
 const abp=(a,operations,extra={})=>ab.preview({actor:a,operations,...extra});
 (async()=>{
  game.user={isGM:true};
+ await selectorWriteTest();
  const a=mkAbility();
  let p=abp(a,[op('str','damage',3),op('con','drain',2),op('wis','penalty',4,'set')]);
  assert.equal(p.supported,true);assert.equal(p.updates['system.abilities.str.damage'],3);

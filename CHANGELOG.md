@@ -1,3 +1,10 @@
+# 1.52.16 — Types génériques et caractéristique par instance
+
+- Remplace le regroupement de 24 icônes par deux tuiles natives génériques dans Divers sur les sélecteurs d'instance d'action reconnus : Affaiblissement de caractéristique et Diminution de caractéristique. Les actions de soin reconnues affichent les deux natures de restauration. Force est la valeur initiale, explicitement signalée ; une caractéristique déjà sélectionnée reste conservée.
+- Menu déroulant sur la ligne de formule native pour une instance portant un unique type de caractéristique. Mise à jour de la composante d'action native, contrôle de la propriété, vérification de l'instance et de la valeur persistée. Aucun identifiant générique enregistré, aucune migration, aucun changement des 24 identifiants, des cartes, des icônes empaquetées ou du moteur.
+- Repli sur le sélecteur natif complet si la fiche, le chemin de formule, le modèle, le lien UUID/instance ou les sélections historiques ne peuvent être vérifiés. Diagnostics `damageTypes.selectorDiagnostic()` et `damageTypes.actionSheetDiagnostic()`. Les sélections mixtes restent non prises en charge mécaniquement.
+- Tests simulés sur le DOM rapporté, les deux choix, les identifiants natifs, les menus par instance, l'écriture simulée avec relecture et refus de modification périmée, la compatibilité des soins et le repli. Source exacte du template de fiche PF1 11.11 non accessible ; rendu et écriture natifs à confirmer dans Foundry.
+
 # 1.52.15 — Sélecteur compact et ancrage natif des caractéristiques
 
 - Corrige l'échec réel `modifier-heading-not-found` : ancrage depuis `.damage-type-container` / `.damage-type-categories` / `.icon-row`, colonne sœur identifiée par contrôles modificateurs natifs, classes ou libellé. Si la colonne est absente ou ambiguë, aucun déplacement ; diagnostic détaillé des colonnes candidates.

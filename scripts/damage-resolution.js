@@ -172,118 +172,210 @@ const drFloor=n=>Math.floor(n+Number.EPSILON*Math.max(1,Math.abs(n))*4);
    return DR_TYPE_DEFS.get(path.slice(prefix.length,-4))??null;
   return null;
  }
- // Remember the category across native rerenders of the same application.
- const DR_SELECTOR_CATEGORY=new WeakMap();
- function drSelectorModifierColumn(list){
-  // PF1 11.11 actual DOM: .icon-row inside .damage-types inside
-  // .damage-type-categories, a direct child of .damage-type-container.
-  const left=list.closest(".damage-type-categories");
-  const container=left?.parentElement;
-  if(!left||!container?.matches(".damage-type-container"))return {status:"unverified-native-container"};
-  const siblings=[...container.children].filter(el=>el!==left);
-  const describe=el=>({tag:el.tagName,classes:String(el.className??""),labels:[...el.querySelectorAll("label,h1,h2,h3,h4,h5,legend")].map(x=>String(x.textContent??"").trim()).slice(0,8),
-   controls:[...el.querySelectorAll('[data-action="toggleDamageType"]')].map(x=>x.getAttribute("data-id")).slice(0,20)});
-  const matches=siblings.filter(el=>{
-   if(el.matches(".damage-type-modifiers,.damage-modifiers")||el.querySelector(".damage-type-modifiers,.damage-modifiers"))return true;
-   const controls=[...el.querySelectorAll('[data-action="toggleDamageType"]')];
-   if(controls.some(control=>{
-    const id=control.getAttribute("data-id");
-    const entry=globalThis.pf1?.registry?.damageTypes?.get?.(id);
-    return entry?.isModifier===true||DR_TAGS.has(id);
-   }))return true;
-   const labels=[...(el.matches("label,h1,h2,h3,h4,h5,legend")?[el]:[]),...el.querySelectorAll("label,h1,h2,h3,h4,h5,legend,.category-header,.form-header")];
-   return labels.some(x=>/^(?:modificateurs(?: (?:aux?|de) dégâts)?|(?:damage(?: type)? )?modifiers)$/i.test(String(x.textContent??"").trim()));
-  });
-  if(matches.length!==1)return {status:matches.length?"ambiguous-modifier-column":"modifier-column-not-found",siblings:siblings.map(describe)};
-  const right=matches[0];
-  const form=list.closest("form");
-  if(!form||right.closest("form")!==form)return {status:"unverified-modifier-column"};
-  return {status:"verified",right};
+ // A generic choice is only a presentation of an existing native ID.
+ // Never register placeholder IDs or store a guessed/custom schema field.
+ const DR_ACTION_SHEETS=new Map(),DR_ACTION_EDITS=new WeakSet();
+ let DR_ACTION_SELECTOR_LAST=null;
+ const DR_ABILITIES=[["str","Force","Strength"],["dex","Dextérité","Dexterity"],["con","Constitution","Constitution"],["int","Intelligence","Intelligence"],["wis","Sagesse","Wisdom"],["cha","Charisme","Charisma"]];
+ function drActionTypePath(name){
+  const normalized=String(name??"").replace(/\[([a-zA-Z0-9]+)\]/g,".$1");
+  const m=/^damage\.(parts|critParts)\.(0|[1-9]\d*)\.formula$/.exec(normalized);
+  if(!m||!Number.isSafeInteger(Number(m[2])))return null;
+  return {group:m[1],index:Number(m[2]),path:"damage."+m[1]+"."+m[2]+".types"};
+ }
+ function drActionPart(action,row){
+  const parts=action?.damage?.[row.group];
+  if(!Array.isArray(parts)||row.index>=parts.length)return null;
+  const part=parts[row.index],types=drArray(part?.types);
+  if(typeof part?.formula!=="string"||!types||types.some(t=>typeof t!=="string"))return null;
+  return {parts,part,types};
+ }
+ function drSingleAbility(types){
+  // Unsupported mixed/multiple types remain editable in the full native selector.
+  return types.length===1?drAbilityDefinition(types[0]):null;
+ }
+ function drReplaceAbility(types,ability){
+  const old=drSingleAbility(types);
+  if(!old||!DR_ABILITIES.some(([id])=>id===ability))return null;
+  const next=old.operation==="restore"?"pf1ae-ability-restore-"+old.kind+"-"+ability:"pf1ae-ability-"+old.kind+"-"+ability;
+  const native=[...DR_TYPE_NATIVE_KEYS].find(([,id])=>id===next)?.[0];
+  return native?[native]:null;
+ }
+ function drLiveAction(sheet){
+  const action=sheet?.action,item=sheet?.item??action?.item;
+  const id=action?.id??action?._id;
+  if(!id||item?.documentName!=="Item"||!action?.uuid)return null;
+  const live=item.actions?.get?.(id);
+  if(!live||live.uuid!==action.uuid||typeof live.update!=="function")return null;
+  return {action:live,item};
+ }
+ function drCanEditAction(sheet,item){
+  return sheet.isEditable!==false&&(game.user?.isGM===true||item.isOwner===true||item.testUserPermission?.(game.user,"OWNER")===true);
+ }
+ function drSameTypes(a,b){return a.length===b.length&&a.every((t,i)=>t===b[i]);}
+ async function drSaveAbility(sheet,row,expected,ability){
+  const context=drLiveAction(sheet);
+  if(!context||!drCanEditAction(sheet,context.item)||!drTypeEnabled()||DR_TYPE_STATUS.status!=="registered")
+   throw Error("Native action update unavailable");
+  const {action,item}=context;
+  if(DR_ACTION_EDITS.has(item))throw Error("Another PF1AE action update is pending");
+  const current=drActionPart(action,row);
+  if(!current||current.part.formula!==expected.formula||current.parts.length!==expected.length||!drSameTypes(current.types,expected.types))
+   throw Error("Damage instance changed; reopen the action");
+  const desired=drReplaceAbility(current.types,ability);
+  if(!desired)throw Error("Ambiguous ability damage instance");
+  if(drSameTypes(current.types,desired))return true;
+  // Update only the native damage-part array via its component API.
+  // Serialize every part without dropping schema fields or critical parts.
+  const next=current.parts.map(p=>typeof p?.toObject==="function"?p.toObject():null);
+  if(next.some(p=>!p||!Array.isArray(p.types)||typeof p.formula!=="string"))throw Error("Native damage serialization unavailable");
+  next[row.index]={...next[row.index],types:desired};
+  DR_ACTION_EDITS.add(item);
+  try{
+   await action.update({["damage."+row.group]:next});
+   const saved=drLiveAction(sheet),part=saved&&drActionPart(saved.action,row);
+   if(!part||!drSameTypes(part.types,desired))throw Error("Native update not verified; reopen the action");
+   return true;
+  }finally{DR_ACTION_EDITS.delete(item);}
+ }
+ function drRenderActionAbility(sheet,html){
+  if(!drTypeEnabled()||DR_TYPE_STATUS.status!=="registered")return;
+  const cls=globalThis.pf1?.applications?.component?.ItemActionSheet;
+  if(!(typeof cls==="function"&&sheet instanceof cls)&&sheet?.constructor?.name!=="ItemActionSheet")return;
+  const context=drLiveAction(sheet);
+  const candidate=html?.[0]??html??sheet.element?.[0]??sheet.element;
+  const root=candidate?.querySelector?candidate:null;
+  if(!root||!context){DR_ACTION_SELECTOR_LAST={status:"native-action-unavailable"};return;}
+  const {action,item}=context;
+  const uuid=action.uuid,rows=new Map(),inputs=[...root.querySelectorAll("input[name]")];
+  const duplicate=new Set();
+  for(const input of inputs){
+   const row=drActionTypePath(input.getAttribute("name"));
+   const part=row&&drActionPart(action,row);
+   if(!part||!part.parts.every(p=>typeof p?.toObject==="function")||
+      (typeof input.value==="string"&&input.value!==part.part.formula)||
+      typeof input.insertAdjacentElement!=="function")continue;
+   if(rows.has(row.path)){duplicate.add(row.path);continue;}
+   rows.set(row.path,{...row,input});
+  }
+  for(const path of duplicate)rows.delete(path);
+  DR_ACTION_SHEETS.set(uuid,{sheet,root,rows,healing:action.actionType==="heal"||action.isHealing===true});
+  // Bound cached UI references; closing a sheet also removes its entry.
+  if(DR_ACTION_SHEETS.size>128)DR_ACTION_SHEETS.delete(DR_ACTION_SHEETS.keys().next().value);
+  let count=0;
+  for(const row of rows.values()){
+   const {part,types,parts}=drActionPart(action,row),def=drSingleAbility(types);
+   const selector=row.input.nextElementSibling;
+   const existing=selector?.getAttribute?.("data-pf1ae-ability-select")===row.path?selector:null;
+   if(!def){existing?.remove();continue;}
+   existing?.remove();
+   const select=root.ownerDocument.createElement("select");
+   select.setAttribute("data-pf1ae-ability-select",row.path);
+   select.setAttribute("aria-label",drText("Caractéristique","Ability score"));
+   select.title=drText("Caractéristique affectée","Affected ability score");
+   select.style.cssText="flex:0 1 11rem;min-width:5rem;max-width:100%;margin-left:0.25rem;";
+   for(const [id,fr,en] of DR_ABILITIES){
+    const option=root.ownerDocument.createElement("option");option.value=id;option.textContent=drText(fr,en);select.append(option);
+   }
+   select.value=def.ability;
+   select.disabled=!drCanEditAction(sheet,item);
+   const expected={formula:part.formula,types:[...types],length:parts.length};
+   for(const type of ["input","click","pointerdown","mousedown"])select.addEventListener(type,event=>event.stopPropagation());
+   select.addEventListener("change",async event=>{
+    event.stopPropagation();
+    const desired=select.value;
+    select.disabled=true;
+    try{
+     await drSaveAbility(sheet,row,expected,desired);
+     DR_ACTION_SELECTOR_LAST={status:"saved",path:row.path,ability:desired};
+     // The native document update may already have rerendered the sheet.
+     // Refresh the native displayed type, not a local fake damage label.
+     if(typeof sheet.render==="function"&&sheet.rendered!==false)sheet.render(false);
+    }catch(error){
+     select.value=def.ability;
+     DR_ACTION_SELECTOR_LAST={status:"save-unverified",path:row.path,reason:String(error?.message??error)};
+     globalThis.ui?.notifications?.warn?.(drText("PF1AE : modification non confirmée. Rouvre la fiche d'action.","PF1AE: change not confirmed. Reopen the action sheet."));
+    }finally{select.disabled=!drCanEditAction(sheet,item);}
+   });
+   row.input.insertAdjacentElement("afterend",select);count++;
+  }
+  DR_ACTION_SELECTOR_LAST={status:rows.size?"rendered":"native-formula-fields-not-found",rows:rows.size,dropdowns:count,
+   fields:inputs.map(el=>el.getAttribute("name")).filter(n=>String(n).includes("damage")).slice(0,40)};
+ }
+ function drRenderActionAbilitySafe(sheet,html){
+  try{drRenderActionAbility(sheet,html);}catch(error){
+   DR_ACTION_SELECTOR_LAST={status:"render-error",reason:String(error?.message??error)};
+   console.warn("[PF1AE][Ability action sheet]",error);
+  }
  }
  function drSelectorLayout(app,html){
   if(!drTypeEnabled()||DR_TYPE_STATUS.status!=="registered")return;
   const cls=globalThis.pf1?.applications?.DamageTypeSelector;
   if(!(typeof cls==="function"&&app instanceof cls)&&app?.constructor?.name!=="DamageTypeSelector")return;
   const roots=[app.window?.content,html,app.element].map(x=>x?.querySelector?x:x?.[0]).filter(x=>x?.querySelector);
-  const root=roots.find(x=>x.querySelector('[data-action="toggleDamageType"]')||x.querySelector('img[src*="/icons/ability-types/"]'));
+  const root=roots.find(x=>x.querySelector('[data-action="toggleDamageType"]'));
   if(!root){DR_SELECTOR_LAST={status:"native-controls-not-found"};return;}
-  if(root.querySelector("[data-pf1ae-ability-group]"))return;
-  const candidates=[...root.querySelectorAll('[data-action="toggleDamageType"],img[src*="/icons/ability-types/"]')];
+  if(root.querySelector("[data-pf1ae-generic-ability]"))return;
+  const form=root.matches?.("form")?root:root.closest?.("form");
+  const formId=form?.id??"";
+  let binding=null;
+  for(const [uuid,entry] of DR_ACTION_SHEETS){
+   if(entry.sheet.rendered===false)continue;
+   for(const row of entry.rows.values()){
+    const expected="DamageTypeSelector-"+uuid.replaceAll(".","-")+"-"+row.path.replaceAll(".","_");
+    if(formId===expected&&entry.root.contains(row.input)){binding={...entry,row};break;}
+   }
+   if(binding)break;
+  }
+  // The actual reported PF1 selector has the action UUID and native
+  // damage instance path in its ID. Never simplify other selector usages.
+  if(!binding){DR_SELECTOR_LAST={status:"native-action-row-not-verified",formId};return;}
+  const live=drLiveAction(binding.sheet);
+  const part=live&&drActionPart(live.action,binding.row);
+  const selected=drArray(app.types);
+  if(!part||!selected||!drCanEditAction(binding.sheet,live.item)||!part.parts.every(p=>typeof p?.toObject==="function")){
+   DR_SELECTOR_LAST={status:"native-selector-state-not-verified"};return;
+  }
+  const abilitySelected=selected.filter(id=>drAbilityDefinition(id));
+  const operation=binding.healing?"restore":"inflict";
+  // Keep the full native options accessible for preexisting unusual/mixed
+  // configurations, including restoration on non-healing actions.
+  if(abilitySelected.length>1||abilitySelected.some(id=>drAbilityDefinition(id).operation!==operation)||
+    (abilitySelected.length===1&&selected.length!==1)){
+   DR_SELECTOR_LAST={status:"native-legacy-selection"};return;
+  }
   const tiles=new Map();
-  for(const node of candidates){
-   const control=node.closest?.('[data-action="toggleDamageType"]')??node;
-   const def=drSelectorType(control)??drSelectorType(node);
-   if(!def)continue;
-   if(!tiles.has(def.id))tiles.set(def.id,control);
-   else if(tiles.get(def.id)!==control){DR_SELECTOR_LAST={status:"ambiguous-native-tiles"};return;}
+  for(const control of root.querySelectorAll('[data-action="toggleDamageType"]')){
+   const def=drSelectorType(control);if(!def)continue;
+   if(tiles.has(def.id)){DR_SELECTOR_LAST={status:"ambiguous-native-tiles"};return;}
+   tiles.set(def.id,control);
   }
   if(tiles.size!==DR_TYPE_DEFS.size){DR_SELECTOR_LAST={status:"incomplete-native-tiles",found:tiles.size};return;}
   const nodes=[...tiles.values()],list=nodes[0].parentElement;
   if(!list?.matches(".icon-row")||!nodes.every(node=>node.parentElement===list&&node.matches('.damage-type[data-action="toggleDamageType"]'))){
    DR_SELECTOR_LAST={status:"unverified-native-category"};return;
   }
-  const anchor=drSelectorModifierColumn(list);
-  if(anchor.status!=="verified"){DR_SELECTOR_LAST=anchor;return;}
-  const right=anchor.right,doc=root.ownerDocument,group=doc.createElement("section");
-  group.dataset.pf1aeAbilityGroup="true";
-  group.className="damage-types";
-  group.style.cssText="min-width:0;max-width:100%;margin-top:0.65rem;";
-  const title=doc.createElement("label");
-  title.textContent=drText("Modifications de Caractéristiques","Ability Score Modifications");
-  group.append(title);
-  const ordered=[["inflict","damage","Affaiblissement","Ability damage"],["inflict","drain","Diminution permanente","Ability drain"],
-   ["restore","damage","Soins des affaiblissements","Restore ability damage"],["restore","drain","Soins des diminutions","Restore ability drain"]];
-  const chooser=doc.createElement("div");
-  chooser.setAttribute("role","group");
-  chooser.setAttribute("aria-label",title.textContent);
-  chooser.style.cssText="display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:0.25rem;margin:0.35rem 0;";
-  group.append(chooser);
-  const views=new Map();
-  const select=key=>{
-   if(!views.has(key))key="inflict-damage";
-   DR_SELECTOR_CATEGORY.set(app,key);
-   for(const [id,{button,grid}] of views){
-    const active=id===key;
-    button.setAttribute("aria-pressed",String(active));
-    button.style.fontWeight=active?"bold":"normal";
-    button.style.outline=active?"2px solid currentColor":"";
-    grid.hidden=!active;
-    grid.style.display=active?"grid":"none";
-   }
-   DR_SELECTOR_LAST={status:"rendered",count:tiles.size,visible:6,category:key,anchor:String(right.className??"")};
-  };
-  // Build all four groups before moving any native control.
-  for(const [operation,kind,fr,en] of ordered){
-   const key=operation+"-"+kind,button=doc.createElement("button"),grid=doc.createElement("div");
-   button.type="button";button.textContent=drText(fr,en);
-   button.style.cssText="min-width:0;white-space:normal;height:auto;line-height:1.15;padding:0.3rem;overflow-wrap:anywhere;";
-   button.addEventListener("click",event=>{event.preventDefault();event.stopPropagation();select(key);});
-   chooser.append(button);
-   grid.className="icon-row";
-   grid.dataset.pf1aeAbilityCategory=key;
-   grid.style.cssText="grid-template-columns:repeat(3,minmax(0,1fr));gap:0.35rem;align-items:start;";
-   group.append(grid);
-   views.set(key,{button,grid});
+  const display=new Map();
+  for(const kind of ["damage","drain"]){
+   const active=abilitySelected.map(drAbilityDefinition).find(def=>def.kind===kind);
+   const id=active?.id??("pf1ae-ability-"+(operation==="restore"?"restore-":"")+kind+"-str");
+   const tile=tiles.get(id),label=tile?.querySelector(".name"),img=tile?.querySelector("img");
+   if(!tile||!label||!img){DR_SELECTOR_LAST={status:"native-tile-label-not-found"};return;}
+   const name=operation==="restore"?(kind==="damage"?drText("Soins des affaiblissements","Restore ability damage"):drText("Soins des diminutions","Restore ability drain")):
+    kind==="damage"?drText("Affaiblissement de caractéristique","Ability score damage"):drText("Diminution de caractéristique","Ability score drain");
+   display.set(id,{tile,label,img,name});
   }
-  right.append(group);
-  for(const def of DR_TYPE_DEFS.values()){
-   const tile=tiles.get(def.id);
-   tile.style.minWidth="0";tile.style.maxWidth="100%";tile.style.width="auto";
-   tile.style.overflowWrap="anywhere";
-   const img=tile.querySelector("img");
-   if(img){img.src=drAbilityIcon(def);img.style.maxWidth="100%";img.style.height="48px";img.style.objectFit="contain";}
-   views.get(def.operation+"-"+def.kind).grid.append(tile);
+  // The visible tiles are the ORIGINAL native controls: their checkbox,
+  // action and data-id remain intact. Hide other nodes without removing
+  // them or registering non-resolvable generic damage types.
+  for(const [id,tile] of tiles){
+   const option=display.get(id);
+   if(!option){tile.hidden=true;tile.style.display="none";continue;}
+   option.label.textContent=option.name;
+   tile.setAttribute("data-pf1ae-generic-ability","true");
+   tile.title=drText("Force par défaut ; choisis la caractéristique sur la ligne de dégâts après validation.","Strength by default; choose the ability on the damage row after saving.");
   }
-  select(DR_SELECTOR_CATEGORY.get(app)??"inflict-damage");
-  // Scope scrolling to the native form body, never the outer form/window.
-  const content=root.closest(".window-content")??app.window?.content??root;
-  const scroll=group.closest("[data-application-part='form']")??group.closest(".form-body");
-  if(scroll){
-   scroll.style.minHeight="0";scroll.style.maxHeight="calc(100dvh - 150px)";scroll.style.overflowY="auto";scroll.style.overflowX="hidden";
-   const footer=content.querySelector("footer,.form-footer");
-   if(footer&&!scroll.contains(footer))footer.style.flexShrink="0";
-   else if(footer){footer.style.position="sticky";footer.style.bottom="0";footer.style.zIndex="1";footer.style.background="var(--color-bg, var(--color-cool-5, #24232a))";}
-  }
+  DR_SELECTOR_LAST={status:"rendered",count:tiles.size,visible:2,operation,path:binding.row.path,defaultAbility:"str"};
  }
  function drRenderSelector(app,html){
   try{drSelectorLayout(app,html);}catch(error){
@@ -1818,6 +1910,12 @@ Hooks.once("init",()=>{
   name:"PF1AE.Settings.AutomaticAbilityThresholds.Name",hint:"PF1AE.Settings.AutomaticAbilityThresholds.Hint"});
  Hooks.on("renderApplicationV2",drRenderSelector);
  Hooks.on("renderDamageTypeSelector",drRenderSelector);
+ Hooks.on("renderItemActionSheet",drRenderActionAbilitySafe);
+ Hooks.on("renderApplication",drRenderActionAbilitySafe);
+ Hooks.on("renderApplicationV2",drRenderActionAbilitySafe);
+ Hooks.on("closeItemActionSheet",sheet=>{
+  for(const [uuid,entry] of DR_ACTION_SHEETS)if(entry.sheet===sheet)DR_ACTION_SHEETS.delete(uuid);
+ });
  Hooks.on("renderChatMessageHTML",(message,html)=>{drRenderAbilityGuard(message,html);drRenderMixedChat(message,html);});
  Hooks.on("renderChatMessage",(message,html)=>{drRenderAbilityGuard(message,html);drRenderMixedChat(message,html);});
  game.settings.register(DR_NS,DR_SETTING,{scope:"world",config:true,restricted:true,type:Boolean,default:false,
@@ -1838,7 +1936,15 @@ Hooks.once("ready",()=>{
  Hooks.on("updateActor",(actor,change)=>{
   if(change?.system?.abilities||Object.keys(change??{}).some(k=>k.startsWith("system.abilities.")))abtSchedule(actor);
  });
- for(const event of ["createItem","updateItem","deleteItem"])Hooks.on(event,item=>abtSchedule(item?.actor??item?.parent));
+ for(const event of ["createItem","updateItem","deleteItem"])Hooks.on(event,(item,change)=>{
+  abtSchedule(item?.actor??item?.parent);
+  if(event!=="updateItem"||!change)return;
+  if(!Object.hasOwn(change.system??{},"actions")&&!Object.keys(change).some(k=>k==="system.actions"||k.startsWith("system.actions.")))return;
+  for(const entry of DR_ACTION_SHEETS.values()){
+   if((entry.sheet.item??entry.sheet.action?.item)!==item||entry.sheet.rendered===false||entry.root.isConnected===false)continue;
+   drRenderActionAbilitySafe(entry.sheet,entry.root);
+  }
+ });
  Hooks.on("canvasReady",abtScan);
  Hooks.on("updateUser",(_user,changes)=>{if(Object.hasOwn(changes??{},"active"))abtScan();});
  abtScan();
@@ -1861,6 +1967,7 @@ Hooks.once("ready",()=>{
   isAvailable:()=>drTypeEnabled()&&DR_TYPE_STATUS.status==="registered",
   diagnostic:()=>({...DR_TYPE_STATUS,enabled:drTypeEnabled()}),
   selectorDiagnostic:()=>DR_SELECTOR_LAST?{...DR_SELECTOR_LAST}:null,
+  actionSheetDiagnostic:()=>DR_ACTION_SELECTOR_LAST?{...DR_ACTION_SELECTOR_LAST}:null,
   list:()=>[...DR_TYPE_DEFS.values()].map(drTypeInfo),
   resolve:id=>{const def=drAbilityDefinition(id);return def?drTypeInfo(def):null;},
   partition:drPartitionTypes
