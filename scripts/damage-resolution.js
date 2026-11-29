@@ -57,6 +57,11 @@ const drFloor=n=>Math.floor(n+Number.EPSILON*Math.max(1,Math.abs(n))*4);
     key:"PF1AE.AbilityDamageTypes."+kind+"."+ability,
     fr:(kind==="damage"?"Affaiblissement de ":"Diminution de ")+fr,
     en:en+(kind==="damage"?" damage":" drain")}));
+   const restoreId="pf1ae-ability-restore-"+kind+"-"+ability;
+   DR_TYPE_DEFS.set(restoreId,Object.freeze({id:restoreId,ability,kind,operation:"restore",
+    key:"PF1AE.AbilityDamageTypes.restore."+kind+"."+ability,
+    fr:(kind==="damage"?"Soins des affaiblissements — ":"Soins des diminutions — ")+fr,
+    en:"Restore "+en+(kind==="damage"?" damage":" drain")}));
   }
  }
  const DR_TYPE_NATIVE_KEYS=new Map(),DR_TYPE_BUTTONS=new WeakSet();
@@ -103,14 +108,15 @@ const drFloor=n=>Math.floor(n+Number.EPSILON*Math.max(1,Math.abs(n))*4);
     let found=drNativeTypeEntry(reg,def.id);
     if(!found){
      reg.register(DR_NS,def.id,{name:def.key,category:"misc",img:"icons/svg/damage.svg",
-      color:def.kind==="damage"?"#a86b32":"#79558e",
-      flags:{ability: def.ability,kind:def.kind,destination:"ability"}});
+      color:def.operation==="restore"?"#43846a":def.kind==="damage"?"#a86b32":"#79558e",
+      flags:{ability:def.ability,kind:def.kind,operation:def.operation,destination:"ability"}});
      added.push(def.id);
      found=drNativeTypeEntry(reg,def.id);
     }
     if(!found||typeof found[0]!=="string"||reg.get(found[0])!==found[1]||
        found[1].category!=="misc"||found[1].flags?.destination!=="ability"||
-       found[1].flags?.ability!==def.ability||found[1].flags?.kind!==def.kind)
+       found[1].flags?.ability!==def.ability||found[1].flags?.kind!==def.kind||
+       (found[1].flags?.operation??"inflict")!==def.operation)
      throw Error("Native damage type registration not verified: "+def.id);
     resolved.set(found[0],def.id);
    }
@@ -1272,27 +1278,36 @@ async function abApply({actor,operations,requestId,confirmUnknownImmunity=false}
   if(rows.length>500)return drFail("unverified-damage-component");
   return drPartitionTypes(rows.map(roll=>({value:roll?.total,types:roll?.damageType?.types})));
  }
- function drChatPlan({actor,message,index,channel,critical=false,ratio=1}={}){
-  if(!actor?.uuid||typeof critical!=="boolean"||
-     !["hp","ability"].includes(channel)||![0,0.5,1].includes(ratio)||
-     channel==="hp"&&ratio===0)return drFail("invalid-mixed-damage-request");
+ function drChatPlan({actor,message,index,channel,critical=false,ratio=1,restoreAll=false}={}){
+  if(!actor?.uuid||typeof critical!=="boolean"||typeof restoreAll!=="boolean"||
+     !["hp","ability","restore"].includes(channel)||![0,0.5,1].includes(ratio)||
+     channel==="hp"&&ratio===0||channel!=="restore"&&restoreAll||
+     channel==="restore"&&(critical||ratio!==1))return drFail("invalid-mixed-damage-request");
+  if(channel==="restore"&&actor.statuses?.has?.("dead"))
+   return drFail("restoration-dead-target");
   // Objects ignore additional critical HP rolls. Ability immunity and
   // target validation are still delegated to the ability engine.
   const effectiveCritical=channel==="hp"&&drTargetKind(actor)==="object"?false:critical;
   const parts=drChatParts(message,index,effectiveCritical);
   if(!parts.supported)return parts;
-  if(channel==="ability"){
-   if(!parts.abilityComponents.length)return drFail("missing-ability-components");
+  if(channel!=="hp"){
+   const operation=channel==="restore"?"restore":"inflict";
+   const components=parts.abilityComponents.filter(p=>p.operation===operation);
+   if(!components.length)return drFail("missing-ability-components");
    const grouped=new Map();
-   for(const p of parts.abilityComponents){
+   for(const p of components){
     const key=p.ability+"."+p.kind,prior=grouped.get(key);
     const amount=(prior?.amount??0)+p.value;
     if(!Number.isSafeInteger(amount))return drFail("invalid-ability-result");
-    grouped.set(key,{ability:p.ability,kind:p.kind,operation:p.operation,amount});
+    grouped.set(key,{ability:p.ability,kind:p.kind,operation,amount});
    }
-   const operations=[...grouped.values()].map(op=>({...op,amount:Math.floor(op.amount*ratio)}));
-   return {supported:true,channel,index,critical:effectiveCritical,ratio,operations,
-    raw:parts.abilityComponents.reduce((sum,p)=>sum+p.value,0)};
+   // Explicit "restore all" is limited to the types present in the
+   // evaluated normal card. A stable saturating amount makes the
+   // receipt independent of current loss, including retries after F5.
+   const operations=[...grouped.values()].map(op=>({...op,
+    amount:restoreAll?Number.MAX_SAFE_INTEGER:Math.floor(op.amount*ratio)}));
+   return {supported:true,channel,index,critical:effectiveCritical,ratio,restoreAll,operations,
+    raw:components.reduce((sum,p)=>sum+p.value,0)};
   }
   if(!parts.hitPointComponents.length)return drFail("missing-hp-components");
   // The card's combined total is not an HP total. Reuse the saved
@@ -1307,7 +1322,7 @@ async function abApply({actor,operations,requestId,confirmUnknownImmunity=false}
  }
  function drChatPreview(args={}){
   const result=drChatPlan(args);
-  if(!result.supported||result.channel!=="ability")return result;
+  if(!result.supported||result.channel==="hp")return result;
   const preview=abPreview({actor:args.actor,operations:result.operations});
   return preview.supported?{...result,rows:preview.rows,updates:preview.updates}:preview;
  }
@@ -1319,19 +1334,19 @@ async function abApply({actor,operations,requestId,confirmUnknownImmunity=false}
       !Number.isSafeInteger(r.amount)||r.amount<0))return null;
   return rows;
  }
- async function drChatApply({actor,message,index,channel,critical=false,ratio=1,adjudicated=false}={}){
+ async function drChatApply({actor,message,index,channel,critical=false,ratio=1,restoreAll=false,adjudicated=false}={}){
   if(!drChatAvailable())return drFail("mixed-damage-engine-disabled");
   if(!drChatLeader()||!actor?.uuid||typeof actor.update!=="function")
    return drFail("mixed-damage-gm-required");
   if(adjudicated!==true)return drFail("mixed-damage-adjudication-required");
   if(!drChatMessage(message))return drFail("invalid-mixed-card");
-  const plan=drChatPlan({actor,message,index,channel,critical,ratio});
+  const plan=drChatPlan({actor,message,index,channel,critical,ratio,restoreAll});
   if(!plan.supported)return plan;
   const id="chat:"+message.id+":"+index;
-  if(channel==="ability"){
-   // Stable per actor/card/attack ID, independent of the chosen multiplier.
-   // abApply atomically records the ability field updates and receipt.
-   return abApply({actor,operations:plan.operations,requestId:id});
+  if(channel!=="hp"){
+   // Preserve the existing loss-channel IDs and keep restoration
+   // independent. The receipt and native fields share one Actor update.
+   return abApply({actor,operations:plan.operations,requestId:channel==="restore"?id+":restore":id});
   }
   if(typeof actor.applyDamage!=="function")return drFail("native-hp-application-unavailable");
   if(DR_CHAT_BUSY.has(actor.uuid))return drFail("mixed-hp-update-busy");
@@ -1393,7 +1408,8 @@ async function abApply({actor,operations,requestId,confirmUnknownImmunity=false}
    "mixed-hp-application-unconfirmed":["Application PV non confirmée. Vérifie la cible avant toute intervention manuelle ; ne répète pas l’application.","HP application unconfirmed. Check the target before manual intervention; do not retry."],
    "unverified-ability-immunity":["Immunité aux affaiblissements non vérifiée.","Ability damage immunity unverified."],
    "ability-request-conflict":["Cette composante a déjà été résolue avec un autre montant.","This component was already resolved with a different amount."],
-   "unsupported-ability-target":["Cible incompatible avec les affaiblissements.","Target does not support ability damage."]
+   "unsupported-ability-target":["Cible incompatible avec les affaiblissements.","Target does not support ability damage."],
+   "restoration-dead-target":["Une restauration de caractéristique ne ressuscite pas une créature morte.","Ability restoration does not resurrect a dead creature."]
   };
   return names[reason]?drText(...names[reason]):DR_REASONS[reason]?drText(...DR_REASONS[reason]):String(reason??"unknown");
  }
@@ -1419,11 +1435,13 @@ async function abApply({actor,operations,requestId,confirmUnknownImmunity=false}
    if(!normal.supported){
     const error=doc.createElement("p");error.textContent=drChatReason(normal.reason);block.append(error);panel.append(block);continue;
    }
-   for(const channel of ["hp","ability"]){
-    const list=parts=>channel==="hp"?parts.hitPointComponents:parts.abilityComponents;
-    if(!list(normal).length&&!(critical.supported&&list(critical).length))continue;
+   for(const channel of ["hp","ability","restore"]){
+    const list=parts=>channel==="hp"?parts.hitPointComponents:
+     parts.abilityComponents.filter(p=>p.operation===(channel==="restore"?"restore":"inflict"));
+    if(!list(normal).length&&!(channel!=="restore"&&critical.supported&&list(critical).length))continue;
     const label=doc.createElement("div");
-    label.textContent=channel==="hp"?drText("Points de vie","Hit points"):drText("Caractéristiques","Ability scores");
+    label.textContent=channel==="hp"?drText("Points de vie","Hit points"):
+     channel==="restore"?drText("Restauration de caractéristiques","Ability restoration"):drText("Caractéristiques","Ability scores");
     block.append(label);
     const select=doc.createElement("select");
     const add=(mode,ratio,text)=>{
@@ -1432,13 +1450,19 @@ async function abApply({actor,operations,requestId,confirmUnknownImmunity=false}
      const option=doc.createElement("option");option.value=mode+":"+ratio;
      option.textContent=text;select.append(option);
     };
-    add("normal",1,drText("Normal — entier","Normal — full"));
-    add("normal",0.5,drText("Normal — moitié","Normal — half"));
-    add("critical",1,drText("Jets avec critique — entier","Rolls with critical — full"));
-    add("critical",0.5,drText("Jets avec critique — moitié","Rolls with critical — half"));
-    if(channel==="ability")add("normal",0,drText("Aucun effet (sauvegarde)","No effect (save)"));
+    if(channel==="restore"){
+     add("normal",1,drText("Montant du jet","Rolled amount"));
+     add("all",1,drText("Tous les points des types indiqués","All points of listed types"));
+    }else{
+     add("normal",1,drText("Normal — entier","Normal — full"));
+     add("normal",0.5,drText("Normal — moitié","Normal — half"));
+     add("critical",1,drText("Jets avec critique — entier","Rolls with critical — full"));
+     add("critical",0.5,drText("Jets avec critique — moitié","Rolls with critical — half"));
+     if(channel==="ability")add("normal",0,drText("Aucun effet (sauvegarde)","No effect (save)"));
+    }
     const button=doc.createElement("button");button.type="button";
-    button.textContent=channel==="hp"?drText("Appliquer les dégâts (PV)","Apply damage (HP)"):drText("Appliquer les pertes de caractéristiques","Apply ability losses");
+    button.textContent=channel==="hp"?drText("Appliquer les dégâts (PV)","Apply damage (HP)"):
+     channel==="restore"?drText("Restaurer les caractéristiques","Restore ability scores"):drText("Appliquer les pertes de caractéristiques","Apply ability losses");
     button.addEventListener("click",async event=>{
      event.preventDefault?.();event.stopPropagation?.();
      if(button.disabled)return;
@@ -1447,17 +1471,19 @@ async function abApply({actor,operations,requestId,confirmUnknownImmunity=false}
       globalThis.ui?.notifications?.warn?.(drText("Sélectionne exactement un token.","Select exactly one token."));return;
      }
      const actor=selected[0].actor,[mode,amount]=select.value.split(":");
-     const args={actor,message,index,channel,critical:mode==="critical",ratio:Number(amount)};
+     const args={actor,message,index,channel,critical:mode==="critical",ratio:Number(amount),restoreAll:mode==="all"};
      button.disabled=true;
      try{
       const p=drChatPreview(args);
       if(!p.supported){globalThis.ui?.notifications?.warn?.(drChatReason(p.reason));return;}
       const lines=[drText("Cible : ","Target: ")+actor.name,
+       channel==="restore"?drText("Confirme que la cible et les types de pertes sont éligibles à ce soin.","Confirm that the target and listed loss types are eligible for this restoration."):
        drText("Confirme que l’attaque touche et que l’issue de la sauvegarde choisie est correcte.","Confirm that the attack hits and the chosen save outcome is correct.")];
+      if(args.restoreAll)lines.push(drText("Tous les points des types indiqués seront restaurés, indépendamment du jet.","All points of the listed types will be restored regardless of the roll."));
       if(channel==="hp")lines.push(drText("PV à retirer : ","HP damage: ")+p.total);
       else for(const row of p.rows){
-       const def=DR_TYPE_DEFS.get("pf1ae-ability-"+row.kind+"-"+row.ability);
-       lines.push(drTypeInfo(def).label+" : "+row.amount+(row.immune?drText(" (immunisé)"," (immune)"):""));
+       const def=DR_TYPE_DEFS.get("pf1ae-ability-"+(row.operation==="restore"?"restore-":"")+row.kind+"-"+row.ability);
+       lines.push(drTypeInfo(def).label+" : "+(row.operation==="restore"?row.before-row.after:row.amount)+(row.immune?drText(" (immunisé)"," (immune)"):""));
       }
       if(args.critical)lines.push(drText("Vérifie que les jets critiques de cette composante s’appliquent réellement ; un poison distinct n’est pas multiplié par le critique de l’arme.","Verify that critical rolls actually apply to this component; a separate poison is not multiplied by the weapon critical."));
       if(!await drChatConfirm(button.textContent,lines))return;

@@ -1,3 +1,9 @@
+# 1.52.13 — Restauration et audit de récupération naturelle
+
+- Douze types supplémentaires de restauration des caractéristiques (six affaiblissements, six diminutions), pour un total de 24 types expérimentaux. Canal chat distinct : montant du jet ou restauration complète explicitement confirmée par le MJ, limitée aux pertes indiquées dans les composantes normales. Ne multiplie pas les soins par les critiques, n’applique ni PV ni autres soins implicites. Préserve les autres pertes, refuse une cible marquée Morte, reçus séparés et stables.
+- Repos : le pont natif capture les champs de caractéristiques avant/après, calcule un rapport de récupération observée et une référence pour 8 h/24 h (repos complet), soins prolongés ou recharge seule. Aucun ajout de guérison, aucune modification du repos PF1. `restRecovery.preview/lastDiagnostic` et `event.rest.abilityRecovery`. Les divergences et données manquantes sont diagnostiques, jamais des autorisations de soin.
+- Tests simulés de restauration partielle/complète, types indépendants, répétition, protection PV, repos et soins prolongés. Les sorts et leurs conditions d’application restent déclaratifs et arbitrés par le MJ ; soins de PV combinés à la restauration, dissipation de pénalités, niveaux négatifs et contrôle complet des seuils restent à intégrer. Validation en jeu requise. Aucun test manuel intermédiaire supplémentaire demandé.
+
 # 1.52.12 — Seuils critiques de caractéristiques
 
 - API `abilityThresholds.preview/reconcile/lastDiagnostic/isAvailable` : distingue affaiblissement atteignant le score réel (inconscience sauf Constitution), diminution jusqu’à zéro (Dextérité : immobilité sans inconscience), pénalité temporaire (ne déclenche pas ces états à elle seule). Utilise les champs stockés et la valeur préparée `undrained` avec vérification de cohérence ; ne déduit pas le seuil d’un modificateur ni d’une caractéristique absente.

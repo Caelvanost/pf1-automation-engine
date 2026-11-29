@@ -39,6 +39,64 @@ function restQueue(actorUuid, fn) {
   }).catch(() => {});
   return next;
 }
+
+const REST_ABILITIES=["str","dex","con","int","wis","cha"];
+const REST_ABILITY_FIELDS=["damage","drain","userPenalty"];
+const REST_ABILITY_REPORTS=new Map();
+const restNonnegative=n=>Number.isSafeInteger(n)&&n>=0;
+function restAbilitySnapshot(actor){
+  // Read stored values, not calculated modifiers. No invented zero for a
+  // missing field; older/custom schemas return null for audit.
+  let abilities;
+  try {abilities=(typeof actor.toObject==="function"?actor.toObject()?.system:actor.system)?.abilities;}
+  catch(_){return null;}
+  if(!abilities)return null;
+  const result={};
+  for(const key of REST_ABILITIES){
+    const value=abilities[key];
+    if(!value||!REST_ABILITY_FIELDS.every(field=>restNonnegative(value[field])))return null;
+    result[key]=Object.fromEntries(REST_ABILITY_FIELDS.map(field=>[field,value[field]]));
+  }
+  return result;
+}
+function restAbilityReport(rest){
+  const valid=snapshot=>snapshot?.abilities&&REST_ABILITIES.every(key=>
+    REST_ABILITY_FIELDS.every(field=>restNonnegative(snapshot.abilities[key]?.[field])));
+  if(rest?.completed!==true||!valid(rest.before)||!valid(rest.after))
+    return {supported:false,reason:"missing-native-rest-ability-snapshot"};
+  const options=rest.options, hours=options?.hours;
+  if(!options||typeof options.restoreHealth!=="boolean"||typeof options.longTermCare!=="boolean")
+    return {supported:false,reason:"missing-native-rest-options"};
+  // Reference rules only: no automatic supplemental healing. A 24-hour
+  // rest is assumed complete bed rest for comparison. Multi-day/odd
+  // durations are not extrapolated into recovery per eight hours.
+  const rate=options.restoreHealth===false?0:
+   hours===8?(options.longTermCare?2:1):
+   hours===24?(options.longTermCare?4:2):
+   typeof hours==="number"&&hours>=0&&hours<8?0:null;
+  const rows=REST_ABILITIES.map(ability=>{
+    const before=rest.before.abilities[ability],after=rest.after.abilities[ability];
+    const expected=rate===null?null:Math.min(before.damage,rate);
+    const recovered=before.damage-after.damage;
+    return {ability,before:{...before},after:{...after},recovered,expected,
+     damageDifference:expected===null?null:recovered-expected,
+     drainChanged:before.drain!==after.drain,
+     penaltyChanged:before.userPenalty!==after.userPenalty};
+  });
+  const review=rows.some(row=>row.damageDifference!==null&&row.damageDifference!==0||
+   row.drainChanged||row.penaltyChanged);
+  return {supported:true,restId:rest.id,hours,restoreHealth:options.restoreHealth,
+   longTermCare:options.longTermCare,referenceRate:rate,
+   referenceAssumption:hours===24?"complete-bed-rest":null,
+   status:review?"review":rate===null?"observed-only":"matches-reference",rows};
+}
+function restRecordAbilities(actor,rest){
+  const report=restAbilityReport(rest);
+  REST_ABILITY_REPORTS.set(actor.uuid,report);
+  if(REST_ABILITY_REPORTS.size>200)REST_ABILITY_REPORTS.delete(REST_ABILITY_REPORTS.keys().next().value);
+  return report;
+}
+
 /** Small, bounded snapshot. NOT a source-aware nonlethal damage ledger. */
 function restSnapshot(actor) {
   const sys = actor?.system;
@@ -54,6 +112,7 @@ function restSnapshot(actor) {
       vigor: restPlain(sys.attributes?.vigor, 12000),
       wounds: restPlain(sys.attributes?.wounds, 12000)
     },
+    abilities:restAbilitySnapshot(actor),
     resources: restPlain(sys.resources, 24000), items
   }, 75000);
 }
@@ -187,6 +246,9 @@ async function restProcessSerial(payload, socketOrigin) {
     }
   };
   if (!restEnabled() || !restLeader()) return;
+  // Relayed snapshots are observations, never authorization for healing
+  // or condition changes. Store a diagnostic only, before Item callbacks.
+  if(payload.phase==="post")rest.abilityRecovery=restRecordAbilities(actor,rest);
   const generic = game.modules.get(REST_NS)?.api?.generic;
   if (!generic?._dispatchRestEvent) return;
   const restEvent={
@@ -204,6 +266,14 @@ Hooks.once("init", () => {
   Hooks.on("pf1ActorRest", restOnPost);
 });
 Hooks.once("ready", () => {
+  const mod=game.modules.get(REST_NS);
+  if(mod){
+    mod.api??={};
+    mod.api.restRecovery=Object.freeze({
+      preview:rest=>restPlain(restAbilityReport(rest),30000),
+      lastDiagnostic:actor=>restPlain(REST_ABILITY_REPORTS.get(typeof actor==="string"?actor:actor?.uuid),30000)
+    });
+  }
   game.socket.on(REST_SOCKET, data => {
     if (data?.channel === REST_CHANNEL && restLeader()) {
       void restProcess(data, true).catch(err =>

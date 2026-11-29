@@ -81,7 +81,7 @@
       },
       "ExperimentalAbilityDamageTypes": {
         "Name": "Types de dégâts de caractéristiques (expérimental)",
-        "Hint": "Ajoute les affaiblissements et diminutions au sélecteur natif après rechargement. Application séparée depuis le chat par le MJ actif désigné ; les sauvegardes et critiques sont arbitrés manuellement. Expérimental, à valider dans PF1 11.11."
+        "Hint": "Ajoute les affaiblissements, diminutions et soins de caractéristiques au sélecteur natif après rechargement. Application séparée depuis le chat par le MJ actif désigné. Les issues des jets et l’éligibilité des soins sont arbitrées manuellement. Expérimental, à valider dans PF1 11.11."
       },
       "AutomaticAbilityThresholds": {
         "Name": "États automatiques aux seuils de caractéristiques (expérimental)",
@@ -267,6 +267,24 @@
         "int": "Diminution de Intelligence",
         "wis": "Diminution de Sagesse",
         "cha": "Diminution de Charisme"
+      },
+      "restore": {
+        "damage": {
+          "str": "Soins des affaiblissements — Force",
+          "dex": "Soins des affaiblissements — Dextérité",
+          "con": "Soins des affaiblissements — Constitution",
+          "int": "Soins des affaiblissements — Intelligence",
+          "wis": "Soins des affaiblissements — Sagesse",
+          "cha": "Soins des affaiblissements — Charisme"
+        },
+        "drain": {
+          "str": "Soins des diminutions — Force",
+          "dex": "Soins des diminutions — Dextérité",
+          "con": "Soins des diminutions — Constitution",
+          "int": "Soins des diminutions — Intelligence",
+          "wis": "Soins des diminutions — Sagesse",
+          "cha": "Soins des diminutions — Charisme"
+        }
       }
     }
   }

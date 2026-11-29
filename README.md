@@ -1,4 +1,6 @@
-# PF1 Automation Engine v1.52.12
+# PF1 Automation Engine v1.52.13
+
+**Restauration des caractéristiques :** douze types de soins supplémentaires, canal distinct dans le chat (montant du jet ou restauration complète des types indiqués, confirmation MJ). Le repos natif reste seul responsable de la récupération naturelle ; `restRecovery` fournit les différences avant/après sans soins supplémentaires. Validation en jeu nécessaire.
 
 **Seuils critiques expérimentaux :** option mondiale désactivée par défaut, détecte les pertes critiques d’après les valeurs natives préparées, ajoute des états distincts et ne retire jamais automatiquement Mort. L’immobilité de Dextérité est un indicateur (restrictions d’action/déplacement à venir). API `abilityThresholds` ; validation en jeu nécessaire.
 

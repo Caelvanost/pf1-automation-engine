@@ -29,7 +29,8 @@ const calls = [];
 let id = 0;
 const actor = {
   id:"A",uuid:"Actor.A",documentName:"Actor",name:"Character",
-  system:{attributes:{hp:{value:22,max:30,nonlethal:7}},resources:{daily:{value:2,max:5}}},
+  system:{attributes:{hp:{value:22,max:30,nonlethal:7}},resources:{daily:{value:2,max:5}},
+    abilities:Object.fromEntries(["str","dex","con","int","wis","cha"].map(k=>[k,{damage:5,drain:2,userPenalty:1}]))},
   items:[],
   testUserPermission(user,perm){
     return perm === "OWNER" && (user.isGM || user.id === "player");
@@ -110,7 +111,7 @@ function client(user){
     await Hooks.fire("ready");
     await settle();
   }
-  return {game,Hooks,start,errors,api:()=>mod.api.generic};
+  return {game,Hooks,start,errors,api:()=>mod.api.generic,recovery:()=>mod.api.restRecovery};
 }
 async function settle(){
   for(let i=0;i<20;i++)await new Promise(resolve=>setTimeout(resolve,0));
@@ -123,6 +124,8 @@ async function runRest(origin,opts,newHealth=0,newDaily=5,duplicate=false){
   if (opts.restoreHealth === true) {
     actor.system.attributes.hp.value=30;
     actor.system.attributes.hp.nonlethal=newHealth;
+    const recovery=(opts.hours===24?2:opts.hours===8?1:0)*(opts.longTermCare?2:1);
+    for(const ability of Object.values(actor.system.abilities))ability.damage=Math.max(0,ability.damage-recovery);
   }
   if (opts.restoreDailyUses === true) actor.system.resources.daily.value=newDaily;
   await origin.Hooks.fire("pf1ActorRest",actor,opts,changes,itemChanges);
@@ -177,6 +180,21 @@ async function runRest(origin,opts,newHealth=0,newDaily=5,duplicate=false){
   assert.equal(posts[0].rest.initiatedBy,"player");
   assert.equal(posts[0].rest.id,pre.rest.id,"pre/post correlation by same native options");
   assert.equal(actor.system.attributes.hp.nonlethal,1,"engine does not heal itself");
+  assert.equal(actor.system.abilities.str.damage,4,"only native recovery");
+  assert.equal(posts[0].rest.before.abilities.str.damage,5);
+  assert.equal(posts[0].rest.after.abilities.str.damage,4);
+  const firstRecovery=leader.recovery().lastDiagnostic(actor);
+  assert.equal(firstRecovery.status,"matches-reference");
+  assert.equal(firstRecovery.referenceRate,1);
+  assert.equal(firstRecovery.rows.find(r=>r.ability==="str").recovered,1);
+  assert.equal(firstRecovery.rows.find(r=>r.ability==="str").drainChanged,false);
+  assert.equal(firstRecovery.rows.find(r=>r.ability==="str").penaltyChanged,false);
+  const mismatch=structuredClone(posts[0].rest);
+  mismatch.after.abilities.str.damage=5;
+  assert.equal(leader.recovery().preview(mismatch).status,"review");
+  assert.equal(actor.system.abilities.str.damage,4,"diagnostic never supplements recovery");
+  mismatch.before=null;
+  assert.equal(leader.recovery().preview(mismatch).supported,false);
 
   // A four-hour rest is NOT classified as full even with both restore flags.
   calls.length=0;
@@ -185,6 +203,8 @@ async function runRest(origin,opts,newHealth=0,newDaily=5,duplicate=false){
   assert.equal(calls[1].rest.kind,"partial");
   assert.equal(calls[1].rest.isFullRest,false);
   assert.equal(calls[1].rest.atLeastEightHours,false);
+  assert.equal(calls[1].rest.abilityRecovery.referenceRate,0);
+  assert.equal(actor.system.abilities.str.damage,4);
 
   // Recharge daily uses only (8 hours) must NOT trigger full-rest rule.
   calls.length=0;
@@ -262,6 +282,21 @@ async function runRest(origin,opts,newHealth=0,newDaily=5,duplicate=false){
   releaseSlow();
   await settle();
   assert.equal(calls.length,3,"pre and post rest callbacks are not lost while actor was busy");
+
+  // Complete bed rest with successful long-term care is four per
+  // affected ability, never more than the actual damage. Drain/penalty
+  // remain untouched. Re-elected GM receives the read-only diagnostic.
+  for(const ability of Object.values(actor.system.abilities))ability.damage=3;
+  calls.length=0;
+  await runRest(player,{hours:24,restoreHealth:true,restoreDailyUses:false,longTermCare:true},0);
+  const fullCare=secondGM.recovery().lastDiagnostic(actor);
+  assert.equal(fullCare.referenceRate,4);assert.equal(fullCare.referenceAssumption,"complete-bed-rest");
+  assert.equal(fullCare.status,"matches-reference");
+  assert.equal(fullCare.rows[0].expected,3);assert.equal(fullCare.rows[0].recovered,3);
+  assert.equal(actor.system.abilities.str.damage,0);
+  assert.equal(actor.system.abilities.str.drain,2);assert.equal(actor.system.abilities.str.userPenalty,1);
+  await runRest(player,{hours:48,restoreHealth:true,restoreDailyUses:false,longTermCare:true},0);
+  assert.equal(secondGM.recovery().lastDiagnostic(actor).status,"observed-only");
 
   // Strict validation: rest predicates only on rest events.
   await assert.rejects(()=>secondGM.api().register({
