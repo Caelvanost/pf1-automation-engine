@@ -31,7 +31,7 @@ La [v1.52.3](https://github.com/Caelvanost/pf1-automation-engine/releases/tag/v1
 | RD/argent | Validée en jeu (1.51.1) |
 | Autres RD, alignements et combinaisons ET/OU | Validés en jeu : A01–A11, B01–B09, C01–C10 ; exceptions hors cahier à traiter |
 | Capture persistante des attaques | Validée en jeu : D01–D07 |
-| Armes naturelles et projectiles | Armes naturelles E01–E10 validées ; projectiles F01–F07 validés, F08–F14 à tester |
+| Armes naturelles et projectiles | Validés en jeu : E01–E10 et F01–F14 |
 | Solidité | À valider |
 | Affaiblissements de caractéristiques | Partiel : API explicite |
 | Propriétés et altération des munitions | Validées en jeu : 9/9 scénarios de base |
@@ -110,15 +110,15 @@ Source : cahier PDF de validation v1.52.0 complété et transmis par l'utilisate
 | C — RD combinées | 10 | 0 | 0 | C01–C10 |
 | D — Capture persistante | 7 | 0 | 0 | D01–D07 |
 | E — Armes naturelles | 10 | 0 | 0 | E01–E10 |
-| F — Projectiles, armes de jet, PF1FR | 7 | 0 | 7 | F01–F07 |
+| F — Projectiles, armes de jet, PF1FR | 14 | 0 | 0 | F01–F14 |
 | G — Solidité des créatures | 0 | 0 | 10 | — |
 | H — Objets inanimés | 0 | 0 | 7 | — |
 | I — Affaiblissements | 0 | 0 | 15 | — |
 | J — Immunités | 0 | 0 | 7 | — |
 | K — Seuils critiques et repos | 0 | 0 | 6 | — |
-| **Total** | **54** | **0** | **52** | **54/106 (50,9 %)** |
+| **Total** | **61** | **0** | **45** | **61/106 (57,5 %)** |
 
-Reprise à F08 (pistolet, balle argent, RD 5/argent), puis F09–F14 et groupes G à K. La validation des cas listés ne couvre pas toutes les exceptions ni toutes les combinaisons possibles. La v1.52.6 est publiée ; la concordance des deux catalogues natifs de matériaux et leurs migrations restent à vérifier séparément.
+Le deuxième cahier transmis valide F08–F14 (armes à feu, arme de jet, consommation, persistance du projectile et long feu). Reprendre à G01 (arme en acier, solidité 10), puis groupes G à K. La validation des cas listés ne couvre pas toutes les exceptions ni toutes les combinaisons possibles. La v1.52.6 est publiée ; la concordance des deux catalogues natifs de matériaux et leurs migrations restent à vérifier séparément.
 
 ## 5. Jalon 1.53 — Remplacement d'Automate Damage
 
@@ -129,7 +129,7 @@ Reprise à F08 (pistolet, balle argent, RD 5/argent), puis F09–F14 et groupes 
 - [x] Résistances et immunités énergétiques.
 - [x] Vulnérabilités simples.
 - [x] RD combinées, matériaux et alignements pour les scénarios A à C (30/30) ; cas supplémentaires hors périmètre à traiter séparément.
-- [ ] Armes naturelles et munitions (E01–E10 validés, F01–F07 validés, F08–F14 en attente).
+- [x] Armes naturelles et munitions pour les scénarios E01–E10 et F01–F14 ; exceptions hors cahier non couvertes.
 - [ ] Solidité des objets et créatures (tests requis).
 - [ ] Dégâts mixtes et types multiples.
 - [ ] Dégâts de précision.
@@ -331,6 +331,6 @@ Architecture cible : PF1AE rassemble dégâts, bonus, conditions, événements, 
 
 ## 14. Prochaine action
 
-Les neuf tests de base des munitions sont validés en jeu. Campagne A–K : 54/106 validés, aucun échec, reprendre à F08. Poursuivre F08–F14 puis G–K. Vérifier les catalogues natifs de matériaux de la 1.52.6. Prochain développement : registre des types de dégâts personnalisés (1.52.7 prévisionnelle), puis application des affaiblissements depuis les cartes de chat.
+Les neuf tests de base des munitions sont validés en jeu. Campagne A–K : 61/106 validés, aucun échec enregistré, groupes A à F terminés. Reprendre à G01 puis G–K. Vérifier les catalogues natifs de matériaux de la 1.52.6. Prochain développement : registre des types de dégâts personnalisés (1.52.7 prévisionnelle), puis application des affaiblissements depuis les cartes de chat.
 
 Mettre à jour cette roadmap à chaque évolution de périmètre ou clôture de jalon.
