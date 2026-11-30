@@ -172,9 +172,9 @@ const drFloor=n=>Math.floor(n+Number.EPSILON*Math.max(1,Math.abs(n))*4);
    return DR_TYPE_DEFS.get(path.slice(prefix.length,-4))??null;
   return null;
  }
- // A generic choice is only a presentation of an existing native ID.
- // Never register placeholder IDs or store a guessed/custom schema field.
- const DR_ACTION_SHEETS=new Map(),DR_ACTION_EDITS=new WeakSet();
+ // The action sheet is observed only to establish the exact native
+ // selector identity and healing context. No injected fields or writes.
+ const DR_ACTION_SHEETS=new Map(),DR_SELECTOR_UI=new WeakMap();
  let DR_ACTION_SELECTOR_LAST=null;
  const DR_ABILITIES=[["str","Force","Strength"],["dex","Dextérité","Dexterity"],["con","Constitution","Constitution"],["int","Intelligence","Intelligence"],["wis","Sagesse","Wisdom"],["cha","Charisme","Charisma"]];
  function drActionTypePath(name){
@@ -183,147 +183,30 @@ const drFloor=n=>Math.floor(n+Number.EPSILON*Math.max(1,Math.abs(n))*4);
   if(!m||!Number.isSafeInteger(Number(m[2])))return null;
   return {group:m[1],index:Number(m[2]),path:"damage."+m[1]+"."+m[2]+".types"};
  }
- function drActionPart(action,row){
-  const parts=action?.damage?.[row.group];
-  if(!Array.isArray(parts)||row.index>=parts.length)return null;
-  const part=parts[row.index],types=drArray(part?.types);
-  if(typeof part?.formula!=="string"||!types||types.some(t=>typeof t!=="string"))return null;
-  return {parts,part,types};
- }
- function drSingleAbility(types){
-  // Unsupported mixed/multiple types remain editable in the full native selector.
-  return types.length===1?drAbilityDefinition(types[0]):null;
- }
- function drReplaceAbility(types,ability){
-  const old=drSingleAbility(types);
-  if(!old||!DR_ABILITIES.some(([id])=>id===ability))return null;
-  const next=old.operation==="restore"?"pf1ae-ability-restore-"+old.kind+"-"+ability:"pf1ae-ability-"+old.kind+"-"+ability;
-  const native=[...DR_TYPE_NATIVE_KEYS].find(([,id])=>id===next)?.[0];
-  return native?[native]:null;
- }
- function drLiveAction(sheet){
-  const action=sheet?.action,item=sheet?.item??action?.item;
-  const id=action?.id??action?._id;
-  if(!id||item?.documentName!=="Item"||!action?.uuid)return null;
-  const live=item.actions?.get?.(id);
-  if(!live||live.uuid!==action.uuid||typeof live.update!=="function")return null;
-  return {action:live,item};
- }
- function drCanEditAction(sheet,item){
-  return sheet.isEditable!==false&&(game.user?.isGM===true||item.isOwner===true||item.testUserPermission?.(game.user,"OWNER")===true);
- }
- function drSameTypes(a,b){return a.length===b.length&&a.every((t,i)=>t===b[i]);}
- async function drSaveAbility(sheet,row,expected,ability){
-  const context=drLiveAction(sheet);
-  if(!context||!drCanEditAction(sheet,context.item)||!drTypeEnabled()||DR_TYPE_STATUS.status!=="registered")
-   throw Error("Native action update unavailable");
-  const {action,item}=context;
-  if(DR_ACTION_EDITS.has(item))throw Error("Another PF1AE action update is pending");
-  const current=drActionPart(action,row);
-  if(!current||current.part.formula!==expected.formula||current.parts.length!==expected.length||!drSameTypes(current.types,expected.types))
-   throw Error("Damage instance changed; reopen the action");
-  const bound=DR_ACTION_SHEETS.get(action.uuid);
-  if(!bound||bound.sheet!==sheet||!bound.root.contains(row.input))
-   throw Error("Damage instance UI changed; reopen the action");
-  // A native sheet may contain unsubmitted formula edits or a new row.
-  // Never overwrite them with a stale snapshot of the component array.
-  for(const field of drActionRows(bound.root).rows.values()){
-   const live=drActionPart(action,field);
-   if(!live||typeof field.input.value==="string"&&field.input.value!==live.part.formula)
-    throw Error("Save native damage formulas before changing the ability");
-  }
-  const desired=drReplaceAbility(current.types,ability);
-  if(!desired)throw Error("Ambiguous ability damage instance");
-  if(drSameTypes(current.types,desired))return true;
-  // Update only the native damage-part array via its component API.
-  // Serialize every part without dropping schema fields or critical parts.
-  const next=current.parts.map(p=>typeof p?.toObject==="function"?p.toObject():null);
-  if(next.some(p=>!p||!Array.isArray(p.types)||typeof p.formula!=="string"))throw Error("Native damage serialization unavailable");
-  next[row.index]={...next[row.index],types:desired};
-  DR_ACTION_EDITS.add(item);
-  try{
-   await action.update({["damage."+row.group]:next});
-   const saved=drLiveAction(sheet),part=saved&&drActionPart(saved.action,row);
-   if(!part||!drSameTypes(part.types,desired))throw Error("Native update not verified; reopen the action");
-   return true;
-  }finally{DR_ACTION_EDITS.delete(item);}
- }
- // Recognize a native formula field even when the new row has not yet
- // been persisted by PF1. Only a later document write needs a live model.
  function drActionRows(root){
-  const rows=new Map(),duplicates=new Set(),inputs=[...root.querySelectorAll("input[name]")];
-  for(const input of inputs){
+  const rows=new Map(),duplicates=new Set();
+  for(const input of root.querySelectorAll("input[name]")){
    const row=drActionTypePath(input.getAttribute("name"));
-   if(!row||typeof input.insertAdjacentElement!=="function")continue;
+   if(!row)continue;
    if(rows.has(row.path)){duplicates.add(row.path);continue;}
    rows.set(row.path,{...row,input});
   }
   for(const path of duplicates)rows.delete(path);
-  return {rows,inputs};
- }
- function drRenderActionAbility(sheet,html){
-  if(!drTypeEnabled()||DR_TYPE_STATUS.status!=="registered")return;
-  const cls=globalThis.pf1?.applications?.component?.ItemActionSheet;
-  if(!(typeof cls==="function"&&sheet instanceof cls)&&sheet?.constructor?.name!=="ItemActionSheet")return;
-  const context=drLiveAction(sheet);
-  const candidate=html?.[0]??html??sheet.element?.[0]??sheet.element;
-  const root=candidate?.querySelector?candidate:null;
-  if(!root||!context){DR_ACTION_SELECTOR_LAST={status:"native-action-unavailable"};return;}
-  const {action,item}=context;
-  const uuid=action.uuid,{rows,inputs}=drActionRows(root);
-  DR_ACTION_SHEETS.set(uuid,{sheet,root,rows,healing:action.actionType==="heal"||action.isHealing===true});
-  // Bound cached UI references; closing a sheet also removes its entry.
-  if(DR_ACTION_SHEETS.size>128)DR_ACTION_SHEETS.delete(DR_ACTION_SHEETS.keys().next().value);
-  let count=0;
-  const rowDiagnostics=[];
-  for(const row of rows.values()){
-   const model=drActionPart(action,row);
-   const serializable=!!model&&model.parts.every(p=>typeof p?.toObject==="function");
-   const def=model&&drSingleAbility(model.types);
-   const selector=row.input.nextElementSibling;
-   const existing=selector?.getAttribute?.("data-pf1ae-ability-select")===row.path?selector:null;
-   rowDiagnostics.push({path:row.path,modelPresent:!!model,serializable,formulaMatches:!!model&&(typeof row.input.value!=="string"||row.input.value===model.part.formula),types:model?.types??null});
-   if(!def||!serializable){existing?.remove();continue;}
-   const {part,types,parts}=model;
-   existing?.remove();
-   const select=root.ownerDocument.createElement("select");
-   select.setAttribute("data-pf1ae-ability-select",row.path);
-   select.setAttribute("aria-label",drText("Caractéristique","Ability score"));
-   select.title=drText("Caractéristique affectée","Affected ability score");
-   select.style.cssText="flex:0 1 11rem;min-width:5rem;max-width:100%;margin-left:0.25rem;";
-   for(const [id,fr,en] of DR_ABILITIES){
-    const option=root.ownerDocument.createElement("option");option.value=id;option.textContent=drText(fr,en);select.append(option);
-   }
-   select.value=def.ability;
-   select.disabled=!drCanEditAction(sheet,item);
-   const expected={formula:part.formula,types:[...types],length:parts.length};
-   for(const type of ["input","click","pointerdown","mousedown"])select.addEventListener(type,event=>event.stopPropagation());
-   select.addEventListener("change",async event=>{
-    event.stopPropagation();
-    const desired=select.value;
-    select.disabled=true;
-    try{
-     await drSaveAbility(sheet,row,expected,desired);
-     DR_ACTION_SELECTOR_LAST={status:"saved",path:row.path,ability:desired};
-     // The native document update may already have rerendered the sheet.
-     // Refresh the native displayed type, not a local fake damage label.
-     if(typeof sheet.render==="function"&&sheet.rendered!==false)sheet.render(false);
-    }catch(error){
-     select.value=def.ability;
-     DR_ACTION_SELECTOR_LAST={status:"save-unverified",path:row.path,reason:String(error?.message??error)};
-     globalThis.ui?.notifications?.warn?.(drText("PF1AE : modification non confirmée. Rouvre la fiche d'action.","PF1AE: change not confirmed. Reopen the action sheet."));
-    }finally{select.disabled=!drCanEditAction(sheet,item);}
-   });
-   row.input.insertAdjacentElement("afterend",select);count++;
-  }
-  DR_ACTION_SELECTOR_LAST={status:rows.size?"rendered":"native-formula-fields-not-found",rows:rows.size,dropdowns:count,
-   rowDetails:rowDiagnostics,fields:inputs.map(el=>el.getAttribute("name")).filter(n=>String(n).includes("damage")).slice(0,40)};
+  return rows;
  }
  function drRenderActionAbilitySafe(sheet,html){
-  try{drRenderActionAbility(sheet,html);}catch(error){
-   DR_ACTION_SELECTOR_LAST={status:"render-error",reason:String(error?.message??error)};
-   console.warn("[PF1AE][Ability action sheet]",error);
-  }
+  try{
+   if(!drTypeEnabled()||DR_TYPE_STATUS.status!=="registered")return;
+   const cls=globalThis.pf1?.applications?.component?.ItemActionSheet;
+   if(!(typeof cls==="function"&&sheet instanceof cls)&&sheet?.constructor?.name!=="ItemActionSheet")return;
+   const action=sheet.action,item=sheet.item??action?.item;
+   const candidate=html?.[0]??html??sheet.element?.[0]??sheet.element;
+   const root=candidate?.querySelector?candidate:null;
+   if(!root||!action?.uuid||item?.documentName!=="Item")return;
+   DR_ACTION_SHEETS.set(action.uuid,{sheet,root,healing:action.actionType==="heal"||action.isHealing===true});
+   if(DR_ACTION_SHEETS.size>128)DR_ACTION_SHEETS.delete(DR_ACTION_SHEETS.keys().next().value);
+   DR_ACTION_SELECTOR_LAST={status:"native-selector-only",rows:drActionRows(root).size,dropdowns:0};
+  }catch(error){DR_ACTION_SELECTOR_LAST={status:"render-error",reason:String(error?.message??error)};}
  }
  // Only the native selector form scrolls: the header and submit footer
  // are separate siblings of .form-body in the reported PF1 11.11 markup.
@@ -351,6 +234,95 @@ const drFloor=n=>Math.floor(n+Number.EPSILON*Math.max(1,Math.abs(n))*4);
  function drGenericAbilityIcon(operation,kind){
   return "modules/"+DR_NS+"/icons/ability-types/generic-"+operation+"-"+kind+".svg";
  }
+ // Read the native checkbox state; PF1's own toggleDamageType action
+ // remains the only writer of the selector's temporary selection.
+ function drSelectorChecked(state){
+  return state.controls.filter(c=>c.checkbox.checked).map(c=>c.id);
+ }
+ function drSelectorChosen(state){
+  const selected=drSelectorChecked(state);
+  const defs=selected.map(drAbilityDefinition).filter(Boolean);
+  return {selected,def:defs.length===1?defs[0]:null,
+   compatible:defs.length===0||(defs.length===1&&selected.length===1&&defs[0].operation===state.operation)};
+ }
+ function drSelectorNativeFallback(state,reason){
+  state.failed=true;
+  for(const tile of state.tiles.values()){tile.hidden=false;tile.style.display="";}
+  state.panel?.remove();
+  for(const button of state.submit??[])button.disabled=state.submitDisabled?.get(button)??false;
+  DR_SELECTOR_LAST={status:reason,scrollable:state.scrollable,path:state.path};
+ }
+ function drSelectorSync(state){
+  if(state.failed)return;
+  const {selected,def,compatible}=drSelectorChosen(state);
+  if(!compatible&&!state.pending){drSelectorNativeFallback(state,"native-legacy-selection");return;}
+  for(const [kind,button] of state.buttons){
+   const active=def?.kind===kind&&def.operation===state.operation;
+   button.setAttribute("aria-pressed",String(active));
+   button.style.outline=active?"2px solid currentColor":"";
+   button.disabled=state.pending;
+  }
+  state.abilityRow.hidden=!def;
+  state.abilityRow.style.display=def?"flex":"none";
+  if(def)state.select.value=def.ability;
+  state.select.disabled=state.pending;
+  // Do not allow submission between the two native toggles. Preserve
+  // any initially disabled submit controls on each newly rendered DOM.
+  for(const button of state.submit)button.disabled=state.pending||state.submitDisabled.get(button);
+  DR_SELECTOR_LAST={status:state.pending?"native-toggle-pending":"rendered",count:state.tiles.size,visible:2,
+   operation:state.operation,path:state.path,selected,ability:def?.ability??null,dropdown:!!def,scrollable:state.scrollable};
+ }
+ const drSelectorWait=ms=>new Promise(resolve=>setTimeout(resolve,ms));
+ async function drSelectorToggle(state,id,wanted){
+  // Resolve the original control anew after each PF1 rerender.
+  const current=state.controls.find(c=>c.id===id);
+  if(!current)throw Error("Native damage tile missing");
+  if(current.checkbox.checked===wanted)return;
+  if(typeof current.tile.click!=="function")throw Error("Native damage tile click unavailable");
+  current.tile.click();
+  for(let i=0;i<30;i++){
+   const fresh=state.controls.find(c=>c.id===id);
+   if(fresh?.checkbox.checked===wanted){
+    // Let synchronous native handlers and queued rerenders settle before
+    // touching a second tile; resolve and verify the latest DOM again.
+    await drSelectorWait(0);
+    if(state.controls.find(c=>c.id===id)?.checkbox.checked===wanted)return;
+   }
+   await drSelectorWait(20);
+  }
+  throw Error("Native toggle not confirmed: "+id);
+ }
+ async function drSelectorChoose(state,kind,ability){
+  if(state.pending||state.failed)return;
+  const before=drSelectorChosen(state);
+  if(!before.compatible){drSelectorNativeFallback(state,"native-legacy-selection");return;}
+  // Do not silently discard existing ordinary damage or modifiers.
+  if(before.selected.some(id=>!drAbilityDefinition(id))){
+   globalThis.ui?.notifications?.warn?.(drText("Désélectionne les autres types de dégâts de cette instance avant de choisir une caractéristique.","Clear other damage types on this instance before selecting an ability."));
+   drSelectorSync(state);return;
+  }
+  const raw=kind?"pf1ae-ability-"+(state.operation==="restore"?"restore-":"")+kind+"-"+ability:null;
+  const desired=raw?[...DR_TYPE_NATIVE_KEYS].find(([,id])=>id===raw)?.[0]:null;
+  if(raw&&!desired)return;
+  const old=before.selected[0]??null;
+  if(old===desired){drSelectorSync(state);return;}
+  state.pending=true;drSelectorSync(state);
+  try{
+   if(old)await drSelectorToggle(state,old,false);
+   if(desired)await drSelectorToggle(state,desired,true);
+   const after=drSelectorChecked(state);
+   if(desired?after.length!==1||after[0]!==desired:after.length!==0)throw Error("Native selection not verified");
+  }catch(error){
+   // Best effort restore the original selector state, never save it.
+   try{
+    if(desired&&desired!==old)await drSelectorToggle(state,desired,false);
+    if(old)await drSelectorToggle(state,old,true);
+   }catch(_){}
+   drSelectorNativeFallback(state,"native-toggle-unverified");
+   globalThis.ui?.notifications?.warn?.(drText("PF1AE : sélection native non confirmée. Vérifie les cases avant de sauvegarder.","PF1AE: native selection not confirmed. Verify the checkboxes before saving."));
+   console.warn("[PF1AE][Damage selector]",error);
+  }finally{state.pending=false;drSelectorSync(state);}
+ }
  function drSelectorLayout(app,html){
   if(!drTypeEnabled()||DR_TYPE_STATUS.status!=="registered")return;
   const cls=globalThis.pf1?.applications?.DamageTypeSelector;
@@ -359,82 +331,81 @@ const drFloor=n=>Math.floor(n+Number.EPSILON*Math.max(1,Math.abs(n))*4);
   const root=roots.find(x=>x.querySelector('[data-action="toggleDamageType"]'));
   if(!root){DR_SELECTOR_LAST={status:"native-controls-not-found"};return;}
   const form=root.matches?.("form")?root:root.closest?.("form");
-  const scrollable=drSelectorScroll(app,form);
-  if(root.querySelector("[data-pf1ae-generic-ability]"))return;
-  const formId=form?.id??"";
+  const scrollable=drSelectorScroll(app,form),formId=form?.id??"";
   let binding=null;
   for(const [uuid,entry] of DR_ACTION_SHEETS){
    if(entry.sheet.rendered===false)continue;
-   // Read the current HTML rather than the render-time model snapshot.
-   // Native PF1 may append a new damage row before updating the action.
-   for(const row of drActionRows(entry.root).rows.values()){
-    const expected="DamageTypeSelector-"+uuid.replaceAll(".","-")+"-"+row.path.replaceAll(".","_");
-    if(formId===expected&&entry.root.contains(row.input)){binding={...entry,row};break;}
+   for(const row of drActionRows(entry.root).values()){
+    if(formId==="DamageTypeSelector-"+uuid.replaceAll(".","-")+"-"+row.path.replaceAll(".","_")){binding={...entry,row};break;}
    }
    if(binding)break;
   }
-  // The actual reported PF1 selector has the action UUID and native
-  // damage instance path in its ID. Never simplify other selector usages.
   if(!binding){DR_SELECTOR_LAST={status:"native-action-row-not-verified",formId,scrollable};return;}
-  const live=drLiveAction(binding.sheet);
-  if(!live||!drCanEditAction(binding.sheet,live.item)){
-   DR_SELECTOR_LAST={status:"native-selector-state-not-verified"};return;
+  let state=DR_SELECTOR_UI.get(app);
+  if(state?.form===form&&state.panel&&form.contains(state.panel)){drSelectorSync(state);return;}
+  const controls=[],tiles=new Map();
+  for(const tile of root.querySelectorAll('[data-action="toggleDamageType"]')){
+   const id=tile.getAttribute("data-id"),checkbox=tile.querySelector('input[type="checkbox"]');
+   if(!id||typeof checkbox?.checked!=="boolean"){DR_SELECTOR_LAST={status:"native-selector-checkbox-not-verified",id,scrollable};return;}
+   controls.push({id,tile,checkbox});
+   const def=drSelectorType(tile);if(!def)continue;
+   if(tiles.has(def.id)){DR_SELECTOR_LAST={status:"ambiguous-native-tiles",scrollable};return;}
+   tiles.set(def.id,tile);
   }
-  // Verified PF1 11.11 markup: each native tile has its data-id and
-  // a checkbox. Read the live checked property (not the HTML attribute).
-  // Do not assume the selector exposes a public app.types getter.
-  const nativeControls=[...root.querySelectorAll('[data-action="toggleDamageType"]')];
-  const checked=[];
-  for(const control of nativeControls){
-   const checkbox=control.querySelector('input[type="checkbox"]'),id=control.getAttribute("data-id");
-   if(!id||typeof checkbox?.checked!=="boolean"){
-    DR_SELECTOR_LAST={status:"native-selector-checkbox-not-verified",id};return;
-   }
-   if(checkbox.checked)checked.push(id);
-  }
-  const selected=checked;
-  const abilitySelected=selected.filter(id=>drAbilityDefinition(id));
-  const operation=binding.healing?"restore":"inflict";
-  // Keep the full native options accessible for preexisting unusual/mixed
-  // configurations, including restoration on non-healing actions.
-  if(abilitySelected.length>1||abilitySelected.some(id=>drAbilityDefinition(id).operation!==operation)||
-    (abilitySelected.length===1&&selected.length!==1)){
-   DR_SELECTOR_LAST={status:"native-legacy-selection"};return;
-  }
-  const tiles=new Map();
-  for(const control of root.querySelectorAll('[data-action="toggleDamageType"]')){
-   const def=drSelectorType(control);if(!def)continue;
-   if(tiles.has(def.id)){DR_SELECTOR_LAST={status:"ambiguous-native-tiles"};return;}
-   tiles.set(def.id,control);
-  }
-  if(tiles.size!==DR_TYPE_DEFS.size){DR_SELECTOR_LAST={status:"incomplete-native-tiles",found:tiles.size};return;}
+  if(tiles.size!==DR_TYPE_DEFS.size){DR_SELECTOR_LAST={status:"incomplete-native-tiles",found:tiles.size,scrollable};return;}
   const nodes=[...tiles.values()],list=nodes[0].parentElement;
   if(!list?.matches(".icon-row")||!nodes.every(node=>node.parentElement===list&&node.matches('.damage-type[data-action="toggleDamageType"]'))){
-   DR_SELECTOR_LAST={status:"unverified-native-category"};return;
+   DR_SELECTOR_LAST={status:"unverified-native-category",scrollable};return;
   }
-  const display=new Map();
+  state??={pending:false,failed:false};
+  const operation=binding.healing?"restore":"inflict";
+  const submit=[...form.querySelectorAll('button[type="submit"]')];
+  Object.assign(state,{form,controls,tiles,operation,path:binding.row.path,scrollable,submit,submitDisabled:new Map(submit.map(x=>[x,!!x.disabled]))});
+  DR_SELECTOR_UI.set(app,state);
+  if(state.failed||!drSelectorChosen(state).compatible){drSelectorNativeFallback(state,"native-legacy-selection");return;}
+  const doc=form.ownerDocument,panel=doc.createElement("div"),buttonsRow=doc.createElement("div"),abilityRow=doc.createElement("div");
+  panel.setAttribute("data-pf1ae-selector-panel","true");
+  panel.style.cssText="min-width:0;margin-top:0.25rem;";
+  buttonsRow.className="icon-row";panel.append(buttonsRow);
+  state.panel=panel;state.buttons=new Map();state.abilityRow=abilityRow;
   for(const kind of ["damage","drain"]){
-   const active=abilitySelected.map(drAbilityDefinition).find(def=>def.kind===kind);
-   const id=active?.id??("pf1ae-ability-"+(operation==="restore"?"restore-":"")+kind+"-str");
-   const tile=tiles.get(id),label=tile?.querySelector(".name"),img=tile?.querySelector("img");
-   if(!tile||!label||!img){DR_SELECTOR_LAST={status:"native-tile-label-not-found"};return;}
-   const name=operation==="restore"?(kind==="damage"?drText("Soins affaibl.","Heal damage"):drText("Soins dimin.","Heal drain")):
-    kind==="damage"?drText("Affaiblissement","Ability damage"):drText("Diminution","Ability drain");
-   display.set(id,{tile,label,img,name,kind});
+   const button=doc.createElement("button"),img=doc.createElement("img"),label=doc.createElement("span");
+   button.type="button";button.className="damage-type";button.setAttribute("data-pf1ae-kind",kind);
+   button.style.cssText="display:flex;flex-direction:column;align-items:center;justify-content:center;height:auto;min-width:0;white-space:normal;";
+   img.className="icon";img.src=drGenericAbilityIcon(operation,kind);img.alt="";
+   label.className="name";
+   label.textContent=operation==="restore"?(kind==="damage"?drText("Soins affaibl.","Heal damage"):drText("Soins dimin.","Heal drain")):kind==="damage"?drText("Affaiblissement","Ability damage"):drText("Diminution","Ability drain");
+   button.append(img,label);
+   button.addEventListener("click",event=>{
+    event.preventDefault();event.stopPropagation();
+    const def=drSelectorChosen(state).def;
+    return drSelectorChoose(state,def?.kind===kind?null:kind,def?.ability??"str");
+   });
+   buttonsRow.append(button);state.buttons.set(kind,button);
   }
-  // The visible tiles are the ORIGINAL native controls: their checkbox,
-  // action and data-id remain intact. Hide other nodes without removing
-  // them or registering non-resolvable generic damage types.
-  for(const [id,tile] of tiles){
-   const option=display.get(id);
-   if(!option){tile.hidden=true;tile.style.display="none";continue;}
-   option.label.textContent=option.name;
-   option.img.src=drGenericAbilityIcon(operation,option.kind);
-   tile.setAttribute("data-pf1ae-generic-ability","true");
-   tile.title=drText("Force par défaut ; choisis la caractéristique sur la ligne de dégâts après validation.","Strength by default; choose the ability on the damage row after saving.");
+  abilityRow.style.cssText="align-items:center;gap:0.5rem;margin:0.5rem 0;";
+  const label=doc.createElement("label"),select=doc.createElement("select");
+  label.textContent=drText("Caractéristique","Ability score");
+  select.setAttribute("aria-label",label.textContent);select.setAttribute("data-pf1ae-selector-ability","true");
+  select.style.flex="1";
+  for(const [id,fr,en] of DR_ABILITIES){
+   const option=doc.createElement("option");option.value=id;option.textContent=drText(fr,en);select.append(option);
   }
-  DR_SELECTOR_LAST={status:"rendered",count:tiles.size,visible:2,operation,path:binding.row.path,defaultAbility:"str",
-   modelPresent:!!drActionPart(live.action,binding.row),selected:[...selected],scrollable};
+  select.addEventListener("change",event=>{
+   event.stopPropagation();
+   const def=drSelectorChosen(state).def;
+   if(def)return drSelectorChoose(state,def.kind,select.value);
+  });
+  // Unnamed presentation controls never participate in native FormData.
+  select.addEventListener("input",event=>event.stopPropagation());
+  abilityRow.append(label,select);panel.append(abilityRow);state.select=select;
+  list.parentElement.append(panel);
+  for(const tile of tiles.values()){tile.hidden=true;tile.style.display="none";}
+  // Keep the native fallback if the user subsequently selects mixed types.
+  for(const c of controls)if(!drAbilityDefinition(c.id))c.tile.addEventListener("click",()=>{
+   Promise.resolve().then(()=>{if(!state.pending)drSelectorSync(state);});
+  });
+  drSelectorSync(state);
  }
  function drRenderSelector(app,html){
   try{drSelectorLayout(app,html);}catch(error){
@@ -1995,15 +1966,7 @@ Hooks.once("ready",()=>{
  Hooks.on("updateActor",(actor,change)=>{
   if(change?.system?.abilities||Object.keys(change??{}).some(k=>k.startsWith("system.abilities.")))abtSchedule(actor);
  });
- for(const event of ["createItem","updateItem","deleteItem"])Hooks.on(event,(item,change)=>{
-  abtSchedule(item?.actor??item?.parent);
-  if(event!=="updateItem"||!change)return;
-  if(!Object.hasOwn(change.system??{},"actions")&&!Object.keys(change).some(k=>k==="system.actions"||k.startsWith("system.actions.")))return;
-  for(const entry of DR_ACTION_SHEETS.values()){
-   if((entry.sheet.item??entry.sheet.action?.item)!==item||entry.sheet.rendered===false||entry.root.isConnected===false)continue;
-   drRenderActionAbilitySafe(entry.sheet,entry.root);
-  }
- });
+ for(const event of ["createItem","updateItem","deleteItem"])Hooks.on(event,item=>abtSchedule(item?.actor??item?.parent));
  Hooks.on("canvasReady",abtScan);
  Hooks.on("updateUser",(_user,changes)=>{if(Object.hasOwn(changes??{},"active"))abtScan();});
  abtScan();

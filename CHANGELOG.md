@@ -1,3 +1,10 @@
+# 1.52.19 — Caractéristique dans le sélecteur natif
+
+- Retire l'injection du menu et les écritures directes dans la fiche d'action. La fiche est uniquement observée pour identifier le sélecteur d'instance et le contexte de soin.
+- Deux boutons génériques et un menu de six caractéristiques apparaissant après sélection. Les boutons et le menu pilotent les véritables contrôles natifs masqués via leur action de bascule ; la sauvegarde reste exclusivement celle de PF1. Aucun type générique ni champ de données ajouté. Les 24 identifiants historiques, icônes de chat et mécaniques restent inchangés.
+- Vérification des cases natives après chaque bascule, verrouillage du bouton de sauvegarde pendant la transition, prise en compte des rerendus, repli sur les contrôles natifs en cas d'échec ou de sélection historique mixte. Les autres types cochés ne sont jamais effacés implicitement.
+- Conserve le défilement et les pictogrammes compacts. Tests simulés de la sélection, changement de caractéristique et de nature, désélection, restauration et rerendu natif. Le comportement réel de la bascule native PF1 11.11 reste à valider dans Foundry.
+
 # 1.52.18 — Libellés courts, pictogrammes génériques et défilement natif
 
 - Deux libellés compacts dans Divers : Affaiblissement et Diminution. Pictogrammes simples à une ou deux flèches, sans référence à une caractéristique particulière. Soins : versions ascendantes. Les 24 icônes et identifiants mécaniques restent inchangés.
