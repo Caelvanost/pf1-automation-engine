@@ -8,6 +8,8 @@ Sélecteur natif : les types de caractéristiques sont regroupés sous les modif
 
 **Pénalités temporaires :** API `abilityPenalties` avec sources et groupes de non-cumul explicites, durée de jeu persistante et conservation du malus manuel natif. Configuration depuis les actions/cartes à intégrer ; voir [DAMAGE-RESOLUTION](docs/DAMAGE-RESOLUTION.md).
 
+**Immunité à la précision (v1.53.1) :** exclusion des seules composantes portant le modificateur natif `precision` lorsque l'immunité standard correspondante est configurée. Les défenses restantes sont calculées sur les dégâts conservés. Le dialogue manuel et les exceptions conditionnelles restent à arbitrer ; validation réelle requise.
+
 **Dégâts physiques simultanés (v1.53.0) :** une instance contondante/perforante/tranchante conserve son montant unique et ses types complets pour les RD et immunités ; les mélanges ambigus restent à arbitrer. Voir [DAMAGE-RESOLUTION](docs/DAMAGE-RESOLUTION.md).
 
 **Caractéristiques par scripts (v1.52.21) :** utiliser `abilityDamage` pour affaiblissements, diminutions et restaurations et `abilityPenalties` pour les pénalités temporaires. Voir [recettes de caractéristiques](docs/ABILITY-SCRIPT-RECIPES.md). Le réglage des anciens types est uniquement conservé pour la compatibilité des objets et cartes déjà configurés ; aucune migration automatique. Les scripts ne nécessitent pas ce réglage.

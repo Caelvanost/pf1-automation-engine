@@ -436,8 +436,19 @@ function drPreview({actor,components,ratio=1,sourceKind=null,magic=null,material
  try{
   if(!actor?.system?.traits)return drFail("missing-native-traits");
   if(ratio!==1&&ratio!==0.5)return drFail("unsupported-ratio");
-  const rows=drComponents(components),traits=actor.system.traits;
-  if(!Number.isSafeInteger(rows.reduce((sum,row)=>sum+row.amount,0)))return drFail("invalid-native-total");
+  const rolled=drComponents(components),traits=actor.system.traits;
+  const rawTotal=rolled.reduce((sum,row)=>sum+row.amount,0);
+  if(!Number.isSafeInteger(rawTotal))return drFail("invalid-native-total");
+  // PF1 already labels a complete evaluated damage part with its native
+  // precision modifier. Only an explicit standard immunity establishes
+  // this defense; never infer it from creature names, critical immunity,
+  // or localized/custom text. Exclude before grouping and rounding so a
+  // discarded odd precision roll cannot contribute a surviving half point.
+  const immunity=new Set(drIds(traits.di)),vulnerability=new Set(drIds(traits.dv));
+  const rows=immunity.has("precision")?rolled.filter(r=>!r.tags.includes("precision")):rolled;
+  const precisionIgnoredRaw=rawTotal-rows.reduce((sum,row)=>sum+row.amount,0);
+  const incomingTotal=drFloor(rawTotal*ratio);
+  const precisionReduction=incomingTotal-drFloor((rawTotal-precisionIgnoredRaw)*ratio);
   if(!asNonlethal&&rows.some(r=>r.tags.includes("nonlethal")))return drFail("mixed-or-unverified-nonlethal");
   // PF1 cannot separate lethal and nonlethal components in one HP call.
   if(asNonlethal&&rows.some(r=>r.tags.includes("nonlethal"))&&rows.some(r=>!r.tags.includes("nonlethal")))
@@ -448,11 +459,9 @@ function drPreview({actor,components,ratio=1,sourceKind=null,magic=null,material
   if(object&&rows.some(r=>r.tags.includes("precision")&&r.amount>0))return drFail("object-precision-damage");
   if(object&&sourceKind==="weapon"&&!["melee","ranged"].includes(delivery)&&
      rows.some(r=>r.physical&&r.amount>0))return drFail("unknown-object-delivery");
-  const immunity=new Set(drIds(traits.di)),vulnerability=new Set(drIds(traits.dv));
   const immuneNonlethal=asNonlethal&&(object||immunity.has("nonlethal"));
-  // Modifier-tag defenses may involve only a fraction of a mixed roll.
-  // Until exact provenance is available, require manual review rather
-  // than guessing how much of a physical roll was precision damage.
+  // Precision-immune rows have already been excluded. Other modifier
+  // defenses and precision vulnerability still require adjudication.
   if(!immuneNonlethal&&rows.some(r=>r.amount>0&&r.tags.some(t=>t!=="nonlethal"&&(immunity.has(t)||vulnerability.has(t)))))
    return drFail("modifier-tag-defense");
   if(!immuneNonlethal&&asNonlethal&&vulnerability.has("nonlethal"))return drFail("non-energy-vulnerability");
@@ -552,7 +561,8 @@ function drPreview({actor,components,ratio=1,sourceKind=null,magic=null,material
     row.final-=applied;row.hardnessReduction=applied;remaining-=applied;hardnessReduction+=applied;
    }
   }
-  return {supported:true,raw:rows.reduce((a,r)=>a+r.amount,0),ratio,incoming:rounded,
+  return {supported:true,raw:rawTotal,ratio,incoming:incomingTotal,eligibleIncoming:rounded,
+   precisionIgnoredRaw,precisionReduction,
    total:result.reduce((a,r)=>a+r.final,0),damageReduction:dr,hardness,hardnessReduction,
    targetKind,objectAdjusted:objectRounded,components:result};
  }catch(e){return drFail(String(e?.message??e))}

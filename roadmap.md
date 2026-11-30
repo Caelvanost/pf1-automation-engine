@@ -1,6 +1,6 @@
 # Roadmap — PF1 Automation Engine
 
-**Révision : 30 novembre 2026 — référence v1.53.0 (publication à vérifier)**
+**Révision : 30 novembre 2026 — référence v1.53.1 (publication à vérifier)**
 
 Ce document est la référence de planification du projet. Les numéros de versions à venir sont prévisionnels ; les correctifs peuvent les décaler. Le [CHANGELOG](CHANGELOG.md) décrit les changements effectivement livrés, le [README](README.md) l'utilisation du module.
 
@@ -131,6 +131,10 @@ Le deuxième cahier transmis valide F08–F14 (armes à feu, arme de jet, consom
 
 Implémenté : une composante contondante/perforante/tranchante simultanée conserve son montant unique, ses types complets et les RD ET/OU. Immunité uniquement si tous les types sont couverts. RD une seule fois pour des composantes distinctes à RD effective identique. Les cas différents, les mélanges physique/énergie dans un seul jet et les types alternatifs non résolus restent à arbitrer. Tests simulés ajoutés ; validation native en jeu requise. Prochains sous-jalons : précision et immunités aux critiques, létal/non létal, exceptions génériques, types personnalisés, niveaux négatifs, régénération et solidité selon les données natives disponibles.
 
+### Sous-jalon 1.53.1 — Immunité à la précision
+
+Le test utilisateur confirme que PF1 ne traite pas nativement cette immunité. Implémentation de l'exclusion des composantes `precision` pour l'immunité standard explicite `di`, avant regroupement/demi-dégâts/défenses, sans dupliquer les jets natifs. Validation du trait réel et de l'application directe dans Foundry requise ; le dialogue manuel, les exceptions conditionnelles, les immunités aux critiques et les autres modificateurs restent distincts. Aucune logique de sort ou capacité spécifique.
+
 ### Périmètre
 
 - [x] Dégâts physiques et énergétiques de base.
@@ -141,7 +145,7 @@ Implémenté : une composante contondante/perforante/tranchante simultanée cons
 - [x] Armes naturelles et munitions pour les scénarios E01–E10 et F01–F14 ; exceptions hors cahier non couvertes.
 - [ ] Solidité des objets et créatures (tests requis).
 - [ ] Dégâts mixtes et types multiples — physiques simultanés implémentés en 1.53.0, validation réelle et cas ambigus restants.
-- [ ] Dégâts de précision.
+- [ ] Dégâts de précision — immunité explicite implémentée en 1.53.1 ; validation réelle et exceptions restantes.
 - [ ] Immunités aux coups critiques.
 - [ ] Dégâts létaux et non létaux mixtes.
 - [ ] Types de dégâts personnalisés.

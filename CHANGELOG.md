@@ -1,3 +1,10 @@
+# 1.53.1 — Immunité aux dégâts de précision
+
+- PF1 11.11 conserve son modificateur natif `precision` ; le test utilisateur confirme l'absence de traitement natif de l'immunité. PF1AE exclut les seules composantes évaluées portant ce modificateur si la cible possède l'immunité standard `precision` dans les traits natifs de dégâts (`system.traits.di`). Aucun nouveau type, aucun calcul de dés, aucune logique de capacité.
+- Exclusion avant regroupement, demi-dégâts, RD, résistances et solidité ; les composantes normales restent intactes. Les dégâts de précision non immunisés conservent leur traitement antérieur. Les critiques utilisent les jets natifs existants. Diagnostics : `precisionIgnoredRaw`, `precisionReduction`, `eligibleIncoming` ; `raw` et `incoming` conservent les totaux de carte avant exclusion.
+- Cas non couverts : immunité non exposée par le trait standard, exceptions conditionnelles (p. ex. toucher spectral), vulnérabilité à la précision, modificateurs de zone, objets sans immunité explicite. Le dialogue natif manuel reste inchangé ; ne pas supposer que sa résolution applique automatiquement la précision. Aucune inférence de type de créature ni d'immunité au critique.
+- Tests simulés : immunité seule/mixte, ordre et demi-dégâts impairs, RD, résistance énergétique, solidité, immunité physique, carte native, critique, absence de mutation des jets. Les données réelles de traits et le résultat en jeu avec PF1AE actif restent à valider.
+
 # 1.53.0 — Dégâts physiques simultanés et lancement du remplacement d'Automate Damage
 
 - Un jet évalué peut porter plusieurs types physiques simultanés (contondant, perforant, tranchant). Le montant est compté une seule fois ; les types complets servent aux RD ET/OU, aux immunités physiques (tous les types requis), à la solidité, à l'adamantium et aux critiques déjà évalués.
