@@ -913,6 +913,46 @@ const abp=(a,operations,extra={})=>ab.preview({actor:a,operations,...extra});
   assert.equal((await mixed.apply({...args,channel:'hp',ratio:.5,adjudicated:true})).duplicate,true);
   assert.equal(target.hpCalls,1);
   assert.equal(target.system.abilities.str.damage,2,'HP path cannot apply ability loss');
+  // Native UI routes the same stored components, not the combined total.
+  // Simulate exact PF1 data attributes and delegated click interception.
+  const nativeTarget=mkAbility('humanoid');
+  nativeTarget.system.traits.dv={standard:[],custom:[]};
+  nativeTarget.system.traits.eres={value:[],custom:''};
+  nativeTarget.system.traits.dr={value:[{amount:5,types:[]}],custom:''};
+  nativeTarget.hpCalls=0;
+  nativeTarget.applyDamage=target.applyDamage;
+  ctx.canvas={tokens:{controlled:[{actor:nativeTarget}]}};
+  const nativeCard=card('nativeMixed',[c(12,'piercing'),c(2,id)],{action:melee()});
+  const nativeButton=(value,ratio='1',type='normal',index='0')=>({
+   disabled:false,dataset:{action:'applyDamage',type,ratio,value:String(value)},
+   closest:()=>({dataset:{index}}),events:{},
+   setAttribute(){},addEventListener(name,fn,capture){assert.equal(capture,true);this.events[name]=fn;}
+  });
+  const click={preventDefault(){this.prevented=true;},stopImmediatePropagation(){this.stopped=true;}};
+  const button=nativeButton(14);
+  const root={querySelectorAll:()=>[button],append(){throw Error('obsolete panel appended');}};
+  hooks.get('renderChatMessageHTML')(nativeCard,root);
+  assert.equal(button.disabled,false);
+  await button.events.click(click);
+  assert.equal(click.prevented,true);assert.equal(click.stopped,true);
+  assert.equal(nativeTarget.system.attributes.hp.value,33);
+  assert.equal(nativeTarget.system.abilities.str.damage,2);
+  assert.equal(nativeTarget.hpCalls,1);
+  await button.events.click(click);
+  assert.equal(nativeTarget.hpCalls,1);assert.equal(nativeTarget.system.abilities.str.damage,2);
+  const onlyAbility=card('nativeAbility',[c(4,id)]);
+  const halfButton=nativeButton(2,'0.5');
+  hooks.get('renderChatMessageHTML')(onlyAbility,{querySelectorAll:()=>[halfButton]});
+  await halfButton.events.click(click);
+  assert.equal(nativeTarget.system.abilities.str.damage,4);
+  assert.equal(nativeTarget.hpCalls,1);
+  const badButton=nativeButton(99);
+  hooks.get('renderChatMessageHTML')(onlyAbility,{querySelectorAll:()=>[badButton]});
+  assert.equal(badButton.disabled,true);
+  const nonGM=nativeButton(4);
+  game.user={isGM:false,id:'player'};
+  hooks.get('renderChatMessageHTML')(onlyAbility,{querySelectorAll:()=>[nonGM]});
+  assert.equal(nonGM.disabled,true);game.user=game.users[0];
   const saved=card('save1',[c(3,id),c(2,id)]);
   const half={actor:target,message:saved,index:0,channel:'ability',ratio:.5,adjudicated:true};
   assert.equal(mixed.preview(half).operations[0].amount,2,'half after grouping same ability');

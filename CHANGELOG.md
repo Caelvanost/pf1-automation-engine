@@ -1,3 +1,10 @@
+# 1.52.20 — Boutons natifs pour les dégâts de caractéristiques
+
+- Supprime le panneau supplémentaire « Application des dégâts ». Intercepte les boutons PF1 natifs `applyDamage` des cartes comprenant des pertes ou restaurations de caractéristiques. Vérifie l'index, le type normal/critique, le ratio et le total des jets déjà évalués ; aucun jet supplémentaire.
+- Répartit les composantes PV, pertes et restaurations vers le moteur existant, prévisualise toutes les destinations avant écriture, préserve les reçus indépendants et bloque les applications concurrentes sur une cible. Aucun total mixte n'est envoyé aux PV. Les cartes ordinaires restent natives.
+- Le MJ actif sélectionne exactement un token. Pour un JdS identifié par le pont natif, demande confirmation de l'issue choisie par le bouton entier/moitié ; ne déduit pas la règle de succès/échec du poison ou du sort. Le poison est une action séparée à JdS, sans critique de l'arme. Le menu contextuel de dégâts combinés reste bloqué. Restauration via jet entier uniquement sur ce chemin ; l'API explicite reste disponible.
+- Tests simulés des clics natifs, dégâts mixtes, moitié, absence de double application, boutons invalides et permissions. Rendu réel, données des boutons PF1 11.11 et workflow des JdS à vérifier. Les écritures de PV et caractéristiques restent non atomiques ; un échec intermédiaire est signalé.
+
 # 1.52.19 — Caractéristique dans le sélecteur natif
 
 - Retire l'injection du menu et les écritures directes dans la fiche d'action. La fiche est uniquement observée pour identifier le sélecteur d'instance et le contexte de soin.
