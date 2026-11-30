@@ -1,14 +1,14 @@
 const assert=require('node:assert/strict');
 const fs=require('node:fs'),vm=require('node:vm'),path=require('node:path');
 const ns='pf1-automation-engine',hooks={init:[],ready:[],events:new Map()},store=new Map([['genericEnabled',true],['genericDebug',false]]);
-const docs=new Map(),calls=[],gm={id:'gm',active:true,isGM:true};
+const docs=new Map(),calls=[],observed=[],gm={id:'gm',active:true,isGM:true};
 const bard={documentName:'Actor',id:'bard',uuid:'Actor.bard',name:'Bard',testUserPermission:()=>true};
 const janis={documentName:'Actor',id:'janis',uuid:'Actor.janis',name:'Janis',testUserPermission:()=>true};
 const source={documentName:'Item',uuid:'Actor.bard.Item.fascination',name:'Fascination',actor:bard};
 for(const x of [bard,janis,source])docs.set(x.uuid,x);
 const ctx={console,Map,Set,Promise,Date,setTimeout,clearTimeout,
   foundry:{utils:{deepClone:v=>structuredClone(v),randomID:()=>String(calls.length+1)}},
-  Hooks:{once:(name,fn)=>hooks[name].push(fn),on:(name,fn)=>hooks.events.set(name,fn),callAll:()=>{}},
+  Hooks:{once:(name,fn)=>hooks[name].push(fn),on:(name,fn)=>hooks.events.set(name,fn),callAll:(name,event)=>{if(name==='pf1aeVerifiedSave')observed.push(event)}},
   fromUuid:async id=>docs.get(id)??null,canvas:{scene:null},
   ChatMessage:{implementation:{create:async()=>{throw Error('Unexpected summary')}}},
   game:{user:gm,users:[gm],modules:new Map(),messages:new Map(),socket:{on:()=>{},emit:()=>{}},
@@ -56,5 +56,12 @@ const payload=id=>({actorUuid:janis.uuid,sourceItemUuid:source.uuid,sourceAction
   assert.equal(calls.length,count,'no dispatch for manual sheet saves');
   await ctx.soProcessRoll(payload('failed'),gm);
   assert.equal(calls.at(-1).saveMessageId,'failed','replay delegates idempotence to saveOutcomes');
+  assert.equal(observed.length,3,'only fresh contextual verified saves notify local scripts');
+  assert.equal(observed[0].targetActorUuid,janis.uuid);
+  assert.equal(observed[0].sourceItemUuid,source.uuid);
+  assert.equal(observed[0].effectiveTotal,11);
+  assert.equal(observed[2].effectiveTotal,22);
+  assert.equal(observed[2].normalTotal,8);
+  assert.equal(Object.isFrozen(observed[0]),true);
   console.log('PASS native save outcomes: no-override failure/success, replaced total, sheet isolation, replay');
 })().catch(err=>{console.error(err);process.exitCode=1});

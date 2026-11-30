@@ -80,8 +80,8 @@
         "Hint": "Suspendus lorsque Roll Bonuses est actif."
       },
       "ExperimentalAbilityDamageTypes": {
-        "Name": "Types de dégâts de caractéristiques (expérimental)",
-        "Hint": "Ajoute les affaiblissements, diminutions et soins de caractéristiques au sélecteur natif après rechargement. Application séparée depuis le chat par le MJ actif désigné. Les issues des jets et l’éligibilité des soins sont arbitrées manuellement. Expérimental, à valider dans PF1 11.11."
+        "Name": "Types de caractéristiques historiques (compatibilité)",
+        "Hint": "Réservé aux anciens objets et cartes configurés avec les types PF1AE. Les nouveaux types sont masqués dans les instances d’action. Ne pas désactiver avant conversion manuelle des anciens objets. Les scripts abilityDamage et abilityPenalties ne nécessitent pas ce réglage."
       },
       "AutomaticAbilityThresholds": {
         "Name": "États automatiques aux seuils de caractéristiques (expérimental)",

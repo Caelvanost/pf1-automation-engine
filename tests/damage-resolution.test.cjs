@@ -52,7 +52,6 @@ const opts=(parts,extra={})=>{
  return options;
 };
 const apply=o=>{hooks.get('pf1ApplyDamage')(actor,o);return o};
-let selectorWriteTest;
 assert.equal(settings.get('automaticDamageDefenses'),false);
  // Experimental native registry and fail-closed HP routing, independent
  // of the ordinary optional damage defense setting.
@@ -118,98 +117,59 @@ assert.equal(settings.get('automaticDamageDefenses'),false);
    closest(s){for(let el=this;el;el=el.parentElement)if(el.matches(s))return el;return null;}
   }
   const doc={createElement:tag=>new El(tag)};
-  const uuid='Actor.a.Item.i.Action.a';
-  const action={id:'a',uuid,actionType:'mwak'};
-  const item={documentName:'Item',isOwner:true};action.item=item;
-  const sheet={constructor:{name:'ItemActionSheet'},action,item,rendered:true};
-  const actionRoot=new El('form'),row=new El('div'),input=new El('input','',{name:'damage.parts.1.formula'});
-  actionRoot.append(row);row.append(input);
-  const renderSheet=hooks.get('renderItemActionSheet');renderSheet(sheet,actionRoot);
-  assert.equal(types.actionSheetDiagnostic().status,'native-selector-only');
-  assert.equal(types.actionSheetDiagnostic().dropdowns,0);
-  assert.equal(row.children.length,1,'no action sheet injection');
-  function selectorFixture(selected=[],formId='DamageTypeSelector-Actor-a-Item-i-Action-a-damage_parts_1_types',app=null){
+  function selectorFixture(selected=[],formId='DamageTypeSelector-Actor-a-Item-i-Action-a-damage_parts_1_types'){
    const form=new El('form','application pf1-v2 damage-type-selector standard-form',{id:formId});
-   const window=new El('section','window-content'),body=new El('section','form-body',{'data-application-part':'form'});
-   const container=new El('div','damage-type-container'),left=new El('div','damage-type-categories'),category=new El('div','damage-types',{'data-category':'2'}),list=new El('div','icon-row');
-   const header=new El('header','window-header'),footer=new El('footer','form-footer'),submit=new El('button','',{type:'submit'});
-   footer.append(submit);form.append(header,window);window.append(body,footer);body.append(container);container.append(left);left.append(category);category.append(list);
+   const window=new El('section','window-content'),body=new El('section','form-body'),header=new El('header','window-header'),footer=new El('footer','form-footer');
+   const container=new El('div','damage-type-container'),category=new El('div','damage-types'),list=new El('div','icon-row');
+   form.append(header,window);window.append(body,footer);body.append(container);container.append(category);category.append(list);
    const makeTile=(id,imgPath)=>{
     const el=new El('div','damage-type',{'data-action':'toggleDamageType','data-id':id}),img=new El('img','icon',{src:imgPath}),label=new El('span','name'),box=new El('input','',{type:'checkbox'});
-    box.checked=selected.includes(id);el.append(img,label,box);list.append(el);
-    el.click=()=>{box.checked=!box.checked;};
-    return el;
+    box.checked=selected.includes(id);el.append(img,label,box);list.append(el);return el;
    };
    const other=makeTile('slashing','');
-   const nativeTiles=[...types.list()].map(d=>makeTile(d.id,d.img));
-   app??={constructor:{name:'DamageTypeSelector'}};
-   app.window={content:window};app.element=form;
-   return {app,form,window,body,header,footer,submit,list,nativeTiles,other,
-    panel:()=>form.querySelector('[data-pf1ae-selector-panel]'),
-    select:()=>form.querySelector('[data-pf1ae-selector-ability]'),
-    button:kind=>form.querySelector('[data-pf1ae-kind="'+kind+'"]'),
-    checked:()=>nativeTiles.filter(x=>x.querySelector('input').checked).map(x=>x.getAttribute('data-id'))};
+   const nativeTiles=[...types.list()].map(d=>makeTile(d.nativeId,d.img));
+   const app={constructor:{name:'DamageTypeSelector'},window:{content:window},element:form};
+   return {app,form,window,body,header,footer,list,nativeTiles,other};
   }
-  const fixture=selectorFixture(['pf1ae-ability-damage-dex']);
+  const fixture=selectorFixture();
   renderSelector(fixture.app,fixture.window);
-  assert.equal(types.selectorDiagnostic().visible,2);
+  assert.equal(types.selectorDiagnostic().status,'legacy-action-types-hidden');
+  assert.equal(types.selectorDiagnostic().visible,0);
   assert.equal(fixture.nativeTiles.filter(x=>x.hidden).length,24);
   assert.equal(fixture.list.children.length,25);
-  assert.equal(fixture.button('damage').querySelector('.name').textContent,'Affaiblissement');
-  assert.equal(fixture.button('drain').querySelector('.name').textContent,'Diminution');
-  assert.match(fixture.button('damage').querySelector('img').src,/generic-inflict-damage\.svg$/);
-  assert.equal(fixture.select().value,'dex');
-  assert.equal(fixture.select().children.length,6);
-  assert.equal(fixture.select().parentElement.hidden,false);
-  assert.equal(fixture.button('damage').getAttribute('aria-pressed'),'true');
+  assert.equal(fixture.other.hidden,false);
+  assert.equal(fixture.form.querySelectorAll('select').length,0);
+  assert.equal(fixture.form.querySelectorAll('[data-pf1ae-selector-panel]').length,0);
   assert.equal(fixture.form.style.maxHeight,'calc(100dvh - 8px)');
   assert.equal(fixture.body.style.overflowY,'auto');assert.equal(fixture.footer.style.flexShrink,'0');
-  renderSelector(fixture.app,fixture.window);assert.equal(fixture.form.querySelectorAll('[data-pf1ae-selector-panel]').length,1);
+  renderSelector(fixture.app,fixture.window);
+  assert.equal(fixture.list.children.length,25);
+  const legacy=selectorFixture(['pf1ae-ability-damage-dex','slashing']);
+  renderSelector(legacy.app,legacy.window);
+  assert.equal(types.selectorDiagnostic().visible,1);
+  const old=legacy.nativeTiles.find(x=>!x.hidden);
+  assert.equal(old.getAttribute('data-id'),'pf1ae-ability-damage-dex');
+  assert.equal(old.querySelector('input').checked,true);
+  old.querySelector('input').checked=false;
+  renderSelector(legacy.app,legacy.window);
+  assert.equal(types.selectorDiagnostic().visible,0);
+  assert.equal(old.hidden,true);
+  const crit=selectorFixture(['pf1ae-ability-restore-drain-cha'],'DamageTypeSelector-Actor-a-Item-i-Action-a-damage_critParts_0_types');
+  renderSelector(crit.app,crit.window);
+  assert.equal(types.selectorDiagnostic().visible,1);
   const unknown=selectorFixture([], 'UnrelatedSelector');
   renderSelector(unknown.app,unknown.window);
-  assert.equal(types.selectorDiagnostic().status,'native-action-row-not-verified');
+  assert.equal(types.selectorDiagnostic().status,'native-non-action-selector');
   assert.equal(unknown.nativeTiles.filter(x=>x.hidden).length,0);
   assert.equal(unknown.body.style.overflowY,'auto');
-  const mixed=selectorFixture(['pf1ae-ability-damage-dex','slashing']);
-  renderSelector(mixed.app,mixed.window);assert.equal(types.selectorDiagnostic().status,'native-legacy-selection');
-  assert.equal(mixed.nativeTiles.filter(x=>x.hidden).length,0);
-  for(const operation of ['inflict','restore'])for(const kind of ['damage','drain']){
-   const file=path.resolve(__dirname,'../icons/ability-types/generic-'+operation+'-'+kind+'.svg');
-   assert.ok(fs.existsSync(file),'generic icon bundled');
-  }
-  hooks.get('closeItemActionSheet')(sheet);
-  selectorWriteTest=async()=>{
-   settings.set(setting,true);register(native);renderSheet(sheet,actionRoot);
-   const click={preventDefault(){},stopPropagation(){}};
-   const f=selectorFixture();renderSelector(f.app,f.window);
-   assert.equal(f.select().parentElement.hidden,true);
-   await f.button('damage').events.click(click);
-   assert.deepEqual(f.checked(),['pf1ae-ability-damage-str']);
-   assert.equal(f.select().parentElement.hidden,false);
-   f.select().value='con';await f.select().events.change(click);
-   assert.deepEqual(f.checked(),['pf1ae-ability-damage-con']);
-   await f.button('drain').events.click(click);
-   assert.deepEqual(f.checked(),['pf1ae-ability-drain-con']);
-   await f.button('drain').events.click(click);
-   assert.deepEqual(f.checked(),[]);assert.equal(f.select().parentElement.hidden,true);
-   assert.equal(f.submit.disabled,false);
-   // PF1 can replace all native DOM nodes after toggling an action.
-   let fresh=selectorFixture(['pf1ae-ability-damage-dex']);
-   renderSelector(fresh.app,fresh.window);
-   const app=fresh.app,old=fresh.nativeTiles.find(x=>x.getAttribute('data-id')==='pf1ae-ability-damage-dex');
-   old.click=()=>{
-    fresh=selectorFixture([],undefined,app);renderSelector(app,fresh.window);
-   };
-   const dropdown=fresh.select();dropdown.value='wis';await dropdown.events.change(click);
-   assert.deepEqual(fresh.checked(),['pf1ae-ability-damage-wis']);
-   assert.equal(fresh.select().value,'wis');assert.equal(fresh.submit.disabled,false);
-   // Healing uses exactly the same native toggle mechanism.
-   action.actionType='heal';renderSheet(sheet,actionRoot);
-   const h=selectorFixture(['pf1ae-ability-restore-drain-cha']);renderSelector(h.app,h.window);
-   h.select().value='con';await h.select().events.change(click);
-   assert.deepEqual(h.checked(),['pf1ae-ability-restore-drain-con']);
-   hooks.get('closeItemActionSheet')(sheet);settings.set(setting,false);
-  };
+  assert.equal(types.actionSheetDiagnostic().status,'script-only');
+  assert.equal(hooks.has('renderItemActionSheet'),false);
+  settings.set(setting,false);
+  const fresh=selectorFixture();
+  renderSelector(fresh.app,fresh.window);
+  assert.equal(types.selectorDiagnostic().status,'script-only');
+  assert.equal(fresh.nativeTiles.filter(x=>x.hidden).length,0,'no compatibility filtering when registry disabled');
+  settings.set(setting,true);
   register(native);assert.equal(native.size,25,'idempotent native registration');
   const id='pf1ae-ability-damage-str',drain='pf1ae-ability-drain-wis';
   assert.equal(native.get(id).category,'misc');assert.equal(native.get(id).namespace,ns);
@@ -763,7 +723,9 @@ const op=(ability,kind,amount,operation='inflict')=>({ability,kind,amount,operat
 const abp=(a,operations,extra={})=>ab.preview({actor:a,operations,...extra});
 (async()=>{
  game.user={isGM:true};
- await selectorWriteTest();
+ assert.equal(settings.get('experimentalAbilityDamageTypes'),false);
+ assert.equal(mod.api.damageTypes.isAvailable(),false);
+ assert.equal(ab.isAvailable(),true,'script ability engine independent of legacy registry');
  const a=mkAbility();
  let p=abp(a,[op('str','damage',3),op('con','drain',2),op('wis','penalty',4,'set')]);
  assert.equal(p.supported,true);assert.equal(p.updates['system.abilities.str.damage'],3);

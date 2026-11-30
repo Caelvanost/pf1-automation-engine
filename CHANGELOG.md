@@ -1,3 +1,11 @@
+# 1.52.21 — Caractéristiques par scripts, compatibilité historique
+
+- Abandon de la configuration de nouvelles instances de dégâts de caractéristiques. Retire intégralement les boutons génériques, listes déroulantes, observateurs de fiches d'action et bascules synthétiques. Le défilement natif indépendant est conservé.
+- Le réglage expérimental existant (désactivé par défaut) devient un mode de compatibilité historique sans changement de clé : si actif, les 24 identifiants, icônes, anciennes cartes, API mixedDamage et protections HP restent disponibles. Les types non sélectionnés sont masqués uniquement dans les sélecteurs d'instance d'action reconnus ; les types déjà cochés restent visibles et peuvent être retirés nativement. Aucun changement de données, aucune conversion automatique. Ne pas désactiver avant conversion manuelle des objets concernés.
+- Les services abilityDamage, abilityPenalties, abilityThresholds et récupération native restent inchangés et indépendants du registre historique. Recettes de scripts complètes : pertes, soins, pénalité minutée, événement de dégâts vérifiés et sauvegarde.
+- Nouveau hook local `pf1aeVerifiedSave` : notification en lecture seule du pont de sauvegarde existant sur le MJ élu, avec contexte de carte, cible et totaux natif/effectif ; pas de notification sur rejeu, pas d'évaluation de code joueur ni de nouvelle autorité réseau. L'issue réglementaire et l'effet précis demeurent explicites. Aucun automatisme de poison, confirmation de touche ou RM ajouté.
+- Tests simulés du retrait de l'interface, de la conservation des types sélectionnés et de l'indépendance du moteur de scripts, ainsi que du nouveau hook de sauvegarde (succès/échec/remplacement/rejeu). Validation Foundry et conversion des objets existants requises.
+
 # 1.52.20 — Boutons natifs pour les dégâts de caractéristiques
 
 - Supprime le panneau supplémentaire « Application des dégâts ». Intercepte les boutons PF1 natifs `applyDamage` des cartes comprenant des pertes ou restaurations de caractéristiques. Vérifie l'index, le type normal/critique, le ratio et le total des jets déjà évalués ; aucun jet supplémentaire.

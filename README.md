@@ -8,7 +8,7 @@ Sélecteur natif : les types de caractéristiques sont regroupés sous les modif
 
 **Pénalités temporaires :** API `abilityPenalties` avec sources et groupes de non-cumul explicites, durée de jeu persistante et conservation du malus manuel natif. Configuration depuis les actions/cartes à intégrer ; voir [DAMAGE-RESOLUTION](docs/DAMAGE-RESOLUTION.md).
 
-**Dégâts de caractéristiques expérimentaux :** active le paramètre mondial des types et le moteur automatique des défenses, puis recharge. Configure des composantes distinctes dans l’action. Sur une carte mixte, le MJ actif désigné sélectionne un token, choisit le résultat et confirme séparément les PV et les caractéristiques. Le total natif mixte reste bloqué. Les sauvegardes et critiques sont arbitrés manuellement ; aucune automatisation du poison ou de ses répétitions. API `damageTypes`, `mixedDamage`, et limites dans [DAMAGE-RESOLUTION](docs/DAMAGE-RESOLUTION.md).
+**Caractéristiques par scripts (v1.52.21) :** utiliser `abilityDamage` pour affaiblissements, diminutions et restaurations et `abilityPenalties` pour les pénalités temporaires. Voir [recettes de caractéristiques](docs/ABILITY-SCRIPT-RECIPES.md). Le réglage des anciens types est uniquement conservé pour la compatibilité des objets et cartes déjà configurés ; aucune migration automatique. Les scripts ne nécessitent pas ce réglage.
 
 Les affaiblissements utilisent le registre préparé natif des types de créatures de PF1 11.11, notamment les types issus des objets raciaux. Les immunités inconnues restent soumises à arbitrage manuel.
 

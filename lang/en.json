@@ -80,8 +80,8 @@
         "Hint": "Suspended while Roll Bonuses is active."
       },
       "ExperimentalAbilityDamageTypes": {
-        "Name": "Ability damage types (experimental)",
-        "Hint": "Adds ability damage, drain and restoration types to the native selector after reload. Separate chat application by the elected active GM. Roll outcomes and healing eligibility require manual adjudication. Experimental, requires live PF1 11.11 validation."
+        "Name": "Legacy ability damage types (compatibility)",
+        "Hint": "For old items and cards configured with PF1AE types only. New types are hidden in action instances. Do not disable before manually converting old items. abilityDamage and abilityPenalties scripts do not need this setting."
       },
       "AutomaticAbilityThresholds": {
         "Name": "Automatic critical ability states (experimental)",

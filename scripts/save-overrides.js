@@ -640,7 +640,7 @@ async function soUpdateSourceCard(card, actor, data, decision, message) {
  * or not a Save Override rule matches. Never accepts player-supplied totals:
  * the elected GM has already read the saved native ChatMessage itself.
  */
-async function soDispatchSaveOutcome({actor,card,message,context,normalTotal,effectiveTotal,saveType}) {
+async function soDispatchSaveOutcome({actor,card,message,context,normalTotal,effectiveTotal,saveType,notify=true}) {
   if(!soLeader()||!card||!message||!context)return;
   const event={
     saveMessageId:message.id,sourceMessageId:card.id,
@@ -659,8 +659,17 @@ async function soDispatchSaveOutcome({actor,card,message,context,normalTotal,eff
     soLog('SaveOutcome unavailable; no outcome dispatcher registered',event);
     return;
   }
-  try { return await service.resolve(event); }
-  catch(error) { console.error('[PF1AE][SaveOutcome] Dispatch failed',error); }
+  try {
+    const result=await service.resolve(event);
+    // Read-only notification to locally installed, trusted GM scripts.
+    // No Item script evaluation or new player socket request here.
+    // Preserve the actual totals; do not infer success, natural 1/20,
+    // spell resistance, or the effect of a successful saving throw.
+    if(notify&&soLeader()&&Number.isFinite(event.normalTotal)&&Number.isFinite(event.effectiveTotal)&&
+       result?.reason!=='source mismatch'&&result?.reason!=='missing documents'&&result?.reason!=='incomplete context')
+      Hooks.callAll('pf1aeVerifiedSave',Object.freeze({...event}));
+    return result;
+  }catch(error) { console.error('[PF1AE][SaveOutcome] Dispatch failed',error); }
 }
 async function soProcessRoll(data,requester,remote=false) {
   if(!soEnabled()||!soLeader())return;
@@ -703,7 +712,7 @@ async function soProcessRoll(data,requester,remote=false) {
         if(sourceCard && verifiedContext) {
           await soDispatchSaveOutcome({actor,card:sourceCard,message:original,
             context:verifiedContext,normalTotal:saved.normalTotal,
-            effectiveTotal:saved.effectiveTotal,saveType:data.saveType});
+            effectiveTotal:saved.effectiveTotal,saveType:data.saveType,notify:false});
         }
         return {
           normalTotal:saved.normalTotal,effectiveTotal:saved.effectiveTotal,
