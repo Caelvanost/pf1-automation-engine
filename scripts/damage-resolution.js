@@ -363,10 +363,15 @@ function drComponents(input){
   if(!Number.isSafeInteger(amount)||amount<0||!types)throw Error("unverified-damage-component");
   if(types.some(id=>drAbilityDefinition(id)))throw Error("ability-damage-requires-separate-application");
   const tags=[...new Set(types.filter(t=>DR_TAGS.has(t)))];
-  const ids=[...new Set(types.filter(t=>!DR_TAGS.has(t)))];
-  if(ids.length!==1||!DR_ENERGY.has(ids[0])&&!DR_PHYSICAL.has(ids[0])&&!DR_OTHER.has(ids[0]))
+  const ids=[...new Set(types.filter(t=>!DR_TAGS.has(t)))].sort();
+  // PF1 weapons can deal several physical types simultaneously.
+  // The entire evaluated amount is of ALL selected physical types,
+  // never split equally or counted once per type. Alternative types
+  // must be chosen by the user before rolling.
+  const physical=ids.length>0&&ids.every(t=>DR_PHYSICAL.has(t));
+  if(!physical&&(ids.length!==1||!DR_ENERGY.has(ids[0])&&!DR_OTHER.has(ids[0])))
    throw Error("mixed-or-unsupported-damage-type");
-  return {type:ids[0],amount,tags};
+  return {type:ids.join("+"),types:ids,physical,amount,tags};
  });
 }
 // A false answer is allowed only with a complete recognized material profile.
@@ -384,9 +389,9 @@ function drMaterialBypass(bypass,material){
 }
 // Three-valued predicate: true = bypass, false = reduction applies,
  // null = provenance unavailable. A verified decisive AND/OR branch suffices.
-function drCriterion(id,{type,magic,material,alignment,epic}){
+function drCriterion(id,{type,types,magic,material,alignment,epic}){
  const bypass=id==="alchemicalSilver"?"silver":id;
- if(DR_PHYSICAL.has(bypass))return {value:bypass===type};
+ if(DR_PHYSICAL.has(bypass))return {value:(types??[type]).includes(bypass)};
  if(bypass==="magic")return {value:typeof magic==="boolean"?magic:null,reason:"unknown-magic-bypass"};
  if(bypass==="epic")return {value:typeof epic==="boolean"?epic:null,reason:"unknown-epic-bypass"};
  if(DR_MATERIALS.has(bypass))return {value:drMaterialBypass(bypass,material),reason:"unknown-material-bypass"};
@@ -432,6 +437,7 @@ function drPreview({actor,components,ratio=1,sourceKind=null,magic=null,material
   if(!actor?.system?.traits)return drFail("missing-native-traits");
   if(ratio!==1&&ratio!==0.5)return drFail("unsupported-ratio");
   const rows=drComponents(components),traits=actor.system.traits;
+  if(!Number.isSafeInteger(rows.reduce((sum,row)=>sum+row.amount,0)))return drFail("invalid-native-total");
   if(!asNonlethal&&rows.some(r=>r.tags.includes("nonlethal")))return drFail("mixed-or-unverified-nonlethal");
   // PF1 cannot separate lethal and nonlethal components in one HP call.
   if(asNonlethal&&rows.some(r=>r.tags.includes("nonlethal"))&&rows.some(r=>!r.tags.includes("nonlethal")))
@@ -441,7 +447,7 @@ function drPreview({actor,components,ratio=1,sourceKind=null,magic=null,material
   if(hardness>0&&!["creature","object"].includes(targetKind))return drFail("unknown-hardness-target");
   if(object&&rows.some(r=>r.tags.includes("precision")&&r.amount>0))return drFail("object-precision-damage");
   if(object&&sourceKind==="weapon"&&!["melee","ranged"].includes(delivery)&&
-     rows.some(r=>DR_PHYSICAL.has(r.type)&&r.amount>0))return drFail("unknown-object-delivery");
+     rows.some(r=>r.physical&&r.amount>0))return drFail("unknown-object-delivery");
   const immunity=new Set(drIds(traits.di)),vulnerability=new Set(drIds(traits.dv));
   const immuneNonlethal=asNonlethal&&(object||immunity.has("nonlethal"));
   // Modifier-tag defenses may involve only a fraction of a mixed roll.
@@ -457,18 +463,24 @@ function drPreview({actor,components,ratio=1,sourceKind=null,magic=null,material
   if(energy.some(r=>r.types.length!==1||!DR_ENERGY.has(r.types[0])))return drFail("complex-energy-resistance");
   // Group same energy type before applying the highest resistance ONCE.
   const groups=new Map();
-  for(const r of rows)groups.set(r.type,(groups.get(r.type)??0)+r.amount);
+  for(const r of rows){
+   const group=groups.get(r.type);
+   if(group)group.raw+=r.amount;
+   else groups.set(r.type,{type:r.type,types:r.types,physical:r.physical,raw:r.amount});
+  }
   const result=[];
   let exact=0,rounded=0,objectExact=0,objectRounded=0;
-  for(const [type,raw] of groups){
+  for(const {type,types,physical,raw} of groups.values()){
    exact+=raw*ratio;
    const next=drFloor(exact),incoming=next-rounded;rounded=next;
    // Standard object rules: halve energy or physical ranged weapon damage
    // before hardness. Apply the object adjustment only once per component.
-   const halve=object&&(DR_ENERGY.has(type)||sourceKind==="weapon"&&delivery==="ranged"&&DR_PHYSICAL.has(type));
+   const halve=object&&(DR_ENERGY.has(type)||sourceKind==="weapon"&&delivery==="ranged"&&physical);
    objectExact+=raw*ratio*(halve?0.5:1);
    const objectNext=drFloor(objectExact),adjusted=objectNext-objectRounded;objectRounded=objectNext;
-   const immune=immuneNonlethal||immunity.has(type);
+   // An immunity to only one type of simultaneous physical damage
+   // cannot negate the indivisible damage; every type must be immune.
+   const immune=immuneNonlethal||types.every(t=>immunity.has(t));
    let amount=immune?0:adjusted,resistance=0,extra=0;
    if(!immune&&DR_ENERGY.has(type)){
     resistance=Math.min(amount,Math.max(0,...energy.filter(r=>r.types[0]===type).map(r=>r.amount)));
@@ -477,30 +489,42 @@ function drPreview({actor,components,ratio=1,sourceKind=null,magic=null,material
     if(vulnerability.has(type)&&resistance>0&&amount>0)return drFail("combined-vulnerability-resistance");
     amount-=resistance;
     if(vulnerability.has(type)){extra=drFloor(amount*1.5)-amount;amount+=extra}
-   }else if(!immune&&vulnerability.has(type)&&incoming>0)return drFail("non-energy-vulnerability");
-   result.push({type,raw,incoming,objectAdjustment:incoming-adjusted,immune,resistance,vulnerabilityBonus:extra,damageReduction:0,hardnessReduction:0,final:amount});
+   }else if(!immune&&types.some(t=>vulnerability.has(t))&&incoming>0)return drFail("non-energy-vulnerability");
+   result.push({type,types:[...types],physical,raw,incoming,objectAdjustment:incoming-adjusted,immune,resistance,vulnerabilityBonus:extra,damageReduction:0,hardnessReduction:0,final:amount});
   }
   // Highest applicable weapon DR, once per hit. No DR on spell damage.
   let dr=0;
-  const physical=result.filter(r=>DR_PHYSICAL.has(r.type)&&r.final>0);
+  const physical=result.filter(r=>r.physical&&r.final>0);
   if(physical.length&&sourceKind!=="other"){
    const reductions=drEntries(traits.dr).filter(r=>r.amount>0);
    if(reductions.length&&sourceKind!=="weapon")return drFail("unknown-physical-source");
    if(reductions.length){
-    if(physical.length!==1)return drFail("mixed-physical-damage");
-    const type=physical[0].type;
-    // Only the strongest non-bypassed reduction applies. An unknown
-    // criterion cannot change the result if its amount is already covered.
-    const uncertain=[];
-    for(const entry of reductions){
-     const result=drEvaluateReduction(entry,{type,magic,material,alignment,epic});
-     if(result.value===false)dr=Math.max(dr,entry.amount);
-     else if(result.value===null)uncertain.push({amount:entry.amount,reason:result.reason});
+    const physicalTotal=physical.reduce((sum,row)=>sum+row.final,0);
+    const strengths=[];
+    for(const row of physical){
+     let strongest=0;
+     const uncertain=[];
+     for(const entry of reductions){
+      const check=drEvaluateReduction(entry,{type:row.type,types:row.types,magic,material,alignment,epic});
+      if(check.value===false)strongest=Math.max(strongest,entry.amount);
+      else if(check.value===null)uncertain.push({amount:entry.amount,reason:check.reason});
+     }
+     // Bound against the whole physical hit: an unknown reduction could
+     // otherwise change a shared one-per-hit allocation.
+     const blocking=uncertain.find(entry=>Math.min(physicalTotal,entry.amount)>Math.min(physicalTotal,strongest));
+     if(blocking)return drFail(blocking.reason);
+     strengths.push(Math.min(physicalTotal,strongest));
     }
-    const blocking=uncertain.find(entry=>Math.min(physical[0].final,entry.amount)>Math.min(physical[0].final,dr));
-    if(blocking)return drFail(blocking.reason);
-    const row=physical[0],applied=Math.min(row.final,dr);
-    row.damageReduction=applied;row.final-=applied;dr=applied;
+    // Distinct independently typed parts are supported when their
+    // strongest effective DR is identical. A hybrid part always uses
+    // its complete type set. Do not invent allocation across parts
+    // with different bypass results.
+    if(strengths.some(n=>n!==strengths[0]))return drFail("mixed-physical-damage");
+    let remaining=strengths[0];
+    for(const row of physical){
+     const applied=Math.min(row.final,remaining);
+     row.damageReduction=applied;row.final-=applied;remaining-=applied;dr+=applied;
+    }
    }
   }
   // Hardness is a flat reduction per damage event, not per typed part.
@@ -509,8 +533,8 @@ function drPreview({actor,components,ratio=1,sourceKind=null,magic=null,material
   // still face hardness. Ambiguous source is blocked only if consequential.
   let hardnessReduction=0;
   if(hardness>0){
-   const physicalLeft=result.filter(r=>DR_PHYSICAL.has(r.type)&&r.final>0);
-   const otherLeft=result.filter(r=>!DR_PHYSICAL.has(r.type)&&r.final>0);
+   const physicalLeft=result.filter(r=>r.physical&&r.final>0);
+   const otherLeft=result.filter(r=>!r.physical&&r.final>0);
    const physicalTotal=physicalLeft.reduce((n,r)=>n+r.final,0);
    const otherTotal=otherLeft.reduce((n,r)=>n+r.final,0);
    const adamantine=hardness<20&&sourceKind==="weapon"?drActualAdamantine(material):
@@ -523,7 +547,7 @@ function drPreview({actor,components,ratio=1,sourceKind=null,magic=null,material
       (adamantine!==true||otherTotal>0))return drFail("combined-vulnerability-hardness");
    let remaining=hardness;
    for(const row of result){
-    if(adamantine===true&&DR_PHYSICAL.has(row.type))continue;
+    if(adamantine===true&&row.physical)continue;
     const applied=Math.min(row.final,remaining);
     row.final-=applied;row.hardnessReduction=applied;remaining-=applied;hardnessReduction+=applied;
    }
@@ -917,6 +941,7 @@ const DR_REASONS={
  "custom-damage-trait":["défense personnalisée","custom defense"],
  "combined-vulnerability-resistance":["résistance et vulnérabilité simultanées","combined resistance and vulnerability"],
  "mixed-or-unsupported-damage-type":["type de dégâts mixte ou non pris en charge","mixed or unsupported damage type"],
+ "mixed-physical-damage":["composantes physiques distinctes avec RD différentes","distinct physical components with different effective DR"],
  "native-card-total-mismatch":["total de carte incohérent","inconsistent card total"],
  "invalid-native-total":["montant de dégâts invalide","invalid damage amount"],
  "missing-native-card-context":["contexte de carte absent","missing card context"],

@@ -1,6 +1,6 @@
 # Roadmap — PF1 Automation Engine
 
-**Révision : 29 novembre 2026 — référence v1.52.14 (publication à vérifier)**
+**Révision : 30 novembre 2026 — référence v1.53.0 (publication à vérifier)**
 
 Ce document est la référence de planification du projet. Les numéros de versions à venir sont prévisionnels ; les correctifs peuvent les décaler. Le [CHANGELOG](CHANGELOG.md) décrit les changements effectivement livrés, le [README](README.md) l'utilisation du module.
 
@@ -14,11 +14,13 @@ Créer un moteur d'automatisation générique et autonome pour **Pathfinder 1re 
 
 Roll Bonuses est déjà désactivé dans l'environnement de la campagne. PF1AE doit fonctionner sans lui ; la lecture de ses anciennes données doit rester possible sans activer son module. Automate Damage ne doit pas effectuer une seconde résolution lorsque le moteur PF1AE est actif.
 
+Le cœur PF1AE fournit des mécanismes génériques, API et événements utilisables depuis les Script Calls. Il ne contient pas la logique particulière d'un sort, don, poison ou aptitude ; ces configurations sont laissées aux objets/scripts de la campagne et ne bloquent pas les jalons du moteur. Les validations des primitives restent nécessaires.
+
 PF1 Firearms and Reload, PF1 Waters et PF1 Skull & Shackles restent des modules spécialisés indépendants. Koboldworks Resting est conservé tant que son remplacement n'est pas explicitement décidé.
 
 ## 2. Situation de référence
 
-La [v1.52.3](https://github.com/Caelvanost/pf1-automation-engine/releases/tag/v1.52.3) est publiée ; les 59 suites de régression maintenues et le workflow de publication ont réussi. Les tests simulés ne constituent pas une validation dans Foundry.
+La [v1.52.21](https://github.com/Caelvanost/pf1-automation-engine/releases/tag/v1.52.21) est publiée ; le workflow de publication a réussi. Le développement passe au jalon 1.53. Les validations manuelles A–K restent inchangées. Les tests simulés ne constituent pas une validation dans Foundry.
 
 | Fonctionnalité | Statut |
 |---|---|
@@ -33,7 +35,7 @@ La [v1.52.3](https://github.com/Caelvanost/pf1-automation-engine/releases/tag/v1
 | Capture persistante des attaques | Validée en jeu : D01–D07 |
 | Armes naturelles et projectiles | Validés en jeu : E01–E10 et F01–F14 |
 | Solidité | À valider |
-| Affaiblissements de caractéristiques | Partiel : API explicite |
+| Caractéristiques | API pertes, soins, pénalités et seuils ; validation réelle reportée |
 | Propriétés et altération des munitions | Validées en jeu : 9/9 scénarios de base |
 | États de santé et conditions génériques | Partiel |
 | Gestion générique des bonus conditionnels | À développer |
@@ -44,8 +46,8 @@ Le cahier de tests A à K (106 scénarios) couvre les versions 1.51.x et 1.52.0.
 
 | Version | Jalon | Statut |
 |---|---|---|
-| 1.52 | Finalisation des affaiblissements et des munitions | En cours |
-| 1.53 | Remplacement d'Automate Damage | Planifié |
+| 1.52 | Moteurs de caractéristiques et munitions | Développement prioritaire clos — validations reportées |
+| 1.53 | Remplacement d'Automate Damage | En cours |
 | 1.54 | Moteur générique de bonus et de conditions | Planifié |
 | 1.55 | Automatisation avancée des attaques et des dégâts | Planifié |
 | 1.56 | Compétences, caractéristiques et sauvegardes | Planifié |
@@ -84,7 +86,7 @@ Le cahier de tests A à K (106 scénarios) couvre les versions 1.51.x et 1.52.0.
 - [ ] Séparer les pertes de caractéristiques des pertes de PV ; assurer l'application asynchrone fiable, les permissions et la prévention des doublons.
 - [ ] Développer les durées, sources, immunités et récupérations sans dupliquer les calculs natifs.
 
-Cas de validation : poison infligeant des affaiblissements de Constitution depuis une action PF1, sauvegarde et immunités respectées. Voir [DAMAGE-RESOLUTION](docs/DAMAGE-RESOLUTION.md).
+Versions 1.52.15 à 1.52.20 : itérations expérimentales du sélecteur et de l'application native des types historiques. En 1.52.21, retrait de cette interface pour les nouvelles configurations ; compatibilité historique maintenue. Les mécanismes de caractéristiques sont exposés par API et scripts. Les recettes spécifiques (poisons, sorts, capacités) sont reportées et ne conditionnent pas le passage en 1.53. Les validations I/J/K, les seuils et le repos restent à vérifier ; aucune validation supplémentaire n'est revendiquée. Voir [DAMAGE-RESOLUTION](docs/DAMAGE-RESOLUTION.md).
 
 ### Validation réelle des munitions — 9/9
 
@@ -125,6 +127,10 @@ Le deuxième cahier transmis valide F08–F14 (armes à feu, arme de jet, consom
 
 ## 5. Jalon 1.53 — Remplacement d'Automate Damage
 
+### Sous-jalon 1.53.0 — Types physiques simultanés
+
+Implémenté : une composante contondante/perforante/tranchante simultanée conserve son montant unique, ses types complets et les RD ET/OU. Immunité uniquement si tous les types sont couverts. RD une seule fois pour des composantes distinctes à RD effective identique. Les cas différents, les mélanges physique/énergie dans un seul jet et les types alternatifs non résolus restent à arbitrer. Tests simulés ajoutés ; validation native en jeu requise. Prochains sous-jalons : précision et immunités aux critiques, létal/non létal, exceptions génériques, types personnalisés, niveaux négatifs, régénération et solidité selon les données natives disponibles.
+
 ### Périmètre
 
 - [x] Dégâts physiques et énergétiques de base.
@@ -134,12 +140,12 @@ Le deuxième cahier transmis valide F08–F14 (armes à feu, arme de jet, consom
 - [x] RD combinées, matériaux et alignements pour les scénarios A à C (30/30) ; cas supplémentaires hors périmètre à traiter séparément.
 - [x] Armes naturelles et munitions pour les scénarios E01–E10 et F01–F14 ; exceptions hors cahier non couvertes.
 - [ ] Solidité des objets et créatures (tests requis).
-- [ ] Dégâts mixtes et types multiples.
+- [ ] Dégâts mixtes et types multiples — physiques simultanés implémentés en 1.53.0, validation réelle et cas ambigus restants.
 - [ ] Dégâts de précision.
 - [ ] Immunités aux coups critiques.
 - [ ] Dégâts létaux et non létaux mixtes.
 - [ ] Types de dégâts personnalisés.
-- [ ] Dégâts et diminutions de caractéristiques.
+- [ ] Dégâts et diminutions de caractéristiques — API génériques implémentées en 1.52, validation reportée ; scripts de capacités hors périmètre du cœur.
 - [ ] Niveaux négatifs temporaires et permanents.
 - [ ] Régénération et guérison accélérée.
 - [ ] Exceptions configurables aux défenses, y compris ignorer une défense pour une attaque précise sans modifier la cible.

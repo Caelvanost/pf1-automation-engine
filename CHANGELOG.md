@@ -1,3 +1,11 @@
+# 1.53.0 — Dégâts physiques simultanés et lancement du remplacement d'Automate Damage
+
+- Un jet évalué peut porter plusieurs types physiques simultanés (contondant, perforant, tranchant). Le montant est compté une seule fois ; les types complets servent aux RD ET/OU, aux immunités physiques (tous les types requis), à la solidité, à l'adamantium et aux critiques déjà évalués.
+- Les groupes de types identiques sont réunis sans dépendre de l'ordre des identifiants. Les composantes physiques distinctes d'une frappe subissent une seule RD quand leur RD effective est identique ; en cas de différences ou de provenance déterminante incertaine, arbitrage manuel. Les composantes élémentaires indépendantes restent séparées. Pas de division inventée d'une instance mélangeant plusieurs énergies ou physique/énergie.
+- Conservation du chemin natif de PV, des snapshots, de la séparation historique des caractéristiques et des protections existantes. Diagnostics `components[].types` et `physical` ajoutés, `type` reste identique pour une composante simple, et devient une clé canonique jointe par + pour une composante simultanée.
+- Tests simulés des types simultanés, RD ET/OU, immunités partielles/totales, demi-dégâts, critiques, solidité et régression native. La sélection native de types simultanés et les données de cartes PF1 11.11 restent à vérifier en jeu. Les armes à types alternatifs doivent être configurées avec le type réellement choisi, pas les deux.
+- Roadmap actualisée : jalon 1.52 clos pour le développement prioritaire, validations en jeu reportées sans nouvelles coches. Les scripts spécifiques aux sorts, dons et capacités ne relèvent pas du cœur du module ; les API, événements et mécanismes génériques restent disponibles. Le remplacement d'Automate Damage commence, il n'est pas achevé.
+
 # 1.52.21 — Caractéristiques par scripts, compatibilité historique
 
 - Abandon de la configuration de nouvelles instances de dégâts de caractéristiques. Retire intégralement les boutons génériques, listes déroulantes, observateurs de fiches d'action et bascules synthétiques. Le défilement natif indépendant est conservé.
