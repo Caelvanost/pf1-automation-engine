@@ -136,12 +136,13 @@ assert.equal(settings.get('automaticDamageDefenses'),false);
    const form=new El('form','application pf1-v2 damage-type-selector standard-form',{id:formId});
    const window=new El('section','window-content'),body=new El('section','form-body',{'data-application-part':'form'});
    const container=new El('div','damage-type-container'),left=new El('div','damage-type-categories'),category=new El('div','damage-types',{'data-category':'2'}),list=new El('div','icon-row');
-   form.append(window);window.append(body);body.append(container);container.append(left);left.append(category);category.append(list);
+   const header=new El('header','window-header'),footer=new El('footer','form-footer');
+   form.append(header,window);window.append(body,footer);body.append(container);container.append(left);left.append(category);category.append(list);
    const other=new El('div','damage-type',{'data-action':'toggleDamageType','data-id':'slashing'});
    const ordinaryCheck=new El('input','',{type:'checkbox'});ordinaryCheck.checked=selected.includes('slashing');other.append(ordinaryCheck);list.append(other);
    const nativeTiles=[...types.list()].map(d=>{const el=new El('div','damage-type',{'data-action':'toggleDamageType','data-id':d.id});const img=new El('img','icon',{src:d.img});const label=new El('span','name');label.textContent=d.label;const checkbox=new El('input','',{type:'checkbox'});checkbox.checked=selected.includes(d.id);el.append(img,label,checkbox);list.append(el);return el;});
    const app={constructor:{name:'DamageTypeSelector'},window:{content:window},element:form};
-   return {app,window,list,nativeTiles,other};
+   return {app,form,window,body,header,footer,list,nativeTiles,other};
   }
   const fixture=selectorFixture(['pf1ae-ability-damage-dex']);
   renderSelector(fixture.app,fixture.window);
@@ -150,7 +151,25 @@ assert.equal(settings.get('automaticDamageDefenses'),false);
   const visible=fixture.nativeTiles.filter(x=>!x.hidden);
   assert.deepEqual(visible.map(x=>x.getAttribute('data-id')).sort(),['pf1ae-ability-damage-dex','pf1ae-ability-drain-str']);
   assert.equal(visible.find(x=>x.getAttribute('data-id').includes('damage-dex')).querySelector('input').checked,true);
-  assert.equal(visible.find(x=>x.getAttribute('data-id').includes('damage-dex')).querySelector('.name').textContent,'Affaiblissement de caractéristique');
+  assert.equal(visible.find(x=>x.getAttribute('data-id').includes('damage-dex')).querySelector('.name').textContent,'Affaiblissement');
+  const damageTile=visible.find(x=>x.getAttribute('data-id').includes('damage-dex'));
+  const drainTile=visible.find(x=>x.getAttribute('data-id').includes('drain-str'));
+  assert.equal(drainTile.querySelector('.name').textContent,'Diminution');
+  assert.match(damageTile.querySelector('img').src,/generic-inflict-damage\.svg$/);
+  assert.match(drainTile.querySelector('img').src,/generic-inflict-drain\.svg$/);
+  assert.equal(types.selectorDiagnostic().scrollable,true);
+  assert.equal(fixture.form.style.maxHeight,'calc(100dvh - 8px)');
+  assert.equal(fixture.body.style.overflowY,'auto');
+  assert.equal(fixture.body.style.minHeight,'0');
+  assert.equal(fixture.footer.style.flexShrink,'0');
+  assert.equal(fixture.header.style.flexShrink,'0');
+  assert.equal(fixture.footer.parentElement,fixture.window);
+  assert.equal(fixture.window.style.overflow,'hidden');
+  for(const operation of ['inflict','restore'])for(const kind of ['damage','drain']){
+   const file=path.resolve(__dirname,'../icons/ability-types/generic-'+operation+'-'+kind+'.svg');
+   assert.ok(fs.existsSync(file),'generic icon bundled');
+   assert.match(fs.readFileSync(file,'utf8'),/^<svg xmlns="http:\/\/www.w3.org\/2000\/svg"/);
+  }
   assert.equal(fixture.other.hidden,false);
   assert.equal(fixture.nativeTiles.filter(x=>x.hidden).length,22);
   renderSelector(fixture.app,fixture.window);assert.equal(fixture.list.children.length,25);
@@ -158,6 +177,7 @@ assert.equal(settings.get('automaticDamageDefenses'),false);
   renderSelector(unknown.app,unknown.window);
   assert.equal(types.selectorDiagnostic().status,'native-action-row-not-verified');
   assert.equal(unknown.nativeTiles.filter(x=>x.hidden).length,0);
+  assert.equal(unknown.body.style.overflowY,'auto','scroll even in native fallback');
   // Real diagnostic: two formula inputs but the second row has not been
   // persisted yet. Its native selector must still offer two generic tiles.
   const savedPart=action.damage.parts.pop();

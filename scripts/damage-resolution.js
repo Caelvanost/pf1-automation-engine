@@ -325,6 +325,32 @@ const drFloor=n=>Math.floor(n+Number.EPSILON*Math.max(1,Math.abs(n))*4);
    console.warn("[PF1AE][Ability action sheet]",error);
   }
  }
+ // Only the native selector form scrolls: the header and submit footer
+ // are separate siblings of .form-body in the reported PF1 11.11 markup.
+ function drSelectorScroll(app,form){
+  if(!form?.matches("form.damage-type-selector"))return false;
+  const content=form.querySelector(".window-content"),
+   body=content?.querySelector(".form-body"),
+   footer=content?.querySelector(".form-footer"),
+   header=form.querySelector(".window-header");
+  if(!content||!body||!footer||body.parentElement!==content||footer.parentElement!==content)return false;
+  Object.assign(form.style,{display:"flex",flexDirection:"column",minHeight:"0",maxHeight:"calc(100dvh - 8px)",overflow:"hidden"});
+  Object.assign(content.style,{display:"flex",flexDirection:"column",flex:"1 1 auto",minHeight:"0",overflow:"hidden"});
+  Object.assign(body.style,{flex:"1 1 auto",minHeight:"0",overflowY:"auto",overflowX:"hidden"});
+  footer.style.flexShrink="0";
+  if(header)header.style.flexShrink="0";
+  // A window opened low in the viewport may still extend below it.
+  // Use Foundry's positioning API, not direct changes to stored coordinates.
+  const height=globalThis.innerHeight,rect=form.getBoundingClientRect?.();
+  if(Number.isFinite(height)&&height>0&&rect&&rect.bottom>height&&rect.top>0&&typeof app.setPosition==="function"){
+   const top=Math.max(0,Math.min(rect.top,height-rect.height-4));
+   if(top<rect.top)app.setPosition({top});
+  }
+  return true;
+ }
+ function drGenericAbilityIcon(operation,kind){
+  return "modules/"+DR_NS+"/icons/ability-types/generic-"+operation+"-"+kind+".svg";
+ }
  function drSelectorLayout(app,html){
   if(!drTypeEnabled()||DR_TYPE_STATUS.status!=="registered")return;
   const cls=globalThis.pf1?.applications?.DamageTypeSelector;
@@ -332,8 +358,9 @@ const drFloor=n=>Math.floor(n+Number.EPSILON*Math.max(1,Math.abs(n))*4);
   const roots=[app.window?.content,html,app.element].map(x=>x?.querySelector?x:x?.[0]).filter(x=>x?.querySelector);
   const root=roots.find(x=>x.querySelector('[data-action="toggleDamageType"]'));
   if(!root){DR_SELECTOR_LAST={status:"native-controls-not-found"};return;}
-  if(root.querySelector("[data-pf1ae-generic-ability]"))return;
   const form=root.matches?.("form")?root:root.closest?.("form");
+  const scrollable=drSelectorScroll(app,form);
+  if(root.querySelector("[data-pf1ae-generic-ability]"))return;
   const formId=form?.id??"";
   let binding=null;
   for(const [uuid,entry] of DR_ACTION_SHEETS){
@@ -348,7 +375,7 @@ const drFloor=n=>Math.floor(n+Number.EPSILON*Math.max(1,Math.abs(n))*4);
   }
   // The actual reported PF1 selector has the action UUID and native
   // damage instance path in its ID. Never simplify other selector usages.
-  if(!binding){DR_SELECTOR_LAST={status:"native-action-row-not-verified",formId};return;}
+  if(!binding){DR_SELECTOR_LAST={status:"native-action-row-not-verified",formId,scrollable};return;}
   const live=drLiveAction(binding.sheet);
   if(!live||!drCanEditAction(binding.sheet,live.item)){
    DR_SELECTOR_LAST={status:"native-selector-state-not-verified"};return;
@@ -391,9 +418,9 @@ const drFloor=n=>Math.floor(n+Number.EPSILON*Math.max(1,Math.abs(n))*4);
    const id=active?.id??("pf1ae-ability-"+(operation==="restore"?"restore-":"")+kind+"-str");
    const tile=tiles.get(id),label=tile?.querySelector(".name"),img=tile?.querySelector("img");
    if(!tile||!label||!img){DR_SELECTOR_LAST={status:"native-tile-label-not-found"};return;}
-   const name=operation==="restore"?(kind==="damage"?drText("Soins des affaiblissements","Restore ability damage"):drText("Soins des diminutions","Restore ability drain")):
-    kind==="damage"?drText("Affaiblissement de caractéristique","Ability score damage"):drText("Diminution de caractéristique","Ability score drain");
-   display.set(id,{tile,label,img,name});
+   const name=operation==="restore"?(kind==="damage"?drText("Soins affaibl.","Heal damage"):drText("Soins dimin.","Heal drain")):
+    kind==="damage"?drText("Affaiblissement","Ability damage"):drText("Diminution","Ability drain");
+   display.set(id,{tile,label,img,name,kind});
   }
   // The visible tiles are the ORIGINAL native controls: their checkbox,
   // action and data-id remain intact. Hide other nodes without removing
@@ -402,11 +429,12 @@ const drFloor=n=>Math.floor(n+Number.EPSILON*Math.max(1,Math.abs(n))*4);
    const option=display.get(id);
    if(!option){tile.hidden=true;tile.style.display="none";continue;}
    option.label.textContent=option.name;
+   option.img.src=drGenericAbilityIcon(operation,option.kind);
    tile.setAttribute("data-pf1ae-generic-ability","true");
    tile.title=drText("Force par défaut ; choisis la caractéristique sur la ligne de dégâts après validation.","Strength by default; choose the ability on the damage row after saving.");
   }
   DR_SELECTOR_LAST={status:"rendered",count:tiles.size,visible:2,operation,path:binding.row.path,defaultAbility:"str",
-   modelPresent:!!drActionPart(live.action,binding.row),selected:[...selected]};
+   modelPresent:!!drActionPart(live.action,binding.row),selected:[...selected],scrollable};
  }
  function drRenderSelector(app,html){
   try{drSelectorLayout(app,html);}catch(error){

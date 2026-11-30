@@ -1,3 +1,9 @@
+# 1.52.18 — Libellés courts, pictogrammes génériques et défilement natif
+
+- Deux libellés compacts dans Divers : Affaiblissement et Diminution. Pictogrammes simples à une ou deux flèches, sans référence à une caractéristique particulière. Soins : versions ascendantes. Les 24 icônes et identifiants mécaniques restent inchangés.
+- Limite la hauteur du sélecteur au viewport ; seule la section .form-body défile, en conservant l'en-tête et le footer natif de sauvegarde hors du défilement. Repositionnement via Foundry si la fenêtre déborde vers le bas. S'applique aussi au repli natif.
+- Tests simulés des libellés, des fichiers SVG et de la séparation du corps défilant et du footer. Validation visuelle réelle sous Foundry requise.
+
 # 1.52.17 — Reconnaissance des instances de dégâts non encore enregistrées
 
 - Corrige le diagnostic réel PF1 11.11 : deux champs de formule détectés mais une seule ligne reconnue, ce qui bloquait le sélecteur de la deuxième instance. La reconnaissance du chemin de formulaire ne dépend plus de l'existence immédiate du modèle ni de l'égalité de la formule affichée ; les données et permissions sont toujours vérifiées avant toute écriture.
