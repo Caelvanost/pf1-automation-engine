@@ -1,4 +1,4 @@
-# PF1 Automation Engine v1.53.6
+# PF1 Automation Engine v1.53.7
 
 **Caractéristiques exclusivement par scripts :** le registre historique et son réglage ont été supprimés ; aucun des 24 anciens types de pertes/soins n'est ajouté aux menus PF1. Les anciennes cartes ne sont plus supportées. Les objets et scripts doivent être adaptés manuellement. Le défilement natif du sélecteur est conservé.
 
@@ -8,7 +8,7 @@
 
 **Pénalités temporaires :** API `abilityPenalties` avec sources et groupes de non-cumul explicites, durée de jeu persistante et conservation du malus manuel natif. Configuration depuis les actions/cartes à intégrer ; voir [DAMAGE-RESOLUTION](docs/DAMAGE-RESOLUTION.md).
 
-**Configuration des immunités aux critiques (v1.53.6) :** case unique directement sous les immunités aux dégâts de la fiche PJ/PNJ, visible même décochée, enregistrée immédiatement via le flag Actor (MJ). Les anciennes interfaces sont retirées. Aucun nouveau type de dégâts ; rendu natif à valider.
+**Configuration des immunités aux critiques (v1.53.7) :** case unique directement sous les immunités aux dégâts de la fiche PJ/PNJ, visible même décochée, enregistrée immédiatement via le flag Actor (MJ). Les anciennes interfaces sont retirées. Aucun nouveau type de dégâts ; rendu natif à valider.
 
 **Immunité aux dégâts supplémentaires de critique (v1.53.2) :** défense explicite par Actor via `damageResolution.setCriticalImmunity({actor,enabled:true})` (MJ). Les dégâts ordinaires sont conservés et les autres défenses restent appliquées ; les suppléments exclusivement critiques et conditionnels nécessitent un arbitrage. Voir [DAMAGE-RESOLUTION](docs/DAMAGE-RESOLUTION.md) pour le script de configuration et les limites.
 

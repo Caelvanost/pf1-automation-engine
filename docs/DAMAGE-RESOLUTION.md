@@ -208,3 +208,8 @@ The existing flag drives a display-only label “Coups critiques”/“Critical 
 ## v1.53.6 — Critical immunity checkbox on the Actor sheet (current)
 
 The single checkbox is now placed immediately below the damage-immunity section on the Actor sheet, rather than inside the native trait selector. It is always visible when the native row is recognized; it reflects the existing Actor flag and saves immediately through the same GM-only API. The old menu checkbox and duplicate summary label were removed. The native `di` trait is unchanged. For troubleshooting open the sheet and inspect `game.modules.get("pf1-automation-engine").api.damageResolution.criticalImmunitySheetDiagnostic()`. Earlier UI sections are historical and superseded. The exact native layout requires in-game verification; unrecognized rows are skipped.
+
+
+## v1.53.7 — Live sheet anchor fix
+
+The supplied PF1 11.11 AltNPCSheetPF DOM uses `div.form-group.damage-immunity[data-tooltip-extended="damageImmunity"]` with `a.trait-selector[data-for="system.traits.di"][data-options="damageTypes"]`. The tooltip text is not an actual attribute. Match either exact marker, deduplicate the row, and insert the existing checkbox directly after it, before hardness when present. No native trait or damage resolution changes. Tests reproduce the supplied DOM; live native and Alt sheet validation remains required.

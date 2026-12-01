@@ -1,3 +1,9 @@
+# 1.53.7 — Correctif du point d'insertion de l'immunité aux critiques
+
+- Le diagnostic réel AltNPCSheetPF sous Foundry 13.351/PF1 11.11 confirme que le trait des immunités utilise `data-tooltip-extended="damageImmunity"` et le lien natif `a.trait-selector[data-for="system.traits.di"][data-options="damageTypes"]`, et non le texte affiché de l'infobulle. Le moteur cible ces repères exacts.
+- Insère une seule case immédiatement après `.form-group.damage-immunity`, avant Solidité si présente, sans supposer la proximité du trait de vulnérabilité. Conserve le flag, les permissions et la synchronisation existants ; aucune mutation des traits natifs.
+- Tests de régression reproduisant le DOM réel fourni (double repère, Solidité intermédiaire, absence du tooltip étendu, réaffichage, changement du flag). Validation en jeu des fiches Alt et natives requise. Létal/non létal décalé à 1.53.8.
+
 # 1.53.6 — Case d'immunité aux coups critiques sur la fiche
 
 - Déplace la case d'immunité directement sous la section native des immunités aux dégâts de la fiche PJ/PNJ, avant les vulnérabilités si les sections sont adjacentes. Le contrôle est visible même décoché, réservé au MJ en édition, avec enregistrement immédiat du flag Actor existant.

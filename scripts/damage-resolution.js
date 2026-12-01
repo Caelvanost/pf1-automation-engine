@@ -39,13 +39,26 @@ async function drSetCriticalImmunity({actor,enabled}={}){
 // sheet, not a native damage type or a field of the native trait selector.
 const DR_CRIT_PENDING=new Set(),DR_CRIT_SHEETS=new WeakMap();
 const DR_CRIT_MARK='[data-pf1ae-critical-immunity]';
-const drTraitAnchor=key=>['data-tooltip','title','data-tooltip-content'].map(attr=>'['+attr+'="@traits.'+key+'.total"]').join(',');
+// PF1 11.11 live AltNPCSheetPF markup: the tooltip text is generated
+// from data-tooltip-extended, not stored as @traits.di.total in the DOM.
+// The actual trait selector is an exact system path, independent of locale.
+const drTraitAnchor=key=>[
+ 'a.trait-selector[data-for="system.traits.'+key+'"][data-options="damageTypes"]',
+ '.form-group.'+(key==="di"?"damage-immunity":"damage-vulnerability")+'[data-tooltip-extended="'+(key==="di"?"damageImmunity":"damageVulnerability")+'"]',
+ ...['data-tooltip','title','data-tooltip-content'].map(attr=>'['+attr+'="@traits.'+key+'.total"]')
+].join(',');
 const DR_CRIT_ANCHOR=drTraitAnchor("di"),DR_VULN_ANCHOR=drTraitAnchor("dv");
 let DR_CRIT_SHEET_LAST=null;
 function drCriticalSheetRow(anchor,root){
  // Prefer a distinct native trait container. When the tooltip lives on
  // a header without a recognized class, locate the branch immediately
  // before the vulnerability section (the sibling visible on PF1 sheets).
+ // A native edit link lives inside the exact immunity form-group.
+ // Solidité may intervene before vulnerabilities; adjacency is not required.
+ const exact=anchor.closest?.('.form-group.damage-immunity');
+ if(exact&&exact!==root&&root.contains(exact)&&
+    (exact.matches(DR_CRIT_ANCHOR)||exact.querySelector(DR_CRIT_ANCHOR))&&
+    !exact.querySelector(DR_VULN_ANCHOR))return exact;
  const explicit=anchor.closest?.('[data-trait="di"],.trait,.trait-row');
  if(explicit&&explicit!==root&&root.contains(explicit)&&
     !explicit.querySelector(DR_VULN_ANCHOR)&&!explicit.matches(DR_VULN_ANCHOR)&&
@@ -92,7 +105,7 @@ function drRenderCriticalSheet(app,html){
    if(!state){
     const doc=row.ownerDocument,panel=doc.createElement(row.tagName==="LI"?"li":"div");
     panel.setAttribute("data-pf1ae-critical-immunity","true");
-    panel.className="form-group";
+    panel.className="form-group critical-immunity";
     panel.style.marginBlock="0.2rem";
     const label=doc.createElement("label"),input=doc.createElement("input"),title=doc.createElement("span");
     input.type="checkbox";

@@ -163,6 +163,39 @@ assert.equal(preview([c(2,'pf1ae-ability-restore-damage-str')]).reason,'mixed-or
    target.setFlag=original;
    const direct=make('direct');render(direct.app,direct.root);
    assert.equal(direct.row.nextElementSibling,direct.panel());
+   // Real PF1 11.11 AltNPCSheetPF trait markup from user diagnostic.
+   // No literal @traits.di.total attribute; hardness precedes vulnerability.
+   const liveRoot=new El('form'),traits=new El('div','traits flexcol'),
+    immunity=new El('div','form-group damage-immunity inactive',{'data-tooltip-extended':'damageImmunity'}),
+    liveLabel=new El('label'),liveList=new El('ul','traits-list tag-list'),
+    liveEdit=new El('a','trait-selector',{'data-for':'system.traits.di','data-options':'damageTypes','data-resist':'true'}),
+    hardness=new El('div','form-group hardness inactive',{'data-tooltip-extended':'hardness'}),
+    vulnerability=new El('div','form-group damage-vulnerability inactive',{'data-tooltip-extended':'damageVulnerability'}),
+    vulnEdit=new El('a','trait-selector',{'data-for':'system.traits.dv','data-options':'damageTypes'}),
+    condition=new El('div','form-group condition-immunity inactive',{'data-tooltip-extended':'conditionImmunity'});
+   immunity.append(liveLabel,liveList,liveEdit);vulnerability.append(vulnEdit);
+   traits.append(immunity,hardness,vulnerability,condition);liveRoot.append(traits);
+   const liveApp={actor:target,element:liveRoot,rendered:true,constructor:{name:'AltNPCSheetPF'}};
+   target.apps={3:liveApp};render(liveApp,liveRoot);
+   const livePanel=liveRoot.querySelector(mark);
+   assert.ok(livePanel,'real extended-tooltip layout');
+   assert.equal(immunity.nextElementSibling,livePanel);
+   assert.equal(livePanel.nextElementSibling,hardness);
+   assert.equal(liveRoot.querySelectorAll(mark).length,1,'row and edit link deduplicated');
+   assert.equal(liveRoot.querySelector(check).checked,true);
+   render(liveApp,liveRoot);
+   assert.equal(liveRoot.querySelector(mark),livePanel);
+   target.flags[ns].criticalDamageImmunity=false;
+   hooks.get('updateActor')(target,{flags:{[ns]:{criticalDamageImmunity:false}}});
+   assert.equal(liveRoot.querySelector(check).checked,false);
+   target.flags[ns].criticalDamageImmunity=true;
+   hooks.get('updateActor')(target,{flags:{[ns]:{criticalDamageImmunity:true}}});
+   assert.equal(liveRoot.querySelector(check).checked,true);
+   // Exact data-for anchor also works if a sheet omits extended tooltip.
+   immunity.attrs['data-tooltip-extended']=undefined;
+   render(liveApp,liveRoot);
+   assert.equal(immunity.nextElementSibling,livePanel);
+   assert.equal(liveRoot.querySelectorAll(mark).length,1);
    const wrong=new El('form');wrong.append(new El('div','',{'data-tooltip':'@traits.ci.total'}));
    render({actor:target,element:wrong},wrong);
    assert.equal(wrong.querySelector(mark),null);
