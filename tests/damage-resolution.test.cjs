@@ -57,45 +57,16 @@ const opts=(parts,extra={})=>{
 const apply=o=>{hooks.get('pf1ApplyDamage')(actor,o);return o};
 let criticalSelectorTest;
 assert.equal(settings.get('automaticDamageDefenses'),false);
- // Experimental native registry and fail-closed HP routing, independent
- // of the ordinary optional damage defense setting.
- {
-  const types=mod.api.damageTypes,setting='experimentalAbilityDamageTypes';
-  class NativeRegistry extends Map{
-   constructor(qualified=false){super();this.qualified=qualified;}
-   register(namespace,id,data){
-    const key=this.qualified?namespace+':'+id:id;
-    if(this.has(key))throw Error('collision');
-    this.set(key,{_id:id,id:key,namespace,...data});return this;
-   }
-   unregister(namespace,id){const key=this.qualified?namespace+':'+id:id;this.delete(key);}
-  }
-  const register=hooks.get('pf1RegisterDamageTypes');
-  const native=new NativeRegistry();
-  native.register('pf1','fire',{category:'energy'});
-  assert.equal(settings.get(setting),false);
-  register(native);assert.equal(native.size,1);assert.equal(types.isAvailable(),false);
-  assert.equal(types.list().length,24);
-  settings.set(setting,true);
-  register(native);assert.equal(types.isAvailable(),true);assert.equal(native.size,25);
-  assert.equal(types.diagnostic().registered,24);
-  for(const def of types.list()){
-   const icon=def.img;
-   assert.equal(native.get(def.nativeId).img,icon);
-   const file=path.resolve(__dirname,'..',icon.replace('modules/'+ns+'/',''));
-   assert.ok(fs.existsSync(file),'bundled SVG '+icon);
-   assert.match(fs.readFileSync(file,'utf8'),/^<svg xmlns="http:\/\/www.w3.org\/2000\/svg"/);
-  }
-  assert.equal(new Set(types.list().map(d=>d.img)).size,24);
-  // Scope strictly to the native selector; no effects on unrelated apps.
-  const renderSelector=hooks.get('renderDamageTypeSelector');
-  assert.equal(typeof renderSelector,'function');
-  renderSelector({constructor:{name:'Unrelated'}},{});
-  assert.equal(types.selectorDiagnostic(),null);
-  renderSelector({constructor:{name:'DamageTypeSelector'}},{});
-  assert.equal(types.selectorDiagnostic().status,'native-controls-not-found');
-  // Native action sheet plus the reported selector form ID. The fake DOM
-  // models actual node identity, not a synthetic generic damage registry.
+// No native registry, compatibility setting or mixed-card hooks remain.
+assert.equal(hooks.has('pf1RegisterDamageTypes'),false);
+assert.equal(settings.has('experimentalAbilityDamageTypes'),false);
+assert.equal(mod.api.damageTypes,undefined);
+assert.equal(mod.api.mixedDamage,undefined);
+assert.equal(hooks.has('renderChatMessageHTML'),false);
+assert.equal(hooks.has('renderChatMessage'),false);
+assert.equal(preview([c(2,'pf1ae-ability-damage-str')]).reason,'mixed-or-unsupported-damage-type');
+assert.equal(preview([c(2,'pf1ae-ability-restore-damage-str')]).reason,'mixed-or-unsupported-damage-type');
+{
   class El{
    constructor(tag,cls='',attrs={}){this.tagName=tag.toUpperCase();this.className=cls;this.attrs=attrs;this.children=[];this.parentElement=null;this.style={};this.textContent='';this.hidden=false;this.events={};this.disabled=false;this.ownerDocument=doc;this.id=attrs.id??'';}
    append(...els){for(const el of els){if(el.parentElement)el.remove();this.children.push(el);el.parentElement=this;}}
@@ -121,20 +92,6 @@ assert.equal(settings.get('automaticDamageDefenses'),false);
    closest(s){for(let el=this;el;el=el.parentElement)if(el.matches(s))return el;return null;}
   }
   const doc={createElement:tag=>new El(tag)};
-  function selectorFixture(selected=[],formId='DamageTypeSelector-Actor-a-Item-i-Action-a-damage_parts_1_types'){
-   const form=new El('form','application pf1-v2 damage-type-selector standard-form',{id:formId});
-   const window=new El('section','window-content'),body=new El('section','form-body'),header=new El('header','window-header'),footer=new El('footer','form-footer');
-   const container=new El('div','damage-type-container'),category=new El('div','damage-types'),list=new El('div','icon-row');
-   form.append(header,window);window.append(body,footer);body.append(container);container.append(category);category.append(list);
-   const makeTile=(id,imgPath)=>{
-    const el=new El('div','damage-type',{'data-action':'toggleDamageType','data-id':id}),img=new El('img','icon',{src:imgPath}),label=new El('span','name'),box=new El('input','',{type:'checkbox'});
-    box.checked=selected.includes(id);el.append(img,label,box);list.append(el);return el;
-   };
-   const other=makeTile('slashing','');
-   const nativeTiles=[...types.list()].map(d=>makeTile(d.nativeId,d.img));
-   const app={constructor:{name:'DamageTypeSelector'},window:{content:window},element:form};
-   return {app,form,window,body,header,footer,list,nativeTiles,other};
-  }
   // Native ActorTraitSelector UI: independent Actor flag checkbox, no
   // native trait mutation or action damage type registration.
   criticalSelectorTest=async()=>{
@@ -185,111 +142,21 @@ assert.equal(settings.get('automaticDamageDefenses'),false);
    assert.equal(view.checkbox().checked,true);
    game.user=beforeUser;
   };
-  const fixture=selectorFixture();
-  renderSelector(fixture.app,fixture.window);
-  assert.equal(types.selectorDiagnostic().status,'legacy-action-types-hidden');
-  assert.equal(types.selectorDiagnostic().visible,0);
-  assert.equal(fixture.nativeTiles.filter(x=>x.hidden).length,24);
-  assert.equal(fixture.list.children.length,25);
-  assert.equal(fixture.other.hidden,false);
-  assert.equal(fixture.form.querySelectorAll('select').length,0);
-  assert.equal(fixture.form.querySelectorAll('[data-pf1ae-selector-panel]').length,0);
-  assert.equal(fixture.form.style.maxHeight,'calc(100dvh - 8px)');
-  assert.equal(fixture.body.style.overflowY,'auto');assert.equal(fixture.footer.style.flexShrink,'0');
-  renderSelector(fixture.app,fixture.window);
-  assert.equal(fixture.list.children.length,25);
-  const legacy=selectorFixture(['pf1ae-ability-damage-dex','slashing']);
-  renderSelector(legacy.app,legacy.window);
-  assert.equal(types.selectorDiagnostic().visible,1);
-  const old=legacy.nativeTiles.find(x=>!x.hidden);
-  assert.equal(old.getAttribute('data-id'),'pf1ae-ability-damage-dex');
-  assert.equal(old.querySelector('input').checked,true);
-  old.querySelector('input').checked=false;
-  renderSelector(legacy.app,legacy.window);
-  assert.equal(types.selectorDiagnostic().visible,0);
-  assert.equal(old.hidden,true);
-  const crit=selectorFixture(['pf1ae-ability-restore-drain-cha'],'DamageTypeSelector-Actor-a-Item-i-Action-a-damage_critParts_0_types');
-  renderSelector(crit.app,crit.window);
-  assert.equal(types.selectorDiagnostic().visible,1);
-  const unknown=selectorFixture([], 'UnrelatedSelector');
-  renderSelector(unknown.app,unknown.window);
-  assert.equal(types.selectorDiagnostic().status,'native-non-action-selector');
-  assert.equal(unknown.nativeTiles.filter(x=>x.hidden).length,0);
-  assert.equal(unknown.body.style.overflowY,'auto');
-  assert.equal(types.actionSheetDiagnostic().status,'script-only');
-  assert.equal(hooks.has('renderItemActionSheet'),false);
-  settings.set(setting,false);
-  const fresh=selectorFixture();
-  renderSelector(fresh.app,fresh.window);
-  assert.equal(types.selectorDiagnostic().status,'script-only');
-  assert.equal(fresh.nativeTiles.filter(x=>x.hidden).length,0,'no compatibility filtering when registry disabled');
-  settings.set(setting,true);
-  register(native);assert.equal(native.size,25,'idempotent native registration');
-  const id='pf1ae-ability-damage-str',drain='pf1ae-ability-drain-wis';
-  assert.equal(native.get(id).category,'misc');assert.equal(native.get(id).namespace,ns);
-  assert.equal(types.resolve(id).label,'Affaiblissement de Force');
-  assert.equal(types.resolve(drain).kind,'drain');
-  const restoreId='pf1ae-ability-restore-damage-str';
-  assert.equal(types.resolve(restoreId).operation,'restore');
-  assert.equal(types.resolve(restoreId).label,'Soins des affaiblissements — Force');
-  assert.equal(native.get(restoreId).flags.operation,'restore');
-  assert.equal(types.partition([c(2,restoreId)]).abilityComponents[0].operation,'restore');
-  assert.equal(types.resolve('fire'),null);
-  const defs=types.list();defs[0].ability='bad';assert.equal(types.resolve(id).ability,'str');
-  const part=types.partition([c(12,'piercing'),c(2,id),c(1,drain)]);
-  assert.equal(part.supported,true);assert.equal(part.hitPointComponents.length,1);
-  assert.equal(part.hitPointComponents[0].value,12);
-  assert.equal(part.abilityComponents.length,2);
-  assert.equal(part.abilityComponents[0].ability,'str');assert.equal(part.abilityComponents[1].kind,'drain');
-  assert.equal(types.partition([c(3,id,'piercing')]).reason,'mixed-ability-damage-component');
-  assert.equal(types.partition([c(-1,id)]).reason,'unverified-damage-component');
-  assert.equal(types.partition([c(1,'unknown')]).supported,false);
-  assert.equal(preview([c(2,id)]).reason,'ability-damage-requires-separate-application');
-  const qualified=new NativeRegistry(true);register(qualified);
-  assert.equal(types.resolve(ns+':'+id).nativeId,ns+':'+id);
-  assert.equal(types.partition([c(2,ns+':'+id)]).abilityComponents[0].ability,'str');
-  const collision=new NativeRegistry();collision.register('other',id,{category:'misc'});
-  register(collision);assert.equal(collision.size,1);
-  assert.equal(collision.get(id).namespace,'other');
-  assert.equal(types.diagnostic().status,'registration-failed');
-  const failed=new NativeRegistry(),registerOriginal=failed.register.bind(failed);
-  failed.register=(namespace,key,data)=>{if(key===drain)throw Error('simulated failed register');return registerOriginal(namespace,key,data)};
-  register(failed);assert.equal(failed.size,0,'rollback partial registrations');
-  ad.active=true;const conflict=new NativeRegistry();register(conflict);
-  assert.equal(conflict.size,0);assert.equal(types.diagnostic().status,'automate-damage-conflict');ad.active=false;
-  register(native);
-  // A native Apply Damage click cannot apply the combined PV + ability
-  // total in this intermediate release, including a manual dialog
-  // retaining card context, or a disabled defensive engine.
-  for(const options of [
-   opts([c(12,'piercing'),c(2,id)]),
-   opts([c(2,id)],{half:true}),
-   opts([c(12,'piercing')],{critical:[c(2,drain)]}),
-   {value:2,ratio:1,reduction:0,instances:[{types:new Set([id])}]},
-   {value:14,ratio:.5,reduction:2,dialog:true,message:opts([c(12,'piercing'),c(2,id)]).message,attackIndex:0}
-  ]){
-   assert.equal(hooks.get('pf1ApplyDamage')(actor,options),false);
-   assert.equal(options.value,0);assert.equal(options.ratio,1);assert.equal(options.reduction,0);
-   assert.equal(api.lastDiagnostic(actor).reason,'ability-damage-requires-separate-application');
-  }
-  const direct={value:7,ratio:1,reduction:0};apply(direct);assert.equal(direct.value,7);
-  const button={disabled:false,setAttribute(){},addEventListener(){},closest:()=>({dataset:{index:'0'}})};
-  const root={querySelectorAll:()=>[button]};
-  hooks.get('renderChatMessageHTML')(opts([c(2,id)]).message,root);
-  assert.equal(button.disabled,true);
-  const ordinaryButton={disabled:false};
-  hooks.get('renderChatMessageHTML')(opts([c(8,'fire')]).message,{querySelectorAll:()=>[ordinaryButton]});
-  assert.equal(ordinaryButton.disabled,false);
-  settings.set(setting,false);register(new NativeRegistry());
-  assert.equal(types.isAvailable(),false);
-  const historical=opts([c(2,ns+':'+id)]);apply(historical);
-  assert.equal(historical.value,0,'saved card protected even if registry setting is now disabled');
-  settings.set(setting,true);register(native);
-  game.i18n.lang='en';assert.equal(types.resolve(id).label,'Strength damage');game.i18n.lang='fr';
-  settings.set(setting,false);
-  // Retain a successfully registered native registry for end-to-end
-  // chat tests, but keep the world option off until those tests run.
- }
+  // Independently retained viewport scrolling; no native controls changed.
+  const form=new El('form','damage-type-selector'),window=new El('section','window-content'),
+    body=new El('section','form-body'),header=new El('header','window-header'),footer=new El('footer','form-footer');
+  form.append(header,window);window.append(body,footer);
+  const tile=new El('div','damage-type',{'data-action':'toggleDamageType','data-id':'slashing'});
+  body.append(tile);
+  const renderSelector=hooks.get('renderDamageTypeSelector');
+  const app={constructor:{name:'DamageTypeSelector'},window:{content:window},element:form};
+  renderSelector(app,window);
+  assert.equal(form.style.maxHeight,'calc(100dvh - 8px)');
+  assert.equal(body.style.overflowY,'auto');
+  assert.equal(footer.style.flexShrink,'0');
+  assert.equal(tile.hidden,false);
+  assert.equal(body.children.length,1);
+}
 
 t.eres.value=[{amount:5,types:['fire']},{amount:3,types:['fire']}];
 assert.equal(preview([c(4,'fire'),c(4,'fire')]).total,3,'highest resistance once per attack and type');
@@ -886,9 +753,8 @@ const abp=(a,operations,extra={})=>ab.preview({actor:a,operations,...extra});
 (async()=>{
  await criticalSelectorTest();
  game.user={isGM:true};
- assert.equal(settings.get('experimentalAbilityDamageTypes'),false);
- assert.equal(mod.api.damageTypes.isAvailable(),false);
- assert.equal(ab.isAvailable(),true,'script ability engine independent of legacy registry');
+ assert.equal(settings.has('experimentalAbilityDamageTypes'),false);
+ assert.equal(ab.isAvailable(),true,'script ability engine needs no damage type registry');
  const a=mkAbility();
  // Persist only explicit Boolean Actor flag, with GM permission.
  const critTarget=mkAbility();critTarget.documentName='Actor';
@@ -1006,166 +872,6 @@ const abp=(a,operations,extra={})=>ab.preview({actor:a,operations,...extra});
  const pending=applyAbility(lock,[op('str','damage',1)],'pending');
  assert.equal((await applyAbility(lock,[op('str','damage',1)],'busy')).reason,'ability-update-busy');
  await resolve();assert.equal((await pending).applied,true);
-
- // End-to-end mixed chat application: persisted exact rolls, explicit
- // adjudication, GM election, independent HP and ability receipts.
- {
-  const mixed=mod.api.mixedDamage,setting='experimentalAbilityDamageTypes';
-  settings.set(setting,true);
-  game.user={isGM:true,id:'gm1',active:true};game.users=[game.user];
-  const target=mkAbility('humanoid');
-  target.system.traits.dv={standard:[],custom:[]};
-  target.system.traits.eres={value:[],custom:''};
-  target.system.traits.dr={value:[{amount:5,types:[]}],custom:''};
-  target.hpCalls=0;
-  target.applyDamage=async function(value){
-   assert.equal(Number.isSafeInteger(value),true);
-   this.hpCalls++;this.system.attributes.hp.value-=value;return this;
-  };
-  const id='pf1ae-ability-damage-str',drain='pf1ae-ability-drain-wis';
-  const card=(idValue,parts,extra={})=>{
-   const message=opts(parts,extra).message;
-   message.id=idValue;message.uuid='ChatMessage.'+idValue;message.isContentVisible=true;
-   game.messages.set(idValue,message);return message;
-  };
-  game.messages=new Map();
-  const message=card('mixed1',[c(12,'piercing'),c(2,id),c(1,drain)],{action:melee()});
-  const args={actor:target,message,index:0,critical:false,ratio:1};
-  assert.equal(mixed.isAvailable(),true);
-  assert.equal(mixed.preview({...args,channel:'hp'}).total,7);
-  const previewAbility=mixed.preview({...args,channel:'ability'});
-  assert.equal(previewAbility.supported,true);
-  assert.equal(previewAbility.updates['system.abilities.str.damage'],2);
-  assert.equal(previewAbility.updates['system.abilities.wis.drain'],1);
-  assert.equal(target.writes,0,'preview is read-only');
-  assert.equal((await mixed.apply({...args,channel:'ability'})).reason,'mixed-damage-adjudication-required');
-  assert.equal((await mixed.apply({...args,channel:'ability',adjudicated:true})).applied,true);
-  assert.equal(target.system.abilities.str.damage,2);
-  assert.equal(target.system.abilities.wis.drain,1);
-  assert.equal(target.system.attributes.hp.value,40,'ability updates do not deduct HP directly');
-  assert.equal((await mixed.apply({...args,channel:'ability',adjudicated:true})).duplicate,true);
-  assert.equal((await mixed.apply({...args,channel:'ability',ratio:.5,adjudicated:true})).reason,'ability-request-conflict');
-  assert.equal((await mixed.apply({...args,channel:'hp',adjudicated:true})).applied,true);
-  assert.equal(target.system.attributes.hp.value,33);assert.equal(target.hpCalls,1);
-  assert.equal((await mixed.apply({...args,channel:'hp',ratio:.5,adjudicated:true})).duplicate,true);
-  assert.equal(target.hpCalls,1);
-  assert.equal(target.system.abilities.str.damage,2,'HP path cannot apply ability loss');
-  // Native UI routes the same stored components, not the combined total.
-  // Simulate exact PF1 data attributes and delegated click interception.
-  const nativeTarget=mkAbility('humanoid');
-  nativeTarget.system.traits.dv={standard:[],custom:[]};
-  nativeTarget.system.traits.eres={value:[],custom:''};
-  nativeTarget.system.traits.dr={value:[{amount:5,types:[]}],custom:''};
-  nativeTarget.hpCalls=0;
-  nativeTarget.applyDamage=target.applyDamage;
-  ctx.canvas={tokens:{controlled:[{actor:nativeTarget}]}};
-  const nativeCard=card('nativeMixed',[c(12,'piercing'),c(2,id)],{action:melee()});
-  const nativeButton=(value,ratio='1',type='normal',index='0')=>({
-   disabled:false,dataset:{action:'applyDamage',type,ratio,value:String(value)},
-   closest:()=>({dataset:{index}}),events:{},
-   setAttribute(){},addEventListener(name,fn,capture){assert.equal(capture,true);this.events[name]=fn;}
-  });
-  const click={preventDefault(){this.prevented=true;},stopImmediatePropagation(){this.stopped=true;}};
-  const button=nativeButton(14);
-  const root={querySelectorAll:()=>[button],append(){throw Error('obsolete panel appended');}};
-  hooks.get('renderChatMessageHTML')(nativeCard,root);
-  assert.equal(button.disabled,false);
-  await button.events.click(click);
-  assert.equal(click.prevented,true);assert.equal(click.stopped,true);
-  assert.equal(nativeTarget.system.attributes.hp.value,33);
-  assert.equal(nativeTarget.system.abilities.str.damage,2);
-  assert.equal(nativeTarget.hpCalls,1);
-  await button.events.click(click);
-  assert.equal(nativeTarget.hpCalls,1);assert.equal(nativeTarget.system.abilities.str.damage,2);
-  const onlyAbility=card('nativeAbility',[c(4,id)]);
-  const halfButton=nativeButton(2,'0.5');
-  hooks.get('renderChatMessageHTML')(onlyAbility,{querySelectorAll:()=>[halfButton]});
-  await halfButton.events.click(click);
-  assert.equal(nativeTarget.system.abilities.str.damage,4);
-  assert.equal(nativeTarget.hpCalls,1);
-  const badButton=nativeButton(99);
-  hooks.get('renderChatMessageHTML')(onlyAbility,{querySelectorAll:()=>[badButton]});
-  assert.equal(badButton.disabled,true);
-  const nonGM=nativeButton(4);
-  game.user={isGM:false,id:'player'};
-  hooks.get('renderChatMessageHTML')(onlyAbility,{querySelectorAll:()=>[nonGM]});
-  assert.equal(nonGM.disabled,true);game.user=game.users[0];
-  const saved=card('save1',[c(3,id),c(2,id)]);
-  const half={actor:target,message:saved,index:0,channel:'ability',ratio:.5,adjudicated:true};
-  assert.equal(mixed.preview(half).operations[0].amount,2,'half after grouping same ability');
-  assert.equal((await mixed.apply(half)).applied,true);
-  assert.equal(target.system.abilities.str.damage,4);
-  const negated=card('negated',[c(3,id)]);
-  const none={actor:target,message:negated,index:0,channel:'ability',ratio:0,adjudicated:true};
-  assert.equal((await mixed.apply(none)).applied,false);
-  assert.equal((await mixed.apply({...none,ratio:1})).reason,'ability-request-conflict');
-  const crit=card('crit',[c(10,'piercing'),c(2,id)],{critical:[c(10,'piercing'),c(1,id)],action:melee()});
-  assert.equal(mixed.preview({actor:target,message:crit,index:0,channel:'ability'}).operations[0].amount,2);
-  assert.equal(mixed.preview({actor:target,message:crit,index:0,channel:'ability',critical:true}).operations[0].amount,3,'uses evaluated extra rolls, no invented multiplier');
-  assert.equal(mixed.preview({actor:target,message:crit,index:0,channel:'hp',critical:true}).total,15);
-  (target.flags[ns]??={}).criticalDamageImmunity=true;
-  const critImmunePlan=mixed.preview({actor:target,message:crit,index:0,channel:'hp',critical:true});
-  assert.equal(critImmunePlan.total,5);
-  assert.equal(critImmunePlan.criticalIgnored,10);
-  assert.equal(mixed.preview({actor:target,message:crit,index:0,channel:'ability',critical:true}).operations[0].amount,3,'legacy ability adjudication unchanged');
-  delete target.flags[ns].criticalDamageImmunity;
-  // Restoration is independent of both damage channels and cannot
-  // multiply critical rolls or heal unlisted drain/other scores.
-  const restoreStr='pf1ae-ability-restore-damage-str',restoreWis='pf1ae-ability-restore-drain-wis';
-  target.system.abilities.str.damage=4;target.system.abilities.wis.drain=3;
-  target.system.abilities.con.damage=5;target.system.abilities.str.drain=2;
-  const restoreCard=card('restore1',[c(2,restoreStr)]);
-  const restoreArgs={actor:target,message:restoreCard,index:0,channel:'restore',adjudicated:true};
-  assert.equal(mixed.preview(restoreArgs).updates['system.abilities.str.damage'],2);
-  assert.equal(mixed.preview({...restoreArgs,critical:true}).reason,'invalid-mixed-damage-request');
-  assert.equal(mixed.preview({...restoreArgs,ratio:.5}).reason,'invalid-mixed-damage-request');
-  assert.equal(mixed.preview({...restoreArgs,channel:'ability'}).reason,'missing-ability-components');
-  const restored=await mixed.apply(restoreArgs);
-  assert.equal(restored.applied,true);assert.equal(target.system.abilities.str.damage,2);
-  assert.equal(target.system.abilities.str.drain,2);assert.equal(target.system.abilities.con.damage,5);
-  assert.equal((await mixed.apply(restoreArgs)).duplicate,true);
-  assert.equal((await mixed.apply({...restoreArgs,restoreAll:true})).reason,'ability-request-conflict');
-  const allCard=card('restoreAll',[c(1,restoreStr),c(1,restoreWis)]);
-  const allArgs={...restoreArgs,message:allCard,restoreAll:true};
-  assert.equal((await mixed.apply(allArgs)).applied,true);
-  assert.equal(target.system.abilities.str.damage,0);assert.equal(target.system.abilities.wis.drain,0);
-  assert.equal(target.system.abilities.str.drain,2);assert.equal(target.system.abilities.con.damage,5);
-  assert.equal((await mixed.apply(allArgs)).duplicate,true,'saturating full restoration receipt survives changed native loss');
-  const bothCard=card('bothLossRestore',[c(2,id),c(1,restoreStr)]);
-  assert.equal((await mixed.apply({...restoreArgs,message:bothCard,channel:'ability'})).applied,true);
-  assert.equal((await mixed.apply({...restoreArgs,message:bothCard})).applied,true);
-  assert.equal(target.system.abilities.str.damage,1);
-  target.statuses=new Set(['dead']);
-  assert.equal((await mixed.apply({...restoreArgs,message:card('deadRestore',[c(2,restoreStr)])})).reason,'restoration-dead-target');
-  target.statuses=new Set();
-  const nativeGuard=opts([c(1,restoreStr)]);apply(nativeGuard);
-  assert.equal(nativeGuard.value,0,'restoration roll is not HP damage');
-  const dead=mkAbility('undead');
-  const deadResult=await mixed.apply({actor:dead,message:saved,index:0,channel:'ability',adjudicated:true});
-  assert.equal(deadResult.supported,true);assert.equal(deadResult.rows[0].immune,true);
-  assert.equal(dead.system.abilities.str.damage,0);
-  const unknown=mkAbility();delete unknown.system.traits.type;
-  assert.equal((await mixed.apply({actor:unknown,message:saved,index:0,channel:'ability',adjudicated:true})).reason,'unverified-ability-immunity');
-  const mixedPart=card('bad',[c(3,id,'piercing')]);
-  assert.equal(mixed.preview({actor:target,message:mixedPart,index:0,channel:'ability'}).reason,'mixed-ability-damage-component');
-  const forged={...message};
-  assert.equal((await mixed.apply({...args,message:forged,channel:'ability',adjudicated:true})).reason,'invalid-mixed-card');
-  game.user={isGM:true,id:'gm2',active:true};game.users.push(game.user);
-  assert.equal((await mixed.apply({...args,channel:'ability',adjudicated:true})).reason,'mixed-damage-gm-required');
-  game.user=game.users[0];
-  const failed=card('failedHp',[c(12,'piercing'),c(2,id)],{action:melee()});
-  target.applyDamage=async()=>{target.hpCalls++;throw Error('uncertain native write');};
-  const hpArgs={actor:target,message:failed,index:0,channel:'hp',adjudicated:true};
-  assert.equal((await mixed.apply(hpArgs)).reason,'mixed-hp-application-unconfirmed');
-  const before=target.hpCalls;
-  assert.equal((await mixed.apply(hpArgs)).reason,'mixed-hp-application-unconfirmed');
-  assert.equal(target.hpCalls,before,'pending native HP write never retried');
-  settings.set(setting,false);
-  assert.equal((await mixed.apply({...args,channel:'ability',adjudicated:true})).reason,'mixed-damage-engine-disabled');
-  delete game.messages;delete game.users;
-  game.user={isGM:true};
- }
-
 
  // Per-source penalty ledger, with exact native manual field and existing
  // duration service. Each occurrence keeps its own deadline.
@@ -1318,6 +1024,6 @@ const abp=(a,operations,extra={})=>ab.preview({actor:a,operations,...extra});
   game.user={isGM:true};
  }
 
- console.log('PASS ability damage, mixed chat, source penalties and critical thresholds: native fields, immunity, independent application, stacking, expiration and receipts');
+ console.log('PASS ability damage, source penalties and critical thresholds: native fields, immunity, independent application, stacking, expiration and receipts');
 })().catch(error=>{console.error(error);process.exitCode=1;});
 console.log('PASS damage resolution: native traits, material DR, per-hit maximum RD/ER, immunity, vulnerability, ratio, conflict, manual fallback');

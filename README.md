@@ -1,8 +1,8 @@
-# PF1 Automation Engine v1.52.14
+# PF1 Automation Engine v1.53.4
 
-Sélecteur natif : les types de caractéristiques sont regroupés sous les modificateurs, avec icônes SVG locales et défilement limité à la fenêtre. Si la structure du sélecteur diffère, les entrées restent dans Divers.
+**Caractéristiques exclusivement par scripts :** le registre historique et son réglage ont été supprimés ; aucun des 24 anciens types de pertes/soins n'est ajouté aux menus PF1. Les anciennes cartes ne sont plus supportées. Les objets et scripts doivent être adaptés manuellement. Le défilement natif du sélecteur est conservé.
 
-**Restauration des caractéristiques :** douze types de soins supplémentaires, canal distinct dans le chat (montant du jet ou restauration complète des types indiqués, confirmation MJ). Le repos natif reste seul responsable de la récupération naturelle ; `restRecovery` fournit les différences avant/après sans soins supplémentaires. Validation en jeu nécessaire.
+**Restauration des caractéristiques :** via `abilityDamage` et des opérations de restauration explicites. Le repos natif reste seul responsable de la récupération naturelle ; `restRecovery` fournit les différences avant/après sans soins supplémentaires. Validation en jeu nécessaire.
 
 **Seuils critiques expérimentaux :** option mondiale désactivée par défaut, détecte les pertes critiques d’après les valeurs natives préparées, ajoute des états distincts et ne retire jamais automatiquement Mort. L’immobilité de Dextérité est un indicateur (restrictions d’action/déplacement à venir). API `abilityThresholds` ; validation en jeu nécessaire.
 
@@ -16,7 +16,7 @@ Sélecteur natif : les types de caractéristiques sont regroupés sous les modif
 
 **Dégâts physiques simultanés (v1.53.0) :** une instance contondante/perforante/tranchante conserve son montant unique et ses types complets pour les RD et immunités ; les mélanges ambigus restent à arbitrer. Voir [DAMAGE-RESOLUTION](docs/DAMAGE-RESOLUTION.md).
 
-**Caractéristiques par scripts (v1.52.21) :** utiliser `abilityDamage` pour affaiblissements, diminutions et restaurations et `abilityPenalties` pour les pénalités temporaires. Voir [recettes de caractéristiques](docs/ABILITY-SCRIPT-RECIPES.md). Le réglage des anciens types est uniquement conservé pour la compatibilité des objets et cartes déjà configurés ; aucune migration automatique. Les scripts ne nécessitent pas ce réglage.
+**Caractéristiques par scripts (v1.52.21) :** utiliser `abilityDamage` pour affaiblissements, diminutions et restaurations et `abilityPenalties` pour les pénalités temporaires. Voir [recettes de caractéristiques](docs/ABILITY-SCRIPT-RECIPES.md). Depuis 1.53.4, aucun réglage ni registre historique ; les API de scripts sont le seul chemin de traitement des caractéristiques dans PF1AE.
 
 Les affaiblissements utilisent le registre préparé natif des types de créatures de PF1 11.11, notamment les types issus des objets raciaux. Les immunités inconnues restent soumises à arbitrage manuel.
 

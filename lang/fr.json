@@ -79,10 +79,6 @@
         "Name": "Bonus de munitions PF1AE",
         "Hint": "Suspendus lorsque Roll Bonuses est actif."
       },
-      "ExperimentalAbilityDamageTypes": {
-        "Name": "Types de caractéristiques historiques (compatibilité)",
-        "Hint": "Réservé aux anciens objets et cartes configurés avec les types PF1AE. Les nouveaux types sont masqués dans les instances d’action. Ne pas désactiver avant conversion manuelle des anciens objets. Les scripts abilityDamage et abilityPenalties ne nécessitent pas ce réglage."
-      },
       "AutomaticAbilityThresholds": {
         "Name": "États automatiques aux seuils de caractéristiques (expérimental)",
         "Hint": "Détecte les affaiblissements et diminutions critiques à partir des valeurs préparées PF1. Applique une source d’inconscience ou d’immobilité distincte et l’état Mort natif si nécessaire. Requiert le routeur des états, incompatible avec Improved Conditions actif. Rechargement requis ; valider en jeu avant utilisation."
@@ -250,42 +246,6 @@
       "anchored": "Ancré",
       "immobilized": "Immobilisé",
       "slowed": "Ralenti"
-    },
-    "AbilityDamageTypes": {
-      "damage": {
-        "str": "Affaiblissement de Force",
-        "dex": "Affaiblissement de Dextérité",
-        "con": "Affaiblissement de Constitution",
-        "int": "Affaiblissement de Intelligence",
-        "wis": "Affaiblissement de Sagesse",
-        "cha": "Affaiblissement de Charisme"
-      },
-      "drain": {
-        "str": "Diminution de Force",
-        "dex": "Diminution de Dextérité",
-        "con": "Diminution de Constitution",
-        "int": "Diminution de Intelligence",
-        "wis": "Diminution de Sagesse",
-        "cha": "Diminution de Charisme"
-      },
-      "restore": {
-        "damage": {
-          "str": "Soins des affaiblissements — Force",
-          "dex": "Soins des affaiblissements — Dextérité",
-          "con": "Soins des affaiblissements — Constitution",
-          "int": "Soins des affaiblissements — Intelligence",
-          "wis": "Soins des affaiblissements — Sagesse",
-          "cha": "Soins des affaiblissements — Charisme"
-        },
-        "drain": {
-          "str": "Soins des diminutions — Force",
-          "dex": "Soins des diminutions — Dextérité",
-          "con": "Soins des diminutions — Constitution",
-          "int": "Soins des diminutions — Intelligence",
-          "wis": "Soins des diminutions — Sagesse",
-          "cha": "Soins des diminutions — Charisme"
-        }
-      }
     }
   }
 }

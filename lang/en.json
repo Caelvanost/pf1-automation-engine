@@ -79,10 +79,6 @@
         "Name": "PF1AE ammunition bonuses",
         "Hint": "Suspended while Roll Bonuses is active."
       },
-      "ExperimentalAbilityDamageTypes": {
-        "Name": "Legacy ability damage types (compatibility)",
-        "Hint": "For old items and cards configured with PF1AE types only. New types are hidden in action instances. Do not disable before manually converting old items. abilityDamage and abilityPenalties scripts do not need this setting."
-      },
       "AutomaticAbilityThresholds": {
         "Name": "Automatic critical ability states (experimental)",
         "Hint": "Detects critical ability damage and drain from prepared PF1 scores. Applies separate unconscious or immobilized sources and native Dead as needed. Requires the condition router, incompatible with active Improved Conditions. Reload required; validate in play before use."
@@ -250,42 +246,6 @@
       "anchored": "Anchored",
       "immobilized": "Immobilized",
       "slowed": "Slowed"
-    },
-    "AbilityDamageTypes": {
-      "damage": {
-        "str": "Strength damage",
-        "dex": "Dexterity damage",
-        "con": "Constitution damage",
-        "int": "Intelligence damage",
-        "wis": "Wisdom damage",
-        "cha": "Charisma damage"
-      },
-      "drain": {
-        "str": "Strength drain",
-        "dex": "Dexterity drain",
-        "con": "Constitution drain",
-        "int": "Intelligence drain",
-        "wis": "Wisdom drain",
-        "cha": "Charisma drain"
-      },
-      "restore": {
-        "damage": {
-          "str": "Restore Strength damage",
-          "dex": "Restore Dexterity damage",
-          "con": "Restore Constitution damage",
-          "int": "Restore Intelligence damage",
-          "wis": "Restore Wisdom damage",
-          "cha": "Restore Charisma damage"
-        },
-        "drain": {
-          "str": "Restore Strength drain",
-          "dex": "Restore Dexterity drain",
-          "con": "Restore Constitution drain",
-          "int": "Restore Intelligence drain",
-          "wis": "Restore Wisdom drain",
-          "cha": "Restore Charisma drain"
-        }
-      }
     }
   }
 }

@@ -1,6 +1,6 @@
 # Roadmap — PF1 Automation Engine
 
-**Révision : 1 décembre 2026 — référence v1.53.3 (publication à vérifier)**
+**Révision : 1 décembre 2026 — référence v1.53.4 (publication à vérifier)**
 
 Ce document est la référence de planification du projet. Les numéros de versions à venir sont prévisionnels ; les correctifs peuvent les décaler. Le [CHANGELOG](CHANGELOG.md) décrit les changements effectivement livrés, le [README](README.md) l'utilisation du module.
 
@@ -86,7 +86,7 @@ Le cahier de tests A à K (106 scénarios) couvre les versions 1.51.x et 1.52.0.
 - [ ] Séparer les pertes de caractéristiques des pertes de PV ; assurer l'application asynchrone fiable, les permissions et la prévention des doublons.
 - [ ] Développer les durées, sources, immunités et récupérations sans dupliquer les calculs natifs.
 
-Versions 1.52.15 à 1.52.20 : itérations expérimentales du sélecteur et de l'application native des types historiques. En 1.52.21, retrait de cette interface pour les nouvelles configurations ; compatibilité historique maintenue. Les mécanismes de caractéristiques sont exposés par API et scripts. Les recettes spécifiques (poisons, sorts, capacités) sont reportées et ne conditionnent pas le passage en 1.53. Les validations I/J/K, les seuils et le repos restent à vérifier ; aucune validation supplémentaire n'est revendiquée. Voir [DAMAGE-RESOLUTION](docs/DAMAGE-RESOLUTION.md).
+Versions 1.52.15 à 1.52.20 : itérations expérimentales du sélecteur et de l'application native des types historiques. En 1.52.21, retrait de cette interface pour les nouvelles configurations ; compatibilité historique maintenue jusqu'à 1.53.3, puis supprimée en 1.53.4. Les mécanismes de caractéristiques sont exposés par API et scripts. Les recettes spécifiques (poisons, sorts, capacités) sont reportées et ne conditionnent pas le passage en 1.53. Les validations I/J/K, les seuils et le repos restent à vérifier ; aucune validation supplémentaire n'est revendiquée. Voir [DAMAGE-RESOLUTION](docs/DAMAGE-RESOLUTION.md).
 
 ### Validation réelle des munitions — 9/9
 
@@ -141,7 +141,11 @@ Défense explicite sur Actor `criticalDamageImmunity` et API MJ. Le moteur conse
 
 ### Sous-jalon 1.53.3 — Configuration de l'immunité aux critiques
 
-Case indépendante du formulaire natif, dans le menu des immunités aux dégâts d'un Actor ; réutilisation du flag historique et de l'API MJ, enregistrement immédiat. Rendu simulé, vérification en jeu requise. Létal/non létal décalé à 1.53.4.
+Case indépendante du formulaire natif, dans le menu des immunités aux dégâts d'un Actor ; réutilisation du flag historique et de l'API MJ, enregistrement immédiat. Rendu simulé, vérification en jeu requise. Létal/non létal décalé à 1.53.5.
+
+### Sous-jalon 1.53.4 — Retrait du registre historique
+
+Les types de caractéristiques ne sont plus enregistrés, même avec une ancienne préférence de monde. Suppression du réglage, des icônes et des chemins de traitement des anciennes cartes. Les API génériques de caractéristiques et les défenses actuelles sont conservées. Aucun objet ancien à maintenir selon le MJ ; aucune migration PF1AE prévue. Validation de l'absence des entrées en jeu à effectuer.
 
 ### Périmètre
 
@@ -337,6 +341,8 @@ Les données historiques ne seront pas supprimées automatiquement. Les flags d'
 Architecture cible : PF1AE rassemble dégâts, bonus, conditions, événements, effets et API/scripts ; les modules spécialisés demeurent indépendants. La version 2.0 est un objectif de stabilité après validation réelle, pas une échéance annoncée.
 
 ## 13. Principes permanents
+
+- **Pas de rétrocompatibilité avec les anciennes versions de PF1AE par défaut.** Privilégier une architecture propre ; retirer les réglages, API, types et chemins devenus obsolètes, sans conserver de couches de compatibilité ni écrire de migration PF1AE sauf demande explicite. Le MJ adaptera manuellement les anciens objets/scripts. Ne pas effacer de données de monde automatiquement. Cette règle ne supprime pas les exigences de compatibilité avec Foundry/PF1 ou les intégrations/imports de modules tiers prévues dans cette roadmap.
 
 - Pathfinder 1re édition : s'appuyer sur les règles officielles et la documentation française ; distinguer règles, conventions techniques et exceptions.
 - Foundry VTT 13 / PF1 11.11 : vérifier les API, hooks et modèles natifs avant d'ajouter un adaptateur. Si les données sont insuffisantes, signaler la limite et demander un arbitrage plutôt que deviner.

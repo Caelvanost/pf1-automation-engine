@@ -1,3 +1,11 @@
+# 1.53.4 — Suppression du registre historique des caractéristiques
+
+- Supprime complètement les 24 types historiques de pertes/soins de caractéristiques, le réglage de compatibilité, les icônes et leurs libellés, les API `damageTypes` et `mixedDamage` ainsi que l'interception de leurs anciennes cartes. Ils ne sont plus enregistrés dans PF1 : disparaissent de tous les sélecteurs natifs (dégâts, immunités et autres) après rechargement. Le défilement natif indépendant est conservé.
+- Les API génériques `abilityDamage`, `abilityPenalties`, `abilityThresholds`, les services de durée et de récupération restent inchangés. Les immunités à la précision et aux critiques, dont la case 1.53.3, sont conservées. Aucun changement du calcul des PV.
+- Politique de développement : pas de rétrocompatibilité ni migration des anciennes configurations PF1AE par défaut ; le MJ met à jour ses objets. Ne pas supprimer de données de monde automatiquement. Les anciennes cartes de caractéristiques ne sont plus prises en charge : ne pas appliquer leurs totaux aux PV. Les migrations/imports de modules tiers planifiés restent distincts.
+- Retire les tests propres au registre et aux cartes mixtes historiques ; conserve les régressions des API génériques, du moteur PV et du sélecteur critique. Ajoute assertions d'absence de registre, réglage, anciens hooks/API et icônes dans le ZIP.
+- Tests en jeu requis après mise à jour et rechargement complet. Le chantier létal/non létal est décalé à 1.53.5.
+
 # 1.53.3 — Case d'immunité aux coups critiques dans le sélecteur natif
 
 - Ajoute une case « Immunité aux coups critiques » au sélecteur natif des immunités de dégâts du personnage/PNJ (ActorTraitSelector, chemin exact di). Utilise le même flag persistant `criticalDamageImmunity` et la même API MJ que la v1.53.2. Les immunités configurées par script restent cochées.

@@ -177,132 +177,6 @@ function drEntries(trait){
 }
 const drFloor=n=>Math.floor(n+Number.EPSILON*Math.max(1,Math.abs(n))*4);
 
- // Ability damage/drain is a different destination, not HP damage.
- // Native IDs use a reserved module-specific raw key. Discover the
- // registry's actual key rather than assuming a namespace separator.
- const DR_TYPE_SETTING="experimentalAbilityDamageTypes";
- const DR_TYPE_DEFS=new Map();
- for(const [ability,fr,en] of [["str","Force","Strength"],["dex","Dextérité","Dexterity"],["con","Constitution","Constitution"],["int","Intelligence","Intelligence"],["wis","Sagesse","Wisdom"],["cha","Charisme","Charisma"]]){
-  for(const kind of ["damage","drain"]){
-   const id="pf1ae-ability-"+kind+"-"+ability;
-   DR_TYPE_DEFS.set(id,Object.freeze({id,ability,kind,operation:"inflict",
-    key:"PF1AE.AbilityDamageTypes."+kind+"."+ability,
-    fr:(kind==="damage"?"Affaiblissement de ":"Diminution de ")+fr,
-    en:en+(kind==="damage"?" damage":" drain")}));
-   const restoreId="pf1ae-ability-restore-"+kind+"-"+ability;
-   DR_TYPE_DEFS.set(restoreId,Object.freeze({id:restoreId,ability,kind,operation:"restore",
-    key:"PF1AE.AbilityDamageTypes.restore."+kind+"."+ability,
-    fr:(kind==="damage"?"Soins des affaiblissements — ":"Soins des diminutions — ")+fr,
-    en:"Restore "+en+(kind==="damage"?" damage":" drain")}));
-  }
- }
- const DR_TYPE_NATIVE_KEYS=new Map(),DR_TYPE_BUTTONS=new WeakSet();
- let DR_TYPE_SETTING_REGISTERED=false,DR_TYPE_STATUS={status:"waiting-for-registry",registered:0};
- function drRegisterTypeSetting(){
-  if(DR_TYPE_SETTING_REGISTERED)return;
-  game.settings.register(DR_NS,DR_TYPE_SETTING,{scope:"world",config:true,restricted:true,
-   type:Boolean,default:false,requiresReload:true,
-   name:"PF1AE.Settings.ExperimentalAbilityDamageTypes.Name",
-   hint:"PF1AE.Settings.ExperimentalAbilityDamageTypes.Hint"});
-  DR_TYPE_SETTING_REGISTERED=true;
- }
- function drTypeEnabled(){
-  try{return game.settings.get(DR_NS,DR_TYPE_SETTING)===true;}catch(_){return false;}
- }
- function drNativeTypeEntry(reg,id){
-  const matches=[...reg.entries()].filter(([key,entry])=>
-   entry?.namespace===DR_NS&&(entry._id===id||entry.id===id||key===id));
-  if(matches.length>1)throw Error("Duplicate native ability damage ID: "+id);
-  return matches[0]??null;
- }
- function drRegisterAbilityTypes(reg){
-  const added=[];
-  try{
-   drRegisterTypeSetting();
-   if(game.release?.generation!==13||game.system?.id!=="pf1"||game.system?.version!=="11.11"||
-      !game.modules.get(DR_NS)?.active){
-    DR_TYPE_STATUS={status:"unsupported-system",registered:0};return;
-   }
-   if(!drTypeEnabled()){DR_TYPE_STATUS={status:"disabled",registered:0};return;}
-   if(game.modules.get(DR_AD)?.active){
-    DR_TYPE_STATUS={status:"automate-damage-conflict",registered:0};return;
-   }
-   if(typeof reg?.register!=="function"||typeof reg?.unregister!=="function"||
-      typeof reg?.entries!=="function"||typeof reg?.get!=="function")
-    throw Error("Native damage type registry contract unavailable");
-   // Preflight collisions. Never overwrite another module or PF1 type.
-   for(const id of DR_TYPE_DEFS.keys()){
-    const current=reg.get(id);
-    if(current&&current.namespace!==DR_NS)throw Error("Damage type ID already in use: "+id);
-   }
-   const resolved=new Map();
-   for(const def of DR_TYPE_DEFS.values()){
-    let found=drNativeTypeEntry(reg,def.id);
-    if(!found){
-     reg.register(DR_NS,def.id,{name:def.key,category:"misc",img:drAbilityIcon(def),
-      color:def.operation==="restore"?"#43846a":def.kind==="damage"?"#a86b32":"#79558e",
-      flags:{ability:def.ability,kind:def.kind,operation:def.operation,destination:"ability"}});
-     added.push(def.id);
-     found=drNativeTypeEntry(reg,def.id);
-    }
-    if(!found||typeof found[0]!=="string"||reg.get(found[0])!==found[1]||
-       found[1].category!=="misc"||found[1].flags?.destination!=="ability"||
-       found[1].flags?.ability!==def.ability||found[1].flags?.kind!==def.kind||
-       (found[1].flags?.operation??"inflict")!==def.operation)
-     throw Error("Native damage type registration not verified: "+def.id);
-    resolved.set(found[0],def.id);
-   }
-   DR_TYPE_NATIVE_KEYS.clear();
-   for(const [key,id] of resolved)DR_TYPE_NATIVE_KEYS.set(key,id);
-   DR_TYPE_STATUS={status:"registered",registered:resolved.size};
-  }catch(error){
-   // Roll back only entries added by this attempt. Preserve all prior
-   // native/third-party entries; don't try to repair or overwrite them.
-   for(const id of added.reverse())try{reg.unregister(DR_NS,id);}catch(rollback){
-    console.error("[PF1AE][Damage types] Rollback failed",id,rollback);
-   }
-   DR_TYPE_STATUS={status:"registration-failed",registered:0,reason:String(error?.message??error)};
-   console.warn("[PF1AE][Damage types]",DR_TYPE_STATUS.reason);
-  }
- }
- // Register at the same native lifecycle boundary as PF1 conditions.
- // No live registry mutation after the system's own preparation.
- Hooks.on("pf1RegisterDamageTypes",drRegisterAbilityTypes);
- function drAbilityDefinition(id){
-  if(typeof id!=="string")return null;
-  let raw=DR_TYPE_NATIVE_KEYS.get(id)??id;
-  // Recognize our reserved raw IDs even if the experimental setting was
-  // switched off after a card was saved. No label matching or inference.
-  if(!DR_TYPE_DEFS.has(raw)){
-   for(const separator of [".",":","/","#"]){
-    const prefix=DR_NS+separator;
-    if(id.startsWith(prefix)&&DR_TYPE_DEFS.has(id.slice(prefix.length))){
-     raw=id.slice(prefix.length);break;
-    }
-   }
-  }
-  return DR_TYPE_DEFS.get(raw)??null;
- }
-
- // Legacy native IDs retain their original icon and data definition.
- function drAbilityIcon(def){return "modules/"+DR_NS+"/icons/ability-types/"+def.id+".svg";}
- let DR_SELECTOR_LAST=null;
- function drSelectorType(node){
-  if(!node)return null;
-  for(const a of ["data-type","data-damage-type","data-id","data-value","value","name"]){
-   const value=node.getAttribute?.(a);
-   const def=drAbilityDefinition(value);
-   if(def)return def;
-  }
-  // Native PF1 displays registered image paths in the tile. Match only
-  // our exact bundled filenames, not labels or arbitrary damage types.
-  const img=node.matches?.("img")?node:node.querySelector?.("img");
-  const path=img?.getAttribute?.("src")??"";
-  const prefix="modules/"+DR_NS+"/icons/ability-types/";
-  if(path.startsWith(prefix)&&path.endsWith(".svg"))
-   return DR_TYPE_DEFS.get(path.slice(prefix.length,-4))??null;
-  return null;
- }
  // Only the native selector form scrolls: the header and submit footer
  // are separate siblings of .form-body in the reported PF1 11.11 markup.
  function drSelectorScroll(app,form){
@@ -326,174 +200,24 @@ const drFloor=n=>Math.floor(n+Number.EPSILON*Math.max(1,Math.abs(n))*4);
   }
   return true;
  }
- // Legacy compatibility only. The experimental setting keeps existing
- // registry keys valid, but newly configured action rows cannot select
- // these types. Previously checked controls remain native and removable.
- // No action sheet observer, synthetic toggle, or direct Item update.
- function drSelectorLayout(app,html){
+// Keep only the independently requested native viewport scrolling.
+function drRenderSelector(app,html){
+ try{
   if(game.release?.generation!==13||game.system?.id!=="pf1"||game.system?.version!=="11.11"||
      !game.modules.get(DR_NS)?.active||game.settings.get(DR_NS,"genericEnabled")!==true)return;
   const cls=globalThis.pf1?.applications?.DamageTypeSelector;
   if(!(typeof cls==="function"&&app instanceof cls)&&app?.constructor?.name!=="DamageTypeSelector")return;
   const roots=[app.window?.content,html,app.element].map(x=>x?.querySelector?x:x?.[0]).filter(x=>x?.querySelector);
-  const root=roots.find(x=>x.querySelector('[data-action="toggleDamageType"]'));
-  if(!root){DR_SELECTOR_LAST={status:"native-controls-not-found"};return;}
-  const form=root.matches?.("form")?root:root.closest?.("form");
-  const scrollable=drSelectorScroll(app,form),formId=form?.id??"";
-  if(!drTypeEnabled()||DR_TYPE_STATUS.status!=="registered"){
-   DR_SELECTOR_LAST={status:"script-only",scrollable};return;
-  }
-  // Exact native action selector shape observed in PF1 11.11; never
-  // filter selectors for actor immunities or other system properties.
-  if(!/^DamageTypeSelector-.+-damage_(?:parts|critParts)_\d+_types$/.test(formId)){
-   DR_SELECTOR_LAST={status:"native-non-action-selector",scrollable};return;
-  }
-  const tiles=[];
-  for(const tile of root.querySelectorAll('[data-action="toggleDamageType"]')){
-   const id=tile.getAttribute("data-id"),def=drAbilityDefinition(id);
-   if(!def)continue;
-   const checkbox=tile.querySelector('input[type="checkbox"]');
-   if(typeof checkbox?.checked!=="boolean"){
-    DR_SELECTOR_LAST={status:"legacy-checkbox-unverified",scrollable};return;
-   }
-   tiles.push({tile,checkbox,id});
-  }
-  if(new Set(tiles.map(t=>t.id)).size!==tiles.length){
-   DR_SELECTOR_LAST={status:"legacy-ambiguous-tiles",scrollable};return;
-  }
-  const selected=[];
-  for(const {tile,checkbox,id} of tiles){
-   if(checkbox.checked){
-    selected.push(id);tile.hidden=false;
-    if(tile.getAttribute("data-pf1ae-legacy-hidden")==="true"){
-     tile.style.display="";tile.removeAttribute?.("data-pf1ae-legacy-hidden");
-    }
-   }else{
-    tile.hidden=true;tile.style.display="none";tile.setAttribute("data-pf1ae-legacy-hidden","true");
-   }
-  }
-  DR_SELECTOR_LAST={status:"legacy-action-types-hidden",scrollable,count:tiles.length,visible:selected.length,selected};
- }
- function drRenderSelector(app,html){
-  try{drSelectorLayout(app,html);}catch(error){
-   DR_SELECTOR_LAST={status:"render-error",reason:String(error?.message??error)};
-   console.warn("[PF1AE][Damage selector]",error);
-  }
- }
-
- function drTypeInfo(def){
-  const nativeId=[...DR_TYPE_NATIVE_KEYS].find(([,id])=>id===def.id)?.[0]??null;
-  const label=game.i18n?.localize?.(def.key);
-  return {id:def.id,nativeId,ability:def.ability,kind:def.kind,operation:def.operation,
-   label:typeof label==="string"&&label!==def.key?label:drText(def.fr,def.en),
-   img:drAbilityIcon(def),
-   registered:DR_TYPE_STATUS.status==="registered"&&nativeId!==null};
- }
- // Pure partition of evaluated components, without rolling, targeting,
- // save resolution, critical multiplication, or writing to documents.
- // Reject a single mixed ability/HP part or any ambiguous damage type.
- function drPartitionTypes(components){
-  if(!Array.isArray(components)||!components.length||components.length>500)
-   return drFail("missing-typed-damage");
-  const hitPointComponents=[],abilityComponents=[];
-  try{
-   for(const component of components){
-    const value=component?.value??component?.amount;
-    const types=drArray(component?.types??component?.damageType?.types??component?.damageType);
-    if(!Number.isSafeInteger(value)||value<0||!types?.length||types.some(id=>typeof id!=="string"))
-     return drFail("unverified-damage-component");
-    const unique=[...new Set(types)],ability=unique.filter(id=>drAbilityDefinition(id));
-    if(ability.length){
-     if(unique.length!==1)return drFail("mixed-ability-damage-component");
-     const def=drAbilityDefinition(ability[0]);
-     abilityComponents.push({value,typeId:ability[0],ability:def.ability,kind:def.kind,operation:def.operation});
-    }else{
-     drComponents([{value,types:unique}]);
-     hitPointComponents.push({value,types:unique});
-    }
-   }
-   return {supported:true,hitPointComponents,abilityComponents};
-  }catch(error){return drFail(String(error?.message??error));}
- }
- const drHasAbilityPart=part=>(drArray(part?.types??part?.damageType?.types??part?.damageType)??[])
-  .some(id=>drAbilityDefinition(id)!==null);
- function drHasAbilityCard(message,index){
-  try{
-   const attacks=drArray(message?.systemRolls?.attacks);
-   if(!attacks)return false;
-   // If the caller did not preserve the attack index, protect the whole
-   // card. Include critical parts as well: v1.52.9 cannot split the attack.
-   const rows=Number.isSafeInteger(index)&&index>=0&&index<attacks.length?[attacks[index]]:attacks;
-   return rows.some(attack=>[...(drArray(attack?.damage)??[]),...(drArray(attack?.critDamage)??[])]
-    .some(drHasAbilityPart));
-  }catch(_){return false;}
- }
- function drGuardAbilityHP(actor,options){
-  if(!options)return false;
-  let message=options.message;
-  if(!message&&typeof options.reference==="string"&&options.reference.startsWith("ChatMessage.")){
-   const id=options.reference.slice("ChatMessage.".length);
-   const candidate=game.messages?.get?.(id);
-   if(candidate?.uuid===options.reference)message=candidate;
-  }
-  if(!(drArray(options.instances)??[]).some(drHasAbilityPart)&&!drHasAbilityPart(options)&&
-     !drHasAbilityCard(message,options.attackIndex))return false;
-  // Even the manual-dialog/disabled-automation paths must never convert
-  // identified ability loss into a health delta. Separate chat controls
-  // apply verified components without going through this combined total.
-  options.value=0;options.ratio=1;options.reduction=0;
-  drRemember(actor,drFail("ability-damage-requires-separate-application"));
-  globalThis.ui?.notifications?.warn?.(drText(
-   "Dégâts de caractéristiques : utilise le bouton natif de la carte. N’applique pas le total aux PV.",
-   "Ability damage: use the native card button. Do not apply the total to HP."));
-  return true;
- }
- // Bind the existing native buttons only. The Actor.applyDamage hook
- // continues to refuse any unsplit ability total from other entry points.
- function drRenderAbilityGuard(message,html){
-  if(!drHasAbilityCard(message))return;
-  const root=html?.[0]??html;
-  if(!root?.querySelectorAll)return;
-  for(const button of root.querySelectorAll('[data-action="applyDamage"]')){
-   const rawIndex=button.closest?.("[data-index]")?.dataset?.index;
-   const attacks=drArray(message.systemRolls?.attacks);
-   const index=typeof rawIndex==="string"&&/^\d+$/.test(rawIndex)?Number(rawIndex):
-    rawIndex==null&&attacks?.length===1?0:undefined;
-   if(!drHasAbilityCard(message,index))continue;
-   const plan=drNativeButtonPlan(message,button,index);
-   const enabled=drChatAvailable()&&drChatLeader()&&drChatMessage(message)&&plan.supported;
-   if(!enabled){
-    if("disabled" in button)button.disabled=true;
-    button.setAttribute?.("aria-disabled","true");
-    button.title=drText("PF1AE : application native non vérifiée ou MJ non disponible.","PF1AE: native application unverified or GM unavailable.");
-   }else{
-    button.title=drText("PF1AE : application séparée des PV et caractéristiques.","PF1AE: apply HP and ability components separately.");
-   }
-   if(DR_TYPE_BUTTONS.has(button))continue;
-   DR_TYPE_BUTTONS.add(button);
-   const block=event=>{
-    event.preventDefault?.();event.stopImmediatePropagation?.();
-   };
-   button.addEventListener?.("click",event=>{
-    block(event);
-    if(!enabled||button.disabled)return;
-    return drNativeButtonApply(message,button,index);
-   },true);
-   // The native manual combined-damage dialog cannot distinguish the
-   // destinations. Never let a right-click bypass the ability guard.
-   button.addEventListener?.("contextmenu",event=>{
-    block(event);
-    globalThis.ui?.notifications?.warn?.(drText("Utilise le bouton natif de dégâts entiers ou réduits pour cette carte.","Use the native full or reduced damage button for this card."));
-   },true);
-  }
- }
+  const form=roots.map(r=>r.matches?.("form.damage-type-selector")?r:r.closest?.("form.damage-type-selector")??r.querySelector("form.damage-type-selector")).find(Boolean);
+  if(form)drSelectorScroll(app,form);
+ }catch(error){console.warn("[PF1AE][Damage selector]",error);}
+}
 
 function drComponents(input){
  if(!Array.isArray(input)||!input.length||input.length>500)throw Error("missing-typed-damage");
  return input.map(x=>{
   const amount=x?.value??x?.amount,types=drArray(x?.types??x?.damageType);
   if(!Number.isSafeInteger(amount)||amount<0||!types)throw Error("unverified-damage-component");
-  if(types.some(id=>drAbilityDefinition(id)))throw Error("ability-damage-requires-separate-application");
   const tags=[...new Set(types.filter(t=>DR_TAGS.has(t)))];
   const ids=[...new Set(types.filter(t=>!DR_TAGS.has(t)))].sort();
   // PF1 weapons can deal several physical types simultaneously.
@@ -1143,9 +867,6 @@ function drCardComponents(options){
  });
 }
 function drOnApply(actor,options){
- // Independent of the optional HP-defense setting and its dialog bypass.
- // Recognizable ability components must not be handled by native HP logic.
- if(drGuardAbilityHP(actor,options))return false;
  if(!drAvailable()||!options||DR_SEEN.has(options))return;
  // Native dialog already computes its own adjustments. Healing, direct
  // HP changes, bleed/agonies and explicit manual reductions stay native.
@@ -1287,7 +1008,7 @@ function abImmunity(actor,op){
   d.value>0&&d.value*APN_UNITS[d.unit]<=31536000;
  const apnSeconds=d=>d.value*APN_UNITS[d.unit];
  const apnTimer=id=>typeof id==="string"&&/^ability-penalty:[a-zA-Z0-9_-]{1,80}$/.test(id);
- const apnAvailable=()=>drAvailable()&&drChatLeader()&&
+ const apnAvailable=()=>drAvailable()&&drLeader()&&
   game.modules.get(DR_NS)?.api?.duration?.isAvailable?.()===true;
  function apnState(actor){
   const value=actor.getFlag?.(DR_NS,APN_FLAG)??actor.flags?.[DR_NS]?.[APN_FLAG];
@@ -1409,7 +1130,7 @@ function abImmunity(actor,op){
  async function apnRemove({actor,id,timerId=null,fromTimer=false}={}){
   // Existing effects must be able to expire when the optional HP-defense
   // switch is disabled. The duration manager still enforces elected GM.
-  if(!drChatLeader()||!apnTarget(actor)||typeof actor.update!=="function"||!apnId(id))
+  if(!drLeader()||!apnTarget(actor)||typeof actor.update!=="function"||!apnId(id))
    return drFail("penalty-gm-required");
   if(AB_BUSY.has(actor.uuid))return drFail("ability-update-busy");
   AB_BUSY.add(actor.uuid);
@@ -1453,7 +1174,7 @@ function abImmunity(actor,op){
  // Explicit GM recovery after a sheet edit. No guessing whether the edit
  // was a new baseline or an intended replacement of the combined total.
  async function apnRebase({actor,ability,baseline,confirmed=false}={}){
-  if(!drChatLeader()||!apnTarget(actor)||!AB_KEYS.has(ability)||!abInt(baseline)||confirmed!==true)
+  if(!drLeader()||!apnTarget(actor)||!AB_KEYS.has(ability)||!abInt(baseline)||confirmed!==true)
    return drFail("invalid-penalty-rebase");
   if(AB_BUSY.has(actor.uuid))return drFail("ability-update-busy");
   AB_BUSY.add(actor.uuid);
@@ -1542,261 +1263,13 @@ async function abApply({actor,operations,requestId,confirmUnknownImmunity=false}
  }finally{AB_BUSY.delete(actor.uuid);}
 }
 
- // Explicit mixed-card resolution. Never infer a successful attack or
- // saving throw from the presence of a damage roll. A GM adjudicates each
- // channel separately and the native Actor method commits HP only.
- const DR_CHAT_HP="abilityChatHpReceipts",DR_CHAT_BUSY=new Set();
- const drChatAvailable=()=>drAvailable()&&drTypeEnabled()&&DR_TYPE_STATUS.status==="registered";
- function drChatLeader(){
+ // Elect one active GM for the duration/threshold services.
+ function drLeader(){
   if(game.user?.isGM!==true)return false;
   const users=drArray(game.users);
   if(!users)return false;
   return users.filter(u=>u?.isGM&&u.active&&typeof u.id==="string")
    .sort((a,b)=>a.id.localeCompare(b.id))[0]?.id===game.user.id;
- }
- function drChatMessage(message){
-  return typeof message?.id==="string"&&/^[a-zA-Z0-9_-]{1,80}$/.test(message.id)&&
-   message.uuid==="ChatMessage."+message.id&&message.isContentVisible!==false&&
-   game.messages?.get?.(message.id)===message;
- }
- function drChatParts(message,index,critical=false){
-  const attacks=drArray(message?.systemRolls?.attacks);
-  if(!Number.isSafeInteger(index)||index<0||!attacks||index>=attacks.length||
-     !drHasAbilityCard(message,index))return drFail("invalid-mixed-attack");
-  const attack=attacks[index],normal=drArray(attack?.damage),extra=drArray(attack?.critDamage);
-  if(!normal||normal.length===0||critical&&(!extra||extra.length===0))
-   return drFail("missing-native-card-rolls");
-  const rows=[...normal,...(critical?extra:[])];
-  if(rows.length>500)return drFail("unverified-damage-component");
-  return drPartitionTypes(rows.map(roll=>({value:roll?.total,types:roll?.damageType?.types})));
- }
- function drChatPlan({actor,message,index,channel,critical=false,ratio=1,restoreAll=false}={}){
-  if(!actor?.uuid||typeof critical!=="boolean"||typeof restoreAll!=="boolean"||
-     !["hp","ability","restore"].includes(channel)||![0,0.5,1].includes(ratio)||
-     channel==="hp"&&ratio===0||channel!=="restore"&&restoreAll||
-     channel==="restore"&&(critical||ratio!==1))return drFail("invalid-mixed-damage-request");
-  if(channel==="restore"&&actor.statuses?.has?.("dead"))
-   return drFail("restoration-dead-target");
-  // Legacy mixed-card HP channel shares the critical defense; ability
-  // losses and their explicit adjudication remain independent.
-  const targetKind=drTargetKind(actor);
-  const criticalImmune=channel==="hp"&&(targetKind==="object"||drCriticalImmune(actor));
-  const effectiveCritical=critical&&!criticalImmune;
-  let criticalIgnored=0;
-  if(critical&&criticalImmune&&targetKind!=="object"){
-   const full=drChatParts(message,index,true);
-   if(!full.supported)return full;
-   const source=drSnapshotForCard({message,attackIndex:index});
-   if(source.state!=="captured"||source.profile.criticalExtrasReview!==false)
-    return drFail("critical-extras-require-review");
-   const normal=drChatParts(message,index,false);
-   if(!normal.supported)return normal;
-   criticalIgnored=full.hitPointComponents.reduce((n,r)=>n+r.value,0)-
-    normal.hitPointComponents.reduce((n,r)=>n+r.value,0);
-  }
-  const parts=drChatParts(message,index,effectiveCritical);
-  if(!parts.supported)return parts;
-  if(channel!=="hp"){
-   const operation=channel==="restore"?"restore":"inflict";
-   const components=parts.abilityComponents.filter(p=>p.operation===operation);
-   if(!components.length)return drFail("missing-ability-components");
-   const grouped=new Map();
-   for(const p of components){
-    const key=p.ability+"."+p.kind,prior=grouped.get(key);
-    const amount=(prior?.amount??0)+p.value;
-    if(!Number.isSafeInteger(amount))return drFail("invalid-ability-result");
-    grouped.set(key,{ability:p.ability,kind:p.kind,operation,amount});
-   }
-   // Explicit "restore all" is limited to the types present in the
-   // evaluated normal card. A stable saturating amount makes the
-   // receipt independent of current loss, including retries after F5.
-   const operations=[...grouped.values()].map(op=>({...op,
-    amount:restoreAll?Number.MAX_SAFE_INTEGER:Math.floor(op.amount*ratio)}));
-   return {supported:true,channel,index,critical:effectiveCritical,ratio,restoreAll,operations,
-    raw:components.reduce((sum,p)=>sum+p.value,0)};
-  }
-  if(!parts.hitPointComponents.length)return drFail("missing-hp-components");
-  // The card's combined total is not an HP total. Reuse the saved
-  // attack provenance and existing defenses engine only on HP parts.
-  const saved=drSnapshotForCard({message,attackIndex:index});
-  if(saved.state!=="captured")return drFail("damage-source-snapshot-"+saved.state);
-  if(game.settings.get("pf1","healthConfig")?.getActorConfig?.(actor)?.rules?.useWoundsAndVigor)
-   return drFail("unsupported-mixed-health-rules");
-  const result=drPreview({actor,components:parts.hitPointComponents,ratio,...saved.profile,
-   targetKind:drTargetKind(actor),asNonlethal:false});
-  return result.supported?{...result,channel,index,critical:effectiveCritical,criticalImmune,criticalIgnored,ratio}:result;
- }
- function drChatPreview(args={}){
-  const result=drChatPlan(args);
-  if(!result.supported||result.channel==="hp")return result;
-  const preview=abPreview({actor:args.actor,operations:result.operations});
-  return preview.supported?{...result,rows:preview.rows,updates:preview.updates}:preview;
- }
- function drChatHpReceipts(actor){
-  const rows=actor.getFlag?.(DR_NS,DR_CHAT_HP)??actor.flags?.[DR_NS]?.[DR_CHAT_HP];
-  if(rows==null)return [];
-  if(!Array.isArray(rows)||rows.length>64||new Set(rows.map(r=>r?.id)).size!==rows.length||
-     rows.some(r=>!r||!drShortId(r.id)||!["pending","applied"].includes(r.state)||
-      !Number.isSafeInteger(r.amount)||r.amount<0))return null;
-  return rows;
- }
- async function drChatApply({actor,message,index,channel,critical=false,ratio=1,restoreAll=false,adjudicated=false}={}){
-  if(!drChatAvailable())return drFail("mixed-damage-engine-disabled");
-  if(!drChatLeader()||!actor?.uuid||typeof actor.update!=="function")
-   return drFail("mixed-damage-gm-required");
-  if(adjudicated!==true)return drFail("mixed-damage-adjudication-required");
-  if(!drChatMessage(message))return drFail("invalid-mixed-card");
-  const plan=drChatPlan({actor,message,index,channel,critical,ratio,restoreAll});
-  if(!plan.supported)return plan;
-  const id="chat:"+message.id+":"+index;
-  if(channel!=="hp"){
-   // Preserve the existing loss-channel IDs and keep restoration
-   // independent. The receipt and native fields share one Actor update.
-   return abApply({actor,operations:plan.operations,requestId:channel==="restore"?id+":restore":id});
-  }
-  if(typeof actor.applyDamage!=="function")return drFail("native-hp-application-unavailable");
-  if(DR_CHAT_BUSY.has(actor.uuid))return drFail("mixed-hp-update-busy");
-  DR_CHAT_BUSY.add(actor.uuid);
-  try{
-   const receipts=drChatHpReceipts(actor);
-   if(!receipts)return drFail("invalid-mixed-hp-receipts");
-   const existing=receipts.find(r=>r.id===id);
-   if(existing)return existing.state==="applied"?
-    {supported:true,applied:false,duplicate:true,total:existing.amount}:
-    drFail("mixed-hp-application-unconfirmed");
-   // Preserve unresolved claims. Evict old completed entries only.
-   const next=[...receipts];
-   if(next.length===64){
-    const completed=next.findIndex(r=>r.state==="applied");
-    if(completed<0)return drFail("mixed-hp-receipts-full");
-    next.splice(completed,1);
-   }
-   next.push({id,state:"pending",amount:plan.total});
-   const path="flags."+DR_NS+"."+DR_CHAT_HP;
-   // Do not retry an uncertain native HP write. Claim first; native HP
-   // and the claim are deliberately NOT described as atomic.
-   await actor.update({[path]:next});
-   if(!drChatHpReceipts(actor)?.some(r=>r.id===id&&r.state==="pending"&&r.amount===plan.total))
-    return drFail("mixed-hp-application-unconfirmed");
-   if(!drChatLeader()||!drChatAvailable()||!drChatMessage(message))
-    return drFail("mixed-hp-application-unconfirmed");
-   // ActorPF#applyDamage(value) is the native HP/THP operation, not
-   // the static chat dialog. Do NOT pass combined instances or card
-   // reference (which the guard correctly refuses). Native verified
-   // card damage events are not synthesized for this isolated call.
-   if(plan.total>0){
-    const updated=await actor.applyDamage(plan.total);
-    if(!updated)return drFail("mixed-hp-application-unconfirmed");
-   }
-   const current=drChatHpReceipts(actor);
-   if(!current?.some(r=>r.id===id&&r.state==="pending"))
-    return drFail("mixed-hp-application-unconfirmed");
-   await actor.update({[path]:current.map(r=>r.id===id?{...r,state:"applied"}:r)});
-   if(!drChatHpReceipts(actor)?.some(r=>r.id===id&&r.state==="applied"))
-    return drFail("mixed-hp-application-unconfirmed");
-   return {...plan,applied:plan.total>0,duplicate:false};
-  }catch(error){
-   console.warn("[PF1AE][Mixed damage] HP application unconfirmed",error);
-   return drFail("mixed-hp-application-unconfirmed");
-  }finally{DR_CHAT_BUSY.delete(actor.uuid);}
- }
- const drChatEscape=value=>String(value).replace(/[&<>"']/g,ch=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[ch]));
- async function drChatConfirm(title,lines){
-  const Dialog=globalThis.foundry?.applications?.api?.DialogV2;
-  if(typeof Dialog?.confirm==="function")return await Dialog.confirm({window:{title},
-   content:lines.map(line=>"<p>"+drChatEscape(line)+"</p>").join(""),rejectClose:false})===true;
-  return globalThis.confirm?.(title+"\n\n"+lines.join("\n"))===true;
- }
- function drChatReason(reason){
-  const names={
-   "mixed-damage-engine-disabled":["Moteur de dégâts indisponible.","Damage engine unavailable."],
-   "mixed-damage-gm-required":["Seul le MJ actif désigné peut appliquer ces dégâts.","Only the elected active GM may apply this damage."],
-   "mixed-hp-application-unconfirmed":["Application PV non confirmée. Vérifie la cible avant toute intervention manuelle ; ne répète pas l’application.","HP application unconfirmed. Check the target before manual intervention; do not retry."],
-   "unverified-ability-immunity":["Immunité aux affaiblissements non vérifiée.","Ability damage immunity unverified."],
-   "ability-request-conflict":["Cette composante a déjà été résolue avec un autre montant.","This component was already resolved with a different amount."],
-   "unsupported-ability-target":["Cible incompatible avec les affaiblissements.","Target does not support ability damage."],
-   "restoration-dead-target":["Une restauration de caractéristique ne ressuscite pas une créature morte.","Ability restoration does not resurrect a dead creature."]
-  };
-  return names[reason]?drText(...names[reason]):DR_REASONS[reason]?drText(...DR_REASONS[reason]):String(reason??"unknown");
- }
- // Native card buttons expose the exact attack index, critical mode,
- // evaluated total and ratio in PF1 11.11. The native click is the
- // adjudication, not a fresh roll nor automatic inference of a save.
- const DR_NATIVE_CARD_BUSY=new Set();
- function drNativeButtonPlan(message,button,index){
-  if(!Number.isSafeInteger(index)||index<0||!drHasAbilityCard(message,index))return drFail("invalid-mixed-attack");
-  const data=button?.dataset;
-  if(data?.action!=="applyDamage"||![undefined,"","normal","critical"].includes(data.type))
-   return drFail("missing-native-card-context");
-  const critical=data.type==="critical",ratio=Number(data.ratio),value=Number(data.value);
-  if(![0.5,1].includes(ratio)||!Number.isSafeInteger(value)||value<0||data.value==null||data.value==="")
-   return drFail("native-card-total-mismatch");
-  const parts=drChatParts(message,index,critical);
-  if(!parts.supported)return parts;
-  const raw=[...parts.hitPointComponents,...parts.abilityComponents].reduce((n,p)=>n+p.value,0);
-  if(!Number.isSafeInteger(raw)||Math.floor(raw*ratio)!==value)return drFail("native-card-total-mismatch");
-  const channels=[];
-  if(parts.hitPointComponents.length)channels.push("hp");
-  if(parts.abilityComponents.some(p=>p.operation==="inflict"))channels.push("ability");
-  if(parts.abilityComponents.some(p=>p.operation==="restore")){
-   // Restoration is not multiplied or halved by damage buttons.
-   if(critical||ratio!==1)return drFail("invalid-mixed-damage-request");
-   channels.push("restore");
-  }
-  return {supported:true,index,critical,ratio,channels};
- }
- async function drNativeCardApply({actor,message,index,critical=false,ratio=1,channels}={}){
-  if(!drChatAvailable()||!drChatLeader()||!drChatMessage(message))return drFail("mixed-damage-engine-disabled");
-  if(!actor?.uuid||!Array.isArray(channels)||!channels.length)return drFail("invalid-mixed-damage-request");
-  if(DR_NATIVE_CARD_BUSY.has(actor.uuid))return drFail("mixed-hp-update-busy");
-  DR_NATIVE_CARD_BUSY.add(actor.uuid);
-  const completed=[];
-  try{
-   // Preflight every destination before any update. Never feed an HP
-   // total containing ability parts into the native Actor method.
-   for(const channel of channels){
-    const p=drChatPreview({actor,message,index,critical,ratio,channel});
-    if(!p.supported)return {...p,completed};
-   }
-   for(const channel of channels){
-    const p=await drChatApply({actor,message,index,critical,ratio,channel,adjudicated:true});
-    if(!p.supported)return {...p,completed};
-    completed.push({channel,duplicate:!!p.duplicate,applied:!!p.applied});
-   }
-   return {supported:true,completed,duplicate:completed.every(r=>r.duplicate)};
-  }finally{DR_NATIVE_CARD_BUSY.delete(actor.uuid);}
- }
- async function drNativeButtonApply(message,button,index){
-  if(!drChatAvailable()||!drChatLeader()||!drChatMessage(message))return;
-  const plan=drNativeButtonPlan(message,button,index);
-  if(!plan.supported){globalThis.ui?.notifications?.warn?.(drChatReason(plan.reason));return;}
-  const selected=globalThis.canvas?.tokens?.controlled??[];
-  if(selected.length!==1||!selected[0]?.actor){
-   globalThis.ui?.notifications?.warn?.(drText("Sélectionne exactement un token.","Select exactly one token."));return;
-  }
-  const actor=selected[0].actor;
-  button.disabled=true;
-  try{
-   // Existing saving throw bridge still handles saves and configured
-   // effects. A click chooses the native full/half outcome explicitly.
-   // Do not guess whether a particular spell/poison negates on success.
-   const context=game.modules.get(DR_NS)?.api?.saveContext?.fromMessage?.(message);
-   if(context&&Number.isFinite(context.saveDC)){
-    const lines=[drText("Cible : ","Target: ")+actor.name,
-     drText("Jet de sauvegarde : ","Saving throw: ")+context.saveType+" — DD "+context.saveDC,
-     plan.ratio===0.5?drText("Application à moitié. Vérifie le résultat et l’effet du JdS.","Half application. Check the saving throw result and effect."):
-      drText("Application entière. Vérifie le résultat et l’effet du JdS.","Full application. Check the saving throw result and effect."),
-     drText("Si le JdS annule l’effet, ne valide pas.","If the save negates the effect, do not confirm.")];
-    if(!await drChatConfirm(drText("Application des dégâts","Damage application"),lines))return;
-   }
-   const result=await drNativeCardApply({actor,message,...plan});
-   if(!result.supported){
-    const done=result.completed?.length?drText(" Certaines composantes ont déjà été traitées ; vérifie la cible."," Some components were already processed; check the target."):"";
-    globalThis.ui?.notifications?.warn?.(drChatReason(result.reason)+done);return;
-   }
-   globalThis.ui?.notifications?.info?.(result.duplicate?drText("Déjà résolu pour cette cible.","Already resolved for this target."):drText("Application traitée pour ","Application resolved for ")+actor.name);
-  }catch(error){console.warn("[PF1AE][Native damage button]",error);globalThis.ui?.notifications?.warn?.(drText("Application non confirmée. Vérifie la cible.","Application unconfirmed. Check the target."));}
-  finally{button.disabled=false;}
  }
 
  // Critical ability thresholds, based on native prepared undrained score
@@ -1878,7 +1351,7 @@ async function abApply({actor,operations,requestId,confirmUnknownImmunity=false}
   return result;
  }
  async function abtReconcileOnce(actor){
-  if(!abtEnabled()||!drChatLeader()||!abtActor(actor))return drFail("ability-thresholds-unavailable");
+  if(!abtEnabled()||!drLeader()||!abtActor(actor))return drFail("ability-thresholds-unavailable");
   const plan=abtPreview(actor);
   if(!plan.supported)return abtRecord(actor,plan);
   const old=abtEffects(actor);
@@ -1932,7 +1405,7 @@ async function abApply({actor,operations,requestId,confirmUnknownImmunity=false}
    deathApplied:plan.dead&&!nativeDead,nativeDead:actor.statuses.has("dead")});
  }
  async function abtReconcile(actor){
-  if(!abtEnabled()||!drChatLeader()||!abtActor(actor))return drFail("ability-thresholds-unavailable");
+  if(!abtEnabled()||!drLeader()||!abtActor(actor))return drFail("ability-thresholds-unavailable");
   const key=actor.uuid;
   if(ABT_BUSY.has(key)){ABT_DIRTY.add(key);return drFail("ability-threshold-update-busy");}
   ABT_BUSY.add(key);
@@ -1951,13 +1424,13 @@ async function abApply({actor,operations,requestId,confirmUnknownImmunity=false}
   }finally{ABT_BUSY.delete(key);ABT_DIRTY.delete(key);}
  }
  function abtSchedule(actor){
-  if(abtEnabled()&&drChatLeader()&&abtActor(actor))void abtReconcile(actor).then(result=>{
+  if(abtEnabled()&&drLeader()&&abtActor(actor))void abtReconcile(actor).then(result=>{
    if(result.supported===false&&result.reason!=="ability-threshold-update-busy")
     console.warn("[PF1AE][Ability thresholds]",actor.uuid,result);
   });
  }
  function abtScan(){
-  if(!abtEnabled()||!drChatLeader())return;
+  if(!abtEnabled()||!drLeader())return;
   const actors=new Map();
   for(const actor of drArray(game.actors)??[])if(abtActor(actor))actors.set(actor.uuid,actor);
   for(const scene of drArray(game.scenes)??[])for(const token of drArray(scene.tokens)??[])
@@ -1969,15 +1442,12 @@ async function abApply({actor,operations,requestId,confirmUnknownImmunity=false}
  }
 
 Hooks.once("init",()=>{
- drRegisterTypeSetting();
  game.settings.register(DR_NS,ABT_SETTING,{scope:"world",config:true,restricted:true,type:Boolean,default:false,requiresReload:true,
   name:"PF1AE.Settings.AutomaticAbilityThresholds.Name",hint:"PF1AE.Settings.AutomaticAbilityThresholds.Hint"});
  Hooks.on("renderApplicationV2",(app,html)=>{drRenderSelector(app,html);drRenderCriticalImmunity(app,html);});
  Hooks.on("renderActorTraitSelector",drRenderCriticalImmunity);
  Hooks.on("renderTraitSelector",drRenderCriticalImmunity);
  Hooks.on("renderDamageTypeSelector",drRenderSelector);
- Hooks.on("renderChatMessageHTML",(message,html)=>{drRenderAbilityGuard(message,html);});
- Hooks.on("renderChatMessage",(message,html)=>{drRenderAbilityGuard(message,html);});
  game.settings.register(DR_NS,DR_SETTING,{scope:"world",config:true,restricted:true,type:Boolean,default:false,
   name:"PF1AE.Settings.AutomaticDamageDefenses.Name",hint:"PF1AE.Settings.AutomaticDamageDefenses.Hint"});
  Hooks.on("pf1CreateActionUse",use=>{
@@ -1990,7 +1460,7 @@ Hooks.once("init",()=>{
 Hooks.once("ready",()=>{
  const mod=game.modules.get(DR_NS);if(!mod)return;mod.api??={};
  mod.api.abilityDamage=Object.freeze({isAvailable:drAvailable,preview:abPreview,apply:abApply});
- mod.api.abilityThresholds=Object.freeze({isAvailable:()=>abtEnabled()&&drChatLeader(),
+ mod.api.abilityThresholds=Object.freeze({isAvailable:()=>abtEnabled()&&drLeader(),
   preview:abtPreview,reconcile:abtReconcile,_protectedStatus:abtProtected,
   lastDiagnostic:actor=>ABT_LAST.get(typeof actor==="string"?actor:actor?.uuid)??null});
  Hooks.on("updateActor",(actor,change)=>{
@@ -2014,20 +1484,6 @@ Hooks.once("ready",()=>{
    return result;
   }
  });
- mod.api.mixedDamage=Object.freeze({isAvailable:drChatAvailable,preview:drChatPreview,apply:drChatApply});
- mod.api.damageTypes=Object.freeze({
-  isAvailable:()=>drTypeEnabled()&&DR_TYPE_STATUS.status==="registered",
-  diagnostic:()=>({...DR_TYPE_STATUS,enabled:drTypeEnabled()}),
-  selectorDiagnostic:()=>DR_SELECTOR_LAST?{...DR_SELECTOR_LAST}:null,
-  actionSheetDiagnostic:()=>({status:"script-only",dropdowns:0}),
-  list:()=>[...DR_TYPE_DEFS.values()].map(drTypeInfo),
-  resolve:id=>{const def=drAbilityDefinition(id);return def?drTypeInfo(def):null;},
-  partition:drPartitionTypes
- });
- if(drTypeEnabled()&&DR_TYPE_STATUS.status!=="registered")
-  globalThis.ui?.notifications?.warn?.(drText(
-   "PF1AE : registre expérimental des dégâts de caractéristiques indisponible. Consulte le diagnostic.",
-   "PF1AE: experimental ability damage registry unavailable. Check the diagnostic."));
  mod.api.damageResolution=Object.freeze({
   isAvailable:drAvailable,preview:drPreview,previewObject:drPreviewObject,
   criticalImmunity:drCriticalImmune,setCriticalImmunity:drSetCriticalImmunity,

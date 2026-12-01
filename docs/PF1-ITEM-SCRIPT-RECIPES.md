@@ -526,4 +526,4 @@ They are native PF1 Item scripts, so Item copies can carry their script text. Ho
 
 ## Recipe 12 — Ability damage, drain, restoration and timed penalties (v1.52.21)
 
-Use [Ability script recipes](ABILITY-SCRIPT-RECIPES.md) instead of adding ability types to native damage instances. The legacy registry is no longer needed for new configurations. The existing permission and approval boundaries still apply.
+Use [Ability script recipes](ABILITY-SCRIPT-RECIPES.md) instead of adding ability types to native damage instances. The legacy registry was removed in v1.53.4; only the script APIs are supported. The existing permission and approval boundaries still apply.
