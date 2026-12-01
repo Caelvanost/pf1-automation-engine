@@ -213,3 +213,8 @@ The single checkbox is now placed immediately below the damage-immunity section 
 ## v1.53.7 — Live sheet anchor fix
 
 The supplied PF1 11.11 AltNPCSheetPF DOM uses `div.form-group.damage-immunity[data-tooltip-extended="damageImmunity"]` with `a.trait-selector[data-for="system.traits.di"][data-options="damageTypes"]`. The tooltip text is not an actual attribute. Match either exact marker, deduplicate the row, and insert the existing checkbox directly after it, before hardness when present. No native trait or damage resolution changes. Tests reproduce the supplied DOM; live native and Alt sheet validation remains required.
+
+
+## v1.53.8 — Single-line critical immunity control
+
+The user confirmed the checkbox renders in Alt Character Sheet. Its trait card uses a three-column internal CSS grid; the single label previously occupied only the first column. Span the full internal grid with `grid-column: 1 / -1`, keep the outer trait card unchanged, prevent wrapping and place the checkbox to the right of the label. No damage resolution or persistence change. Style assertions cover this configuration; live appearance remains to be verified.

@@ -111,9 +111,15 @@ function drRenderCriticalSheet(app,html){
     input.type="checkbox";
     input.setAttribute("data-pf1ae-critical-immunity-checkbox","true");
     title.textContent=drText("Immunité aux coups critiques","Immunity to critical hits");
-    label.style.display="flex";label.style.alignItems="center";label.style.gap="0.5rem";
-    label.style.width="100%";label.style.cursor="inherit";
-    label.append(input,title);panel.append(label);
+    // Alt Character Sheet renders each trait as a three-column grid.
+    // Span all inner columns, not just its narrow first label column.
+    // Keep the native outer trait card and its two-column placement.
+    Object.assign(label.style,{display:"flex",alignItems:"center",justifyContent:"space-between",
+     gap:"0.5rem",gridColumn:"1 / -1",width:"100%",maxWidth:"none",minWidth:"0",
+     flex:"1 1 100%",flexWrap:"nowrap",whiteSpace:"nowrap",cursor:"inherit"});
+    Object.assign(title.style,{whiteSpace:"nowrap",flex:"1 1 auto"});
+    Object.assign(input.style,{flex:"0 0 auto",margin:"0"});
+    label.append(title,input);panel.append(label);
     state={app,actor,row,panel,input,label};
     const current=state;
     input.addEventListener("input",event=>event.stopPropagation());

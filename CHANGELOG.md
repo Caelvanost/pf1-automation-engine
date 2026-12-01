@@ -1,3 +1,9 @@
+# 1.53.8 — Libellé de l'immunité aux critiques sur une ligne
+
+- Le rendu de la case est confirmé dans Alt Character Sheet par le MJ. Le CSS de ce module divise chaque trait en trois colonnes internes ; le libellé de PF1AE occupait uniquement la première, provoquant un retour à la ligne.
+- Le contrôle occupe désormais les trois colonnes internes (`grid-column: 1 / -1`), sans modifier la grille extérieure des traits. Texte sans retour à la ligne, case à droite, largeur disponible complète. Aucun changement de flag, de permission, de point d'insertion ni de calcul.
+- Assertions ciblées sur le style et l'ordre du contrôle. Vérification visuelle en jeu requise. Létal/non létal décalé à 1.53.9.
+
 # 1.53.7 — Correctif du point d'insertion de l'immunité aux critiques
 
 - Le diagnostic réel AltNPCSheetPF sous Foundry 13.351/PF1 11.11 confirme que le trait des immunités utilise `data-tooltip-extended="damageImmunity"` et le lien natif `a.trait-selector[data-for="system.traits.di"][data-options="damageTypes"]`, et non le texte affiché de l'infobulle. Le moteur cible ces repères exacts.

@@ -1,6 +1,6 @@
 # Roadmap — PF1 Automation Engine
 
-**Révision : 2 décembre 2026 — référence v1.53.7 (publication à vérifier)**
+**Révision : 2 décembre 2026 — référence v1.53.8 (publication à vérifier)**
 
 Ce document est la référence de planification du projet. Les numéros de versions à venir sont prévisionnels ; les correctifs peuvent les décaler. Le [CHANGELOG](CHANGELOG.md) décrit les changements effectivement livrés, le [README](README.md) l'utilisation du module.
 
@@ -141,7 +141,7 @@ Défense explicite sur Actor `criticalDamageImmunity` et API MJ. Le moteur conse
 
 ### Sous-jalon 1.53.3 — Configuration de l'immunité aux critiques
 
-Case indépendante du formulaire natif, dans le menu des immunités aux dégâts d'un Actor ; réutilisation du flag historique et de l'API MJ, enregistrement immédiat. Rendu simulé, vérification en jeu requise. Létal/non létal décalé à 1.53.8.
+Case indépendante du formulaire natif, dans le menu des immunités aux dégâts d'un Actor ; réutilisation du flag historique et de l'API MJ, enregistrement immédiat. Rendu simulé, vérification en jeu requise. Létal/non létal décalé à 1.53.9.
 
 ### Sous-jalon 1.53.4 — Retrait du registre historique
 
@@ -149,15 +149,19 @@ Les types de caractéristiques ne sont plus enregistrés, même avec une ancienn
 
 ### Sous-jalon 1.53.5 — Affichage de l'immunité aux critiques sur la fiche
 
-Libellé « Coups critiques » dans la section d'immunités aux dégâts ancrée par `@traits.di.total`. Affichage uniquement, sans mutation du trait natif ni registre. Flag et case existants conservés, tests DOM simulés ; rendu réel à vérifier. Létal/non létal décalé à 1.53.8.
+Libellé « Coups critiques » dans la section d'immunités aux dégâts ancrée par `@traits.di.total`. Affichage uniquement, sans mutation du trait natif ni registre. Flag et case existants conservés, tests DOM simulés ; rendu réel à vérifier. Létal/non létal décalé à 1.53.9.
 
 ### Sous-jalon 1.53.6 — Case d'immunité aux critiques directement sur la fiche
 
-Contrôle unique sous la section des immunités de dégâts, visible même décoché, enregistrement immédiat par le MJ. Retrait de l'ancien contrôle du menu et du libellé redondant ; aucun changement mécanique. Tests DOM simulés, validation en jeu requise. Létal/non létal décalé à 1.53.8.
+Contrôle unique sous la section des immunités de dégâts, visible même décoché, enregistrement immédiat par le MJ. Retrait de l'ancien contrôle du menu et du libellé redondant ; aucun changement mécanique. Tests DOM simulés, validation en jeu requise. Létal/non létal décalé à 1.53.9.
 
 ### Sous-jalon 1.53.7 — Correctif d'affichage des critiques
 
 Repères exacts observés dans AltNPCSheetPF : lien `data-for="system.traits.di"` et conteneur `data-tooltip-extended="damageImmunity"`. Insertion après le trait, y compris si Solidité sépare immunités et vulnérabilités. Tests DOM issus du diagnostic, validation réelle Alt et native requise.
+
+### Sous-jalon 1.53.8 — Présentation de la case critique
+
+Affichage de la case confirmé par le MJ sous Alt Character Sheet en 1.53.7. Correction CSS : le libellé couvre les trois colonnes internes du trait, texte sans retour à la ligne et case à droite. La grille extérieure et le moteur sont inchangés. Validation visuelle requise. Létal/non létal décalé à 1.53.9.
 
 ### Périmètre
 

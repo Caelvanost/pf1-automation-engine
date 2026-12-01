@@ -179,6 +179,15 @@ assert.equal(preview([c(2,'pf1ae-ability-restore-damage-str')]).reason,'mixed-or
    target.apps={3:liveApp};render(liveApp,liveRoot);
    const livePanel=liveRoot.querySelector(mark);
    assert.ok(livePanel,'real extended-tooltip layout');
+   const liveControl=livePanel.querySelector(check),liveControlLabel=liveControl.parentElement;
+   assert.equal(liveControlLabel.style.gridColumn,'1 / -1','span all Alt Sheet inner grid columns');
+   assert.equal(liveControlLabel.style.whiteSpace,'nowrap');
+   assert.equal(liveControlLabel.style.flexWrap,'nowrap');
+   assert.equal(liveControlLabel.style.maxWidth,'none');
+   assert.equal(liveControlLabel.children[0].textContent,'Immunité aux coups critiques');
+   assert.equal(liveControlLabel.children[0].style.whiteSpace,'nowrap');
+   assert.equal(liveControlLabel.children[1],liveControl,'checkbox follows the native-style label');
+   assert.equal(liveControl.style.flex,'0 0 auto');
    assert.equal(immunity.nextElementSibling,livePanel);
    assert.equal(livePanel.nextElementSibling,hardness);
    assert.equal(liveRoot.querySelectorAll(mark).length,1,'row and edit link deduplicated');
