@@ -142,6 +142,52 @@ assert.equal(preview([c(2,'pf1ae-ability-restore-damage-str')]).reason,'mixed-or
    assert.equal(view.checkbox().checked,true);
    game.user=beforeUser;
   };
+  // Actor-sheet display is anchored to the user's observed di.total
+  // tooltip. No native trait value or edit control changes.
+  {
+   const target={documentName:'Actor',uuid:'Actor.summary',type:'npc',
+    system:{traits:{di:{standard:['precision'],total:['precision'],names:['Précision'],custom:[]}}},
+    flags:{[ns]:{criticalDamageImmunity:true}}};
+   const root=new El('form'),row=new El('div','trait'),head=new El('h4','',{'data-tooltip':'@traits.di.total'}),
+    list=new El('ul','traits-list'),native=new El('li','tag'),edit=new El('a','trait-selector');
+   native.textContent='Précision';list.append(native);row.append(head,edit,list);root.append(row);
+   const other=new El('div','trait',{'data-tooltip':'@traits.dv.total'});root.append(other);
+   const app={actor:target,element:root,rendered:true};
+   target.apps={1:app};
+   const render=hooks.get('renderActorSheet'),mark='[data-pf1ae-critical-immunity-summary]';
+   const before=JSON.stringify(target.system.traits.di);
+   render(app,root);
+   assert.equal(api.criticalImmunitySummaryDiagnostic().status,'rendered');
+   assert.equal(list.querySelector(mark).tagName,'LI');
+   assert.equal(list.querySelector(mark).textContent,'Coups critiques');
+   assert.equal(list.children.length,2);
+   assert.equal(other.querySelector(mark),null);
+   render(app,root);assert.equal(root.querySelectorAll(mark).length,1);
+   assert.equal(list.children[0],native);
+   assert.equal(row.children[1],edit);
+   target.flags[ns].criticalDamageImmunity=false;
+   hooks.get('updateActor')(target,{flags:{[ns]:{criticalDamageImmunity:false}}});
+   assert.equal(root.querySelector(mark),null);
+   assert.equal(api.criticalImmunitySummaryDiagnostic().status,'not-immune');
+   target.flags[ns].criticalDamageImmunity=true;
+   hooks.get('updateActor')(target,{['flags.'+ns+'.criticalDamageImmunity']:true});
+   assert.equal(root.querySelectorAll(mark).length,1);
+   assert.equal(JSON.stringify(target.system.traits.di),before);
+   const emptyRoot=new El('form'),emptyRow=new El('div','',{'data-tooltip':'@traits.di.total'});
+   emptyRoot.append(emptyRow);render({actor:target,element:emptyRoot},emptyRoot);
+   assert.equal(emptyRow.querySelector(mark).tagName,'SPAN','empty native summary still displays label');
+   const headerRoot=new El('form'),container=new El('div'),label=new El('h4','',{'title':'@traits.di.total'});
+   headerRoot.append(container);container.append(label);
+   render({actor:target,element:headerRoot},headerRoot);
+   assert.equal(label.nextElementSibling.textContent,'Coups critiques');
+   const unknown=new El('form');unknown.append(new El('div','',{'data-tooltip':'@traits.ci.total'}));
+   render({actor:target,element:unknown},unknown);
+   assert.equal(unknown.querySelector(mark),null);
+   assert.equal(api.criticalImmunitySummaryDiagnostic().status,'native-immunity-summary-not-found');
+   const item={documentName:'Item',system:target.system,flags:target.flags};
+   render({document:item,element:unknown},unknown);
+   assert.equal(unknown.querySelector(mark),null);
+  }
   // Independently retained viewport scrolling; no native controls changed.
   const form=new El('form','damage-type-selector'),window=new El('section','window-content'),
     body=new El('section','form-body'),header=new El('header','window-header'),footer=new El('footer','form-footer');

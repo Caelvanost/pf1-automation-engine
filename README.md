@@ -1,4 +1,4 @@
-# PF1 Automation Engine v1.53.4
+# PF1 Automation Engine v1.53.5
 
 **Caractéristiques exclusivement par scripts :** le registre historique et son réglage ont été supprimés ; aucun des 24 anciens types de pertes/soins n'est ajouté aux menus PF1. Les anciennes cartes ne sont plus supportées. Les objets et scripts doivent être adaptés manuellement. Le défilement natif du sélecteur est conservé.
 
@@ -7,6 +7,8 @@
 **Seuils critiques expérimentaux :** option mondiale désactivée par défaut, détecte les pertes critiques d’après les valeurs natives préparées, ajoute des états distincts et ne retire jamais automatiquement Mort. L’immobilité de Dextérité est un indicateur (restrictions d’action/déplacement à venir). API `abilityThresholds` ; validation en jeu nécessaire.
 
 **Pénalités temporaires :** API `abilityPenalties` avec sources et groupes de non-cumul explicites, durée de jeu persistante et conservation du malus manuel natif. Configuration depuis les actions/cartes à intégrer ; voir [DAMAGE-RESOLUTION](docs/DAMAGE-RESOLUTION.md).
+
+**Affichage sur la fiche (v1.53.5) :** « Coups critiques » apparaît dans le récapitulatif des immunités de dégâts si la case est cochée ; aucun changement du trait natif ni du registre. Rendu réel à valider.
 
 **Configuration des immunités aux critiques (v1.53.3) :** case indépendante dans le sélecteur natif des immunités de dégâts d'un Actor, enregistrée immédiatement via le même flag MJ. Pas de nouveau type de dégâts ; rendu natif à valider.
 

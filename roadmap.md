@@ -1,6 +1,6 @@
 # Roadmap — PF1 Automation Engine
 
-**Révision : 1 décembre 2026 — référence v1.53.4 (publication à vérifier)**
+**Révision : 1 décembre 2026 — référence v1.53.5 (publication à vérifier)**
 
 Ce document est la référence de planification du projet. Les numéros de versions à venir sont prévisionnels ; les correctifs peuvent les décaler. Le [CHANGELOG](CHANGELOG.md) décrit les changements effectivement livrés, le [README](README.md) l'utilisation du module.
 
@@ -141,11 +141,15 @@ Défense explicite sur Actor `criticalDamageImmunity` et API MJ. Le moteur conse
 
 ### Sous-jalon 1.53.3 — Configuration de l'immunité aux critiques
 
-Case indépendante du formulaire natif, dans le menu des immunités aux dégâts d'un Actor ; réutilisation du flag historique et de l'API MJ, enregistrement immédiat. Rendu simulé, vérification en jeu requise. Létal/non létal décalé à 1.53.5.
+Case indépendante du formulaire natif, dans le menu des immunités aux dégâts d'un Actor ; réutilisation du flag historique et de l'API MJ, enregistrement immédiat. Rendu simulé, vérification en jeu requise. Létal/non létal décalé à 1.53.6.
 
 ### Sous-jalon 1.53.4 — Retrait du registre historique
 
 Les types de caractéristiques ne sont plus enregistrés, même avec une ancienne préférence de monde. Suppression du réglage, des icônes et des chemins de traitement des anciennes cartes. Les API génériques de caractéristiques et les défenses actuelles sont conservées. Aucun objet ancien à maintenir selon le MJ ; aucune migration PF1AE prévue. Validation de l'absence des entrées en jeu à effectuer.
+
+### Sous-jalon 1.53.5 — Affichage de l'immunité aux critiques sur la fiche
+
+Libellé « Coups critiques » dans la section d'immunités aux dégâts ancrée par `@traits.di.total`. Affichage uniquement, sans mutation du trait natif ni registre. Flag et case existants conservés, tests DOM simulés ; rendu réel à vérifier. Létal/non létal décalé à 1.53.6.
 
 ### Périmètre
 

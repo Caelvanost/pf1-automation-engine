@@ -133,6 +133,78 @@ function drRenderCriticalImmunity(app,html){
   console.warn("[PF1AE][Critical immunity] Native selector integration",error);
  }
 }
+// Display-only extension of the native Actor sheet's di.total section.
+// The flag remains the sole source of truth. Never mutate the prepared
+// trait sets/names or register a fictional native damage type.
+const DR_CRIT_SUMMARY_MARK='[data-pf1ae-critical-immunity-summary]';
+const DR_CRIT_SUMMARY_ANCHOR='[data-tooltip="@traits.di.total"],[title="@traits.di.total"],[data-tooltip-content="@traits.di.total"]';
+let DR_CRIT_SUMMARY_LAST=null;
+function drRenderCriticalSummary(app,html){
+ try{
+  if(game.release?.generation!==13||game.system?.id!=="pf1"||game.system?.version!=="11.11"||
+     !game.modules.get(DR_NS)?.active)return;
+  const actor=app?.actor??app?.document;
+  if(actor?.documentName!=="Actor"||drTargetKind(actor)!=="creature"||
+     !actor.system?.traits?.di||!actor.uuid)return;
+  const root=[html,app.element].map(x=>x?.querySelectorAll?x:x?.[0]).find(x=>x?.querySelectorAll);
+  if(!root)return;
+  const matches=[...root.querySelectorAll(DR_CRIT_SUMMARY_ANCHOR)];
+  // If a header and its surrounding trait both expose the same tooltip,
+  // keep only the outer anchor. Separate visible trait sections are OK.
+  const anchors=matches.filter(node=>!matches.some(other=>other!==node&&other.contains(node)));
+  for(const old of root.querySelectorAll(DR_CRIT_SUMMARY_MARK))old.remove();
+  const enabled=drCriticalImmune(actor);
+  if(!anchors.length){
+   DR_CRIT_SUMMARY_LAST={status:"native-immunity-summary-not-found",actorUuid:actor.uuid,enabled};return;
+  }
+  if(!enabled){
+   DR_CRIT_SUMMARY_LAST={status:"not-immune",actorUuid:actor.uuid,enabled,count:0};return;
+  }
+  let count=0;
+  for(const anchor of anchors){
+   if(!anchor.ownerDocument?.createElement||!root.contains(anchor))continue;
+   // Native PF1 trait lists when present; otherwise place an inline label
+   // inside the identified trait container or immediately after its header.
+   // Do not insert inside the edit button or overwrite existing text.
+   const wrapper=anchor.closest?.('[data-trait="di"],.trait,.trait-row')??anchor;
+   if(wrapper===root||!root.contains(wrapper))continue;
+   const lists=[...wrapper.querySelectorAll("ul.traits-list,ol.traits-list,ul.trait-list,ol.trait-list")];
+   const list=lists.length===1?lists[0]:null;
+   const node=anchor.ownerDocument.createElement(list?"li":"span");
+   node.setAttribute("data-pf1ae-critical-immunity-summary","true");
+   node.textContent=drText("Coups critiques","Critical hits");
+   if(list){
+    // Use a simple native-style tag, with no editable data or actions.
+    node.className="tag";
+    list.append(node);
+   }else{
+    node.style.display="inline-block";
+    node.style.marginInlineStart="0.5em";
+    node.style.whiteSpace="normal";
+    if(wrapper!==anchor||["DIV","SECTION","LI","DD"].includes(anchor.tagName)){
+     wrapper.append(node);
+    }else if(anchor.parentElement&&anchor.parentElement!==root){
+     anchor.insertAdjacentElement("afterend",node);
+    }else continue;
+   }
+   count++;
+  }
+  DR_CRIT_SUMMARY_LAST={status:count?"rendered":"native-immunity-summary-layout-unverified",
+   actorUuid:actor.uuid,enabled,count};
+ }catch(error){
+  DR_CRIT_SUMMARY_LAST={status:"render-error",reason:String(error?.message??error)};
+  console.warn("[PF1AE][Critical immunity] Actor sheet summary",error);
+ }
+}
+function drRefreshCriticalSummary(actor){
+ // Native Actor updates normally rerender the sheet; this also refreshes
+ // currently rendered document apps without forcing a full rerender.
+ for(const app of Object.values(actor?.apps??{})){
+  if(app?.rendered!==true||(app.actor??app.document)!==actor)continue;
+  const root=app.element?.querySelector?app.element:app.element?.[0];
+  if(root?.querySelector?.(DR_CRIT_SUMMARY_ANCHOR))drRenderCriticalSummary(app,root);
+ }
+}
 // Native critDamage includes extra rolls on the critical column, which
 // can contain both multiplication and independent critical-only effects.
 // At card creation record whether the native configured critical-only
@@ -1444,7 +1516,12 @@ async function abApply({actor,operations,requestId,confirmUnknownImmunity=false}
 Hooks.once("init",()=>{
  game.settings.register(DR_NS,ABT_SETTING,{scope:"world",config:true,restricted:true,type:Boolean,default:false,requiresReload:true,
   name:"PF1AE.Settings.AutomaticAbilityThresholds.Name",hint:"PF1AE.Settings.AutomaticAbilityThresholds.Hint"});
- Hooks.on("renderApplicationV2",(app,html)=>{drRenderSelector(app,html);drRenderCriticalImmunity(app,html);});
+ Hooks.on("renderApplicationV2",(app,html)=>{
+  drRenderSelector(app,html);drRenderCriticalImmunity(app,html);
+  const cls=globalThis.foundry?.applications?.sheets?.ActorSheetV2;
+  if(typeof cls==="function"&&app instanceof cls)drRenderCriticalSummary(app,html);
+ });
+ Hooks.on("renderActorSheet",drRenderCriticalSummary);
  Hooks.on("renderActorTraitSelector",drRenderCriticalImmunity);
  Hooks.on("renderTraitSelector",drRenderCriticalImmunity);
  Hooks.on("renderDamageTypeSelector",drRenderSelector);
@@ -1465,6 +1542,9 @@ Hooks.once("ready",()=>{
   lastDiagnostic:actor=>ABT_LAST.get(typeof actor==="string"?actor:actor?.uuid)??null});
  Hooks.on("updateActor",(actor,change)=>{
   if(change?.system?.abilities||Object.keys(change??{}).some(k=>k.startsWith("system.abilities.")))abtSchedule(actor);
+  if(change?.flags?.[DR_NS]&&Object.hasOwn(change.flags[DR_NS],DR_CRIT_IMMUNITY)||
+     Object.hasOwn(change??{},"flags."+DR_NS+"."+DR_CRIT_IMMUNITY))
+   drRefreshCriticalSummary(actor);
  });
  for(const event of ["createItem","updateItem","deleteItem"])Hooks.on(event,item=>abtSchedule(item?.actor??item?.parent));
  Hooks.on("canvasReady",abtScan);
@@ -1488,6 +1568,7 @@ Hooks.once("ready",()=>{
   isAvailable:drAvailable,preview:drPreview,previewObject:drPreviewObject,
   criticalImmunity:drCriticalImmune,setCriticalImmunity:drSetCriticalImmunity,
   criticalImmunitySelectorDiagnostic:()=>DR_CRIT_UI_LAST?{...DR_CRIT_UI_LAST}:null,
+  criticalImmunitySummaryDiagnostic:()=>DR_CRIT_SUMMARY_LAST?{...DR_CRIT_SUMMARY_LAST}:null,
   sourceSnapshot:message=>drNormalizeSnapshot(message?.getFlag?.(DR_NS,DR_SOURCE_FLAG)??message?.flags?.[DR_NS]?.[DR_SOURCE_FLAG]),
   lastDiagnostic:actor=>DR_LAST.get(typeof actor==="string"?actor:actor?.uuid)??null
  });

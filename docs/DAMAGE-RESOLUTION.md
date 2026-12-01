@@ -198,3 +198,8 @@ Open an Actor's native damage-immunity trait selector. PF1AE adds the separate c
 ## v1.53.4 — Removal of historical ability types
 
 No PF1AE ability damage/drain/restoration IDs are registered. No setting, UI filtering, historical mixed-card API, or card-button interceptor remains. After a complete reload, native damage and immunity selectors use the standard PF1 registry plus other active modules' entries. Existing critical-immunity checkbox and native precision immunity are unaffected. The ordinary damage engine still refuses unknown types when enabled; old ability cards are unsupported and must not be applied to HP. No world documents are rewritten or deleted. Use the script APIs described in [ABILITY-SCRIPT-RECIPES](ABILITY-SCRIPT-RECIPES.md). No compatibility layers for older PF1AE configurations unless explicitly requested. The GM updates old objects/scripts manually.
+
+
+## v1.53.5 — Critical immunity in the Actor sheet summary
+
+The existing flag drives a display-only label “Coups critiques”/“Critical hits” in the Actor sheet damage-immunity summary. Locate the exact `@traits.di.total` tooltip marker observed by the user; append to an existing native trait list or add an inline label to its section. Never change `system.traits.di.total`, prepared trait names or native registry. Rerender and Actor flag update refresh the label without duplicates, removing it when disabled. If the marker/layout is absent, skip injection. Open the sheet and inspect `game.modules.get("pf1-automation-engine").api.damageResolution.criticalImmunitySummaryDiagnostic()` for status. The precise live template could not be retrieved; DOM tests simulate the observed marker and live verification is needed.
