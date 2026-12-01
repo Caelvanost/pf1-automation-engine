@@ -1,6 +1,6 @@
 # Roadmap — PF1 Automation Engine
 
-**Révision : 1 décembre 2026 — référence v1.53.2 (publication à vérifier)**
+**Révision : 1 décembre 2026 — référence v1.53.3 (publication à vérifier)**
 
 Ce document est la référence de planification du projet. Les numéros de versions à venir sont prévisionnels ; les correctifs peuvent les décaler. Le [CHANGELOG](CHANGELOG.md) décrit les changements effectivement livrés, le [README](README.md) l'utilisation du module.
 
@@ -138,6 +138,10 @@ Le test utilisateur confirme que PF1 ne traite pas nativement cette immunité. I
 ### Sous-jalon 1.53.2 — Immunité aux dégâts supplémentaires de critique
 
 Défense explicite sur Actor `criticalDamageImmunity` et API MJ. Le moteur conserve les jets normaux et applique ensuite les autres défenses. Les suppléments exclusivement critiques, les conditionnels et l'absence de provenance nécessitent un arbitrage ; la confirmation native et les effets spécifiques restent indépendants. Tests simulés ajoutés, validation réelle à effectuer. Le jalon n'invente pas de type de dégâts ni de logique par aptitude.
+
+### Sous-jalon 1.53.3 — Configuration de l'immunité aux critiques
+
+Case indépendante du formulaire natif, dans le menu des immunités aux dégâts d'un Actor ; réutilisation du flag historique et de l'API MJ, enregistrement immédiat. Rendu simulé, vérification en jeu requise. Létal/non létal décalé à 1.53.4.
 
 ### Périmètre
 

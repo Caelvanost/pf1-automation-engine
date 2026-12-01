@@ -1,3 +1,10 @@
+# 1.53.3 — Case d'immunité aux coups critiques dans le sélecteur natif
+
+- Ajoute une case « Immunité aux coups critiques » au sélecteur natif des immunités de dégâts du personnage/PNJ (ActorTraitSelector, chemin exact di). Utilise le même flag persistant `criticalDamageImmunity` et la même API MJ que la v1.53.2. Les immunités configurées par script restent cochées.
+- Enregistrement immédiat et indépendant de la sauvegarde native, aucun champ nommé, type de dégâts, modification de trait ou nouveau registre. Les joueurs voient une case non modifiable ; le moteur de dégâts et les limites de la v1.53.2 sont inchangés. Un avertissement local indique que les défenses automatiques sont désactivées si nécessaire.
+- Hooks de rendu strictement limités au sélecteur de trait d'un Actor vérifié, avec repli sans injection si le contexte natif est inconnu. Diagnostic `damageResolution.criticalImmunitySelectorDiagnostic()`. Gestion de l'échec de sauvegarde et du rerendu.
+- Tests simulés de l'injection, de la persistance, des anciennes valeurs, des permissions, de la non-duplication, de l'isolation des autres sélecteurs et du refus d'écriture. Le DOM exact de PF1 11.11 n'a pas pu être inspecté ; validation réelle du chemin/affichage requise. Le chantier létal/non létal est décalé à la v1.53.4.
+
 # 1.53.2 — Immunité aux dégâts supplémentaires de critique
 
 - Les catalogues documentés PF1 ne proposent pas d'immunité standard au critique. Défense explicite PF1AE stockée sur l'Actor : `criticalDamageImmunity`, configuration par le MJ avec `damageResolution.setCriticalImmunity({actor,enabled})`, lecture `criticalImmunity(actor)`. Aucun nouveau type de dégâts, aucune inférence par type de créature ou immunité à la précision.
