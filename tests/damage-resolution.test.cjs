@@ -94,105 +94,95 @@ assert.equal(preview([c(2,'pf1ae-ability-restore-damage-str')]).reason,'mixed-or
    closest(s){for(let el=this;el;el=el.parentElement)if(el.matches(s))return el;return null;}
   }
   const doc={createElement:tag=>new El(tag)};
-  // Native ActorTraitSelector UI: independent Actor flag checkbox, no
-  // native trait mutation or action damage type registration.
+  // One independent checkbox below damage immunities, no native trait
+  // edits, selector injection, duplicate label, or native form submission.
   criticalSelectorTest=async()=>{
    const beforeUser=game.user;
-   const target={documentName:'Actor',uuid:'Actor.crit',type:'npc',system:{traits:{di:{standard:['precision'],custom:[]}}},flags:{[ns]:{criticalDamageImmunity:true}},writes:0,
+   const target={documentName:'Actor',uuid:'Actor.crit',type:'npc',
+    system:{traits:{di:{standard:['precision'],total:['precision'],names:['Précision'],custom:[]}}},
+    flags:{[ns]:{criticalDamageImmunity:true}},writes:0,
     getFlag(n,k){return this.flags[n]?.[k]},
     async setFlag(n,k,v){this.writes++;(this.flags[n]??={})[k]=v;}};
-   const make=(attribute='system.traits.di',document=target,name='ActorTraitSelector')=>{
-    const form=new El('form'),body=new El('section','form-body',{'data-application-part':'form'});
-    const native=new El('input','',{'type':'checkbox','name':'precision'});native.checked=true;
-    form.append(body);body.append(native);
-    return {app:{constructor:{name},attribute,document,element:form},form,body,native,
-      panel:()=>form.querySelector('[data-pf1ae-critical-immunity]'),
-      checkbox:()=>form.querySelector('[data-pf1ae-critical-immunity-checkbox]')};
+   const mark='[data-pf1ae-critical-immunity]',check='[data-pf1ae-critical-immunity-checkbox]';
+   const render=hooks.get('renderActorSheet');
+   const make=(layout='trait',actor=target)=>{
+    const root=new El('form'),row=new El('div',layout==='trait'?'trait':''),
+     head=new El('h4','',{'data-tooltip':'@traits.di.total'}),
+     list=new El('ul','traits-list'),native=new El('li','tag'),edit=new El('a','trait-selector'),
+     other=new El('div','',{'data-tooltip':'@traits.dv.total'});
+    native.textContent='Précision';list.append(native);
+    if(layout==='direct')row.setAttribute('data-tooltip','@traits.di.total');
+    else row.append(head);
+    row.append(edit,list);root.append(row,other);
+    const app={actor,element:root,rendered:true};
+    return {root,row,head,list,native,edit,other,app,
+     panel:()=>root.querySelector(mark),checkbox:()=>root.querySelector(check)};
    };
-   const render=hooks.get('renderActorTraitSelector');
    game.user={isGM:true};
-   const f=make();render(f.app,f.form);
-   assert.equal(api.criticalImmunitySelectorDiagnostic().status,'rendered');
-   assert.equal(f.checkbox().checked,true,'existing script-set flag reflected');
+   const f=make();target.apps={1:f.app};render(f.app,f.root);
+   assert.equal(api.criticalImmunitySheetDiagnostic().status,'rendered');
+   assert.equal(f.checkbox().checked,true);
    assert.equal(f.checkbox().disabled,false);
-   assert.equal(f.checkbox().getAttribute('name'),null,'no native form field');
-   render(f.app,f.form);
-   assert.equal(f.form.querySelectorAll('[data-pf1ae-critical-immunity]').length,1);
-   const other=make('system.traits.dv');render(other.app,other.form);assert.equal(other.panel(),null);
-   const condition=make('system.traits.ci');render(condition.app,condition.form);assert.equal(condition.panel(),null);
-   const item=make('system.traits.di',{...target,documentName:'Item'});render(item.app,item.form);assert.equal(item.panel(),null);
-   const unrelated=make('system.traits.di',target,'DamageTypeSelector');render(unrelated.app,unrelated.form);assert.equal(unrelated.panel(),null);
-   const event={stopPropagation(){}};f.checkbox().checked=false;await f.checkbox().events.change(event);
+   assert.equal(f.checkbox().getAttribute('name'),null);
+   assert.equal(f.row.nextElementSibling,f.panel());
+   assert.equal(f.panel().nextElementSibling,f.other);
+   assert.equal(f.row.querySelector(mark),null);
+   assert.equal(f.list.children.length,1);
+   assert.equal(f.list.children[0],f.native);
+   assert.equal(f.row.children[1],f.edit);
+   const originalPanel=f.panel();render(f.app,f.root);
+   assert.equal(f.panel(),originalPanel,'idempotent render');
+   assert.equal(f.root.querySelectorAll(mark).length,1);
+   const before=JSON.stringify(target.system.traits.di);
+   const event={stopPropagation(){this.stopped=true;}};
+   f.checkbox().checked=false;await f.checkbox().events.change(event);
+   assert.equal(event.stopped,true);
    assert.equal(api.criticalImmunity(target),false);
+   assert.equal(f.checkbox().checked,false,'unchecked control stays visible');
    assert.equal(target.writes,1);
-   assert.equal(f.native.checked,true);
-   assert.deepEqual(target.system.traits.di.standard,['precision']);
-   const reopened=make('di');render(reopened.app,reopened.form);
+   assert.equal(JSON.stringify(target.system.traits.di),before);
+   const reopened=make('sibling');target.apps={2:reopened.app};
+   render(reopened.app,reopened.root);
+   assert.equal(reopened.row.nextElementSibling,reopened.panel(),'sibling layout without known trait class');
    assert.equal(reopened.checkbox().checked,false);
    reopened.checkbox().checked=true;await reopened.checkbox().events.change(event);
    assert.equal(api.criticalImmunity(target),true);
    assert.equal(target.writes,2);
+   target.flags[ns].criticalDamageImmunity=false;
+   hooks.get('updateActor')(target,{flags:{[ns]:{criticalDamageImmunity:false}}});
+   assert.equal(reopened.checkbox().checked,false);
+   target.flags[ns].criticalDamageImmunity=true;
+   hooks.get('updateActor')(target,{['flags.'+ns+'.criticalDamageImmunity']:true});
+   assert.equal(reopened.checkbox().checked,true);
    const original=target.setFlag;
    target.setFlag=async()=>{throw Error('refused')};
    reopened.checkbox().checked=false;await reopened.checkbox().events.change(event);
    assert.equal(reopened.checkbox().checked,true,'failed save reverts to persisted flag');
    target.setFlag=original;
+   const direct=make('direct');render(direct.app,direct.root);
+   assert.equal(direct.row.nextElementSibling,direct.panel());
+   const wrong=new El('form');wrong.append(new El('div','',{'data-tooltip':'@traits.ci.total'}));
+   render({actor:target,element:wrong},wrong);
+   assert.equal(wrong.querySelector(mark),null);
+   assert.equal(api.criticalImmunitySheetDiagnostic().status,'native-immunity-summary-not-found');
+   const item=make('trait',{...target,documentName:'Item'});render(item.app,item.root);
+   assert.equal(item.panel(),null);
+   assert.equal(hooks.has('renderActorTraitSelector'),false);
+   assert.equal(hooks.has('renderTraitSelector'),false);
+   assert.equal(api.criticalImmunitySelectorDiagnostic,undefined);
+   assert.equal(api.criticalImmunitySummaryDiagnostic,undefined);
    game.user={isGM:false};
-   const view=make();render(view.app,view.form);assert.equal(view.checkbox().disabled,true);
-   view.checkbox().checked=false;await view.checkbox().events.change(event);
-   assert.equal(target.writes,2);
+   const view=make();render(view.app,view.root);
    assert.equal(view.checkbox().checked,true);
+   assert.equal(view.checkbox().disabled,true);
+   view.checkbox().checked=false;await view.checkbox().events.change(event);
+   assert.equal(view.checkbox().checked,true);
+   assert.equal(target.writes,2);
+   game.user={isGM:true};
+   const locked=make();locked.app.isEditable=false;render(locked.app,locked.root);
+   assert.equal(locked.checkbox().disabled,true);
    game.user=beforeUser;
   };
-  // Actor-sheet display is anchored to the user's observed di.total
-  // tooltip. No native trait value or edit control changes.
-  {
-   const target={documentName:'Actor',uuid:'Actor.summary',type:'npc',
-    system:{traits:{di:{standard:['precision'],total:['precision'],names:['Précision'],custom:[]}}},
-    flags:{[ns]:{criticalDamageImmunity:true}}};
-   const root=new El('form'),row=new El('div','trait'),head=new El('h4','',{'data-tooltip':'@traits.di.total'}),
-    list=new El('ul','traits-list'),native=new El('li','tag'),edit=new El('a','trait-selector');
-   native.textContent='Précision';list.append(native);row.append(head,edit,list);root.append(row);
-   const other=new El('div','trait',{'data-tooltip':'@traits.dv.total'});root.append(other);
-   const app={actor:target,element:root,rendered:true};
-   target.apps={1:app};
-   const render=hooks.get('renderActorSheet'),mark='[data-pf1ae-critical-immunity-summary]';
-   assert.equal(head.matches('[data-tooltip="@traits.di.total"]'),true);
-   assert.equal(head.matches('.di[data-tooltip="@traits.di.total"]'),false);
-   assert.equal(head.matches('[data-tooltip="@traits.dv.total"]'),false);
-   const before=JSON.stringify(target.system.traits.di);
-   render(app,root);
-   assert.equal(api.criticalImmunitySummaryDiagnostic().status,'rendered');
-   assert.equal(list.querySelector(mark).tagName,'LI');
-   assert.equal(list.querySelector(mark).textContent,'Coups critiques');
-   assert.equal(list.children.length,2);
-   assert.equal(other.querySelector(mark),null);
-   render(app,root);assert.equal(root.querySelectorAll(mark).length,1);
-   assert.equal(list.children[0],native);
-   assert.equal(row.children[1],edit);
-   target.flags[ns].criticalDamageImmunity=false;
-   hooks.get('updateActor')(target,{flags:{[ns]:{criticalDamageImmunity:false}}});
-   assert.equal(root.querySelector(mark),null);
-   assert.equal(api.criticalImmunitySummaryDiagnostic().status,'not-immune');
-   target.flags[ns].criticalDamageImmunity=true;
-   hooks.get('updateActor')(target,{['flags.'+ns+'.criticalDamageImmunity']:true});
-   assert.equal(root.querySelectorAll(mark).length,1);
-   assert.equal(JSON.stringify(target.system.traits.di),before);
-   const emptyRoot=new El('form'),emptyRow=new El('div','',{'data-tooltip':'@traits.di.total'});
-   emptyRoot.append(emptyRow);render({actor:target,element:emptyRoot},emptyRoot);
-   assert.equal(emptyRow.querySelector(mark).tagName,'SPAN','empty native summary still displays label');
-   const headerRoot=new El('form'),container=new El('div'),label=new El('h4','',{'title':'@traits.di.total'});
-   headerRoot.append(container);container.append(label);
-   render({actor:target,element:headerRoot},headerRoot);
-   assert.equal(label.nextElementSibling.textContent,'Coups critiques');
-   const unknown=new El('form');unknown.append(new El('div','',{'data-tooltip':'@traits.ci.total'}));
-   render({actor:target,element:unknown},unknown);
-   assert.equal(unknown.querySelector(mark),null);
-   assert.equal(api.criticalImmunitySummaryDiagnostic().status,'native-immunity-summary-not-found');
-   const item={documentName:'Item',system:target.system,flags:target.flags};
-   render({document:item,element:unknown},unknown);
-   assert.equal(unknown.querySelector(mark),null);
-  }
   // Independently retained viewport scrolling; no native controls changed.
   const form=new El('form','damage-type-selector'),window=new El('section','window-content'),
     body=new El('section','form-body'),header=new El('header','window-header'),footer=new El('footer','form-footer');

@@ -35,111 +35,43 @@ async function drSetCriticalImmunity({actor,enabled}={}){
   return {supported:true,enabled};
  }catch(error){return drFail("critical-immunity-write-unconfirmed");}
 }
-// The native ActorTraitSelector edits the standard immunity trait, not
-// an action's damage types. Render an independent, unnamed checkbox;
-// native form data and submit/change handlers remain untouched.
-const DR_CRIT_UI=new WeakMap(),DR_CRIT_PENDING=new Set();
-let DR_CRIT_UI_LAST=null;
-function drRenderCriticalImmunity(app,html){
- try{
-  const cls=globalThis.pf1?.applications?.ActorTraitSelector;
-  const newer=globalThis.pf1?.applications?.TraitSelector;
-  if(!(typeof cls==="function"&&app instanceof cls)&&
-     !(typeof newer==="function"&&app instanceof newer)&&
-     !["ActorTraitSelector","TraitSelector"].includes(app?.constructor?.name))return;
-  if(game.release?.generation!==13||game.system?.id!=="pf1"||game.system?.version!=="11.11"||
-     !game.modules.get(DR_NS)?.active)return;
-  // ActorTraitSelector.attribute is the documented native trait accessor.
-  // The newer class exposes path instead. Do not match translated titles
-  // or infer the actor from selected tokens.
-  const paths=[app.attribute,app.path].filter(p=>typeof p==="string"&&p.length);
-  const known=new Set(["di","traits.di","system.traits.di","system.traits.di.base"]);
-  if(!paths.length||paths.some(p=>!known.has(p))){
-   DR_CRIT_UI_LAST={status:"not-damage-immunity-selector",paths};return;
-  }
-  const actor=app.document;
-  if(actor?.documentName!=="Actor"||drTargetKind(actor)!=="creature"||
-     !actor.system?.traits?.di||!actor.uuid){
-   DR_CRIT_UI_LAST={status:"unverified-immunity-actor",paths};return;
-  }
-  const roots=[app.element,html,app.window?.content].map(x=>x?.querySelector?x:x?.[0]).filter(x=>x?.querySelector);
-  const form=roots.map(r=>r.matches?.("form")?r:r.closest?.("form")??r.querySelector("form")).find(Boolean);
-  if(!form){
-   DR_CRIT_UI_LAST={status:"native-immunity-form-not-found",paths};return;
-  }
-  const body=form.querySelector('[data-application-part="form"]')??form.querySelector(".form-body")??form.querySelector(".window-content");
-  if(!body?.ownerDocument?.createElement){
-   DR_CRIT_UI_LAST={status:"native-immunity-body-not-found",paths};return;
-  }
-  const existing=form.querySelector('[data-pf1ae-critical-immunity]');
-  const state=DR_CRIT_UI.get(app);
-  const editable=game.user?.isGM===true&&typeof actor.setFlag==="function"&&app.isEditable!==false;
-  const sync=s=>{
-   s.input.checked=drCriticalImmune(s.actor);
-   s.input.disabled=!s.editable||DR_CRIT_PENDING.has(s.actor.uuid);
-   s.note.textContent=DR_CRIT_PENDING.has(s.actor.uuid)?
-     drText("Enregistrement…","Saving…"):!s.editable?
-     drText("Configuration réservée au MJ.","GM configuration only."):!drAvailable()?
-     drText("Enregistrement immédiat. Défenses automatiques inactives : cette immunité ne sera pas appliquée.","Saves immediately. Automatic defenses are disabled: this immunity will not apply."):
-     drText("Enregistrement immédiat — PF1AE.","Saves immediately — PF1AE.");
-  };
-  if(existing&&state?.panel===existing&&state.actor===actor){
-   state.editable=editable;sync(state);return;
-  }
-  existing?.remove();
-  const doc=body.ownerDocument,panel=doc.createElement("div");
-  panel.setAttribute("data-pf1ae-critical-immunity","true");
-  panel.className="form-group";
-  panel.style.borderTop="1px solid var(--color-border-light-2, #888)";
-  panel.style.paddingTop="0.5rem";
-  const label=doc.createElement("label"),input=doc.createElement("input"),note=doc.createElement("p");
-  input.type="checkbox";
-  input.setAttribute("data-pf1ae-critical-immunity-checkbox","true");
-  label.append(input);
-  const title=doc.createElement("span");
-  title.textContent=drText("Immunité aux coups critiques","Immunity to critical hits");
-  label.append(title);
-  label.style.display="flex";label.style.alignItems="center";label.style.gap="0.5rem";
-  note.className="hint";
-  panel.append(label,note);
-  const current={panel,input,note,actor,editable};
-  DR_CRIT_UI.set(app,current);
-  // No name: this checkbox is deliberately excluded from native FormData.
-  // Only the existing permission-checked Actor flag API performs a write.
-  input.addEventListener("input",event=>event.stopPropagation());
-  input.addEventListener("change",async event=>{
-   event.stopPropagation();
-   if(DR_CRIT_UI.get(app)!==current||!current.editable||game.user?.isGM!==true||
-      app.document!==actor||DR_CRIT_PENDING.has(actor.uuid)){sync(current);return;}
-   const enabled=input.checked;
-   DR_CRIT_PENDING.add(actor.uuid);
-   input.disabled=true;note.textContent=drText("Enregistrement…","Saving…");
-   try{
-    const result=await drSetCriticalImmunity({actor,enabled});
-    if(!result.supported)globalThis.ui?.notifications?.warn?.(drText(
-      "PF1AE : immunité aux critiques non enregistrée ("+result.reason+").",
-      "PF1AE: critical immunity not saved ("+result.reason+")."));
-   }finally{
-    DR_CRIT_PENDING.delete(actor.uuid);
-    // A native Actor update may replace the selector DOM during the write.
-    const latest=DR_CRIT_UI.get(app);
-    if(latest?.actor===actor)sync(latest);
-   }
-  });
-  body.append(panel);sync(current);
-  DR_CRIT_UI_LAST={status:"rendered",paths,editable,enabled:drCriticalImmune(actor)};
- }catch(error){
-  DR_CRIT_UI_LAST={status:"render-error",reason:String(error?.message??error)};
-  console.warn("[PF1AE][Critical immunity] Native selector integration",error);
+// Critical immunity is an independent, unnamed checkbox on the Actor
+// sheet, not a native damage type or a field of the native trait selector.
+const DR_CRIT_PENDING=new Set(),DR_CRIT_SHEETS=new WeakMap();
+const DR_CRIT_MARK='[data-pf1ae-critical-immunity]';
+const drTraitAnchor=key=>['data-tooltip','title','data-tooltip-content'].map(attr=>'['+attr+'="@traits.'+key+'.total"]').join(',');
+const DR_CRIT_ANCHOR=drTraitAnchor("di"),DR_VULN_ANCHOR=drTraitAnchor("dv");
+let DR_CRIT_SHEET_LAST=null;
+function drCriticalSheetRow(anchor,root){
+ // Prefer a distinct native trait container. When the tooltip lives on
+ // a header without a recognized class, locate the branch immediately
+ // before the vulnerability section (the sibling visible on PF1 sheets).
+ const explicit=anchor.closest?.('[data-trait="di"],.trait,.trait-row');
+ if(explicit&&explicit!==root&&root.contains(explicit)&&
+    !explicit.querySelector(DR_VULN_ANCHOR)&&!explicit.matches(DR_VULN_ANCHOR)&&
+    !["BUTTON","A","INPUT","LABEL","H4","H3","SPAN"].includes(explicit.tagName))return explicit;
+ for(let row=anchor;row&&row!==root;row=row.parentElement){
+  const next=row.nextElementSibling;
+  if(next&&(next.matches?.(DR_VULN_ANCHOR)||next.querySelector?.(DR_VULN_ANCHOR))&&
+     !row.querySelector?.(DR_VULN_ANCHOR)&&!["BUTTON","A","INPUT","LABEL","H4","H3","SPAN"].includes(row.tagName))return row;
  }
+ if(["DIV","SECTION","LI","DD"].includes(anchor.tagName)&&anchor!==root&&
+    !anchor.querySelector(DR_VULN_ANCHOR))return anchor;
+ return null;
 }
-// Display-only extension of the native Actor sheet's di.total section.
-// The flag remains the sole source of truth. Never mutate the prepared
-// trait sets/names or register a fictional native damage type.
-const DR_CRIT_SUMMARY_MARK='[data-pf1ae-critical-immunity-summary]';
-const DR_CRIT_SUMMARY_ANCHOR='[data-tooltip="@traits.di.total"],[title="@traits.di.total"],[data-tooltip-content="@traits.di.total"]';
-let DR_CRIT_SUMMARY_LAST=null;
-function drRenderCriticalSummary(app,html){
+function drCriticalSheetEditable(app,actor){
+ return game.user?.isGM===true&&typeof actor?.setFlag==="function"&&
+  app.isEditable!==false&&app.options?.editable!==false;
+}
+function drSyncCriticalSheet(state){
+ const {app,actor,input,label}=state;
+ input.checked=drCriticalImmune(actor);
+ input.disabled=!drCriticalSheetEditable(app,actor)||DR_CRIT_PENDING.has(actor.uuid);
+ label.title=DR_CRIT_PENDING.has(actor.uuid)?drText("Enregistrement…","Saving…"):
+  !drCriticalSheetEditable(app,actor)?drText("Configuration réservée au MJ.","GM configuration only."):
+  !drAvailable()?drText("Défenses automatiques inactives : cette immunité ne sera pas appliquée.","Automatic defenses are disabled: this immunity will not apply."):"";
+}
+function drRenderCriticalSheet(app,html){
  try{
   if(game.release?.generation!==13||game.system?.id!=="pf1"||game.system?.version!=="11.11"||
      !game.modules.get(DR_NS)?.active)return;
@@ -148,61 +80,65 @@ function drRenderCriticalSummary(app,html){
      !actor.system?.traits?.di||!actor.uuid)return;
   const root=[html,app.element].map(x=>x?.querySelectorAll?x:x?.[0]).find(x=>x?.querySelectorAll);
   if(!root)return;
-  const matches=[...root.querySelectorAll(DR_CRIT_SUMMARY_ANCHOR)];
-  // If a header and its surrounding trait both expose the same tooltip,
-  // keep only the outer anchor. Separate visible trait sections are OK.
-  const anchors=matches.filter(node=>!matches.some(other=>other!==node&&other.contains(node)));
-  for(const old of root.querySelectorAll(DR_CRIT_SUMMARY_MARK))old.remove();
-  const enabled=drCriticalImmune(actor);
-  if(!anchors.length){
-   DR_CRIT_SUMMARY_LAST={status:"native-immunity-summary-not-found",actorUuid:actor.uuid,enabled};return;
-  }
-  if(!enabled){
-   DR_CRIT_SUMMARY_LAST={status:"not-immune",actorUuid:actor.uuid,enabled,count:0};return;
-  }
-  let count=0;
-  for(const anchor of anchors){
-   if(!anchor.ownerDocument?.createElement||!root.contains(anchor))continue;
-   // Native PF1 trait lists when present; otherwise place an inline label
-   // inside the identified trait container or immediately after its header.
-   // Do not insert inside the edit button or overwrite existing text.
-   const wrapper=anchor.closest?.('[data-trait="di"],.trait,.trait-row')??anchor;
-   if(wrapper===root||!root.contains(wrapper))continue;
-   const lists=[...wrapper.querySelectorAll("ul.traits-list,ol.traits-list,ul.trait-list,ol.trait-list")];
-   const list=lists.length===1?lists[0]:null;
-   const node=anchor.ownerDocument.createElement(list?"li":"span");
-   node.setAttribute("data-pf1ae-critical-immunity-summary","true");
-   node.textContent=drText("Coups critiques","Critical hits");
-   if(list){
-    // Use a simple native-style tag, with no editable data or actions.
-    node.className="tag";
-    list.append(node);
-   }else{
-    node.style.display="inline-block";
-    node.style.marginInlineStart="0.5em";
-    node.style.whiteSpace="normal";
-    if(wrapper!==anchor||["DIV","SECTION","LI","DD"].includes(anchor.tagName)){
-     wrapper.append(node);
-    }else if(anchor.parentElement&&anchor.parentElement!==root){
-     anchor.insertAdjacentElement("afterend",node);
-    }else continue;
+  const anchors=[...root.querySelectorAll(DR_CRIT_ANCHOR)];
+  const rows=[...new Set(anchors.map(a=>drCriticalSheetRow(a,root)).filter(Boolean))];
+  const old=DR_CRIT_SHEETS.get(app)??[];
+  const states=[];
+  for(const row of rows){
+   if(!row.ownerDocument?.createElement||!root.contains(row)||!row.parentElement)continue;
+   let state=old.find(s=>s.actor===actor&&s.row===row&&root.contains(s.panel)&&row.nextElementSibling===s.panel);
+   if(!state){
+    const doc=row.ownerDocument,panel=doc.createElement(row.tagName==="LI"?"li":"div");
+    panel.setAttribute("data-pf1ae-critical-immunity","true");
+    panel.className="form-group";
+    panel.style.marginBlock="0.2rem";
+    const label=doc.createElement("label"),input=doc.createElement("input"),title=doc.createElement("span");
+    input.type="checkbox";
+    input.setAttribute("data-pf1ae-critical-immunity-checkbox","true");
+    title.textContent=drText("Immunité aux coups critiques","Immunity to critical hits");
+    label.style.display="flex";label.style.alignItems="center";label.style.gap="0.5rem";
+    label.style.width="100%";label.style.cursor="inherit";
+    label.append(input,title);panel.append(label);
+    state={app,actor,row,panel,input,label};
+    const current=state;
+    input.addEventListener("input",event=>event.stopPropagation());
+    input.addEventListener("change",async event=>{
+     event.stopPropagation();
+     if(!(DR_CRIT_SHEETS.get(app)??[]).includes(current)||
+        (app.actor??app.document)!==actor||!drCriticalSheetEditable(app,actor)||
+        DR_CRIT_PENDING.has(actor.uuid)){drSyncCriticalSheet(current);return;}
+     const enabled=input.checked;
+     DR_CRIT_PENDING.add(actor.uuid);
+     drSyncCriticalSheet(current);
+     try{
+      const result=await drSetCriticalImmunity({actor,enabled});
+      if(!result.supported)globalThis.ui?.notifications?.warn?.(drText(
+       "PF1AE : immunité aux critiques non enregistrée ("+result.reason+").",
+       "PF1AE: critical immunity not saved ("+result.reason+")."));
+     }finally{
+      DR_CRIT_PENDING.delete(actor.uuid);
+      for(const s of DR_CRIT_SHEETS.get(app)??[])if(s.actor===actor)drSyncCriticalSheet(s);
+      drRefreshCriticalSheet(actor);
+     }
+    });
+    row.insertAdjacentElement("afterend",panel);
    }
-   count++;
+   states.push(state);drSyncCriticalSheet(state);
   }
-  DR_CRIT_SUMMARY_LAST={status:count?"rendered":"native-immunity-summary-layout-unverified",
-   actorUuid:actor.uuid,enabled,count};
+  for(const panel of root.querySelectorAll(DR_CRIT_MARK))if(!states.some(s=>s.panel===panel))panel.remove();
+  DR_CRIT_SHEETS.set(app,states);
+  DR_CRIT_SHEET_LAST={status:states.length?"rendered":anchors.length?"native-immunity-row-unverified":"native-immunity-summary-not-found",
+   actorUuid:actor.uuid,enabled:drCriticalImmune(actor),editable:drCriticalSheetEditable(app,actor),count:states.length};
  }catch(error){
-  DR_CRIT_SUMMARY_LAST={status:"render-error",reason:String(error?.message??error)};
-  console.warn("[PF1AE][Critical immunity] Actor sheet summary",error);
+  DR_CRIT_SHEET_LAST={status:"render-error",reason:String(error?.message??error)};
+  console.warn("[PF1AE][Critical immunity] Actor sheet checkbox",error);
  }
 }
-function drRefreshCriticalSummary(actor){
- // Native Actor updates normally rerender the sheet; this also refreshes
- // currently rendered document apps without forcing a full rerender.
+function drRefreshCriticalSheet(actor){
  for(const app of Object.values(actor?.apps??{})){
   if(app?.rendered!==true||(app.actor??app.document)!==actor)continue;
   const root=app.element?.querySelector?app.element:app.element?.[0];
-  if(root?.querySelector?.(DR_CRIT_SUMMARY_ANCHOR))drRenderCriticalSummary(app,root);
+  if(root?.querySelector?.(DR_CRIT_ANCHOR))drRenderCriticalSheet(app,root);
  }
 }
 // Native critDamage includes extra rolls on the critical column, which
@@ -1517,13 +1453,11 @@ Hooks.once("init",()=>{
  game.settings.register(DR_NS,ABT_SETTING,{scope:"world",config:true,restricted:true,type:Boolean,default:false,requiresReload:true,
   name:"PF1AE.Settings.AutomaticAbilityThresholds.Name",hint:"PF1AE.Settings.AutomaticAbilityThresholds.Hint"});
  Hooks.on("renderApplicationV2",(app,html)=>{
-  drRenderSelector(app,html);drRenderCriticalImmunity(app,html);
+  drRenderSelector(app,html);
   const cls=globalThis.foundry?.applications?.sheets?.ActorSheetV2;
-  if(typeof cls==="function"&&app instanceof cls)drRenderCriticalSummary(app,html);
+  if(typeof cls==="function"&&app instanceof cls)drRenderCriticalSheet(app,html);
  });
- Hooks.on("renderActorSheet",drRenderCriticalSummary);
- Hooks.on("renderActorTraitSelector",drRenderCriticalImmunity);
- Hooks.on("renderTraitSelector",drRenderCriticalImmunity);
+ Hooks.on("renderActorSheet",drRenderCriticalSheet);
  Hooks.on("renderDamageTypeSelector",drRenderSelector);
  game.settings.register(DR_NS,DR_SETTING,{scope:"world",config:true,restricted:true,type:Boolean,default:false,
   name:"PF1AE.Settings.AutomaticDamageDefenses.Name",hint:"PF1AE.Settings.AutomaticDamageDefenses.Hint"});
@@ -1544,7 +1478,7 @@ Hooks.once("ready",()=>{
   if(change?.system?.abilities||Object.keys(change??{}).some(k=>k.startsWith("system.abilities.")))abtSchedule(actor);
   if(change?.flags?.[DR_NS]&&Object.hasOwn(change.flags[DR_NS],DR_CRIT_IMMUNITY)||
      Object.hasOwn(change??{},"flags."+DR_NS+"."+DR_CRIT_IMMUNITY))
-   drRefreshCriticalSummary(actor);
+   drRefreshCriticalSheet(actor);
  });
  for(const event of ["createItem","updateItem","deleteItem"])Hooks.on(event,item=>abtSchedule(item?.actor??item?.parent));
  Hooks.on("canvasReady",abtScan);
@@ -1567,8 +1501,7 @@ Hooks.once("ready",()=>{
  mod.api.damageResolution=Object.freeze({
   isAvailable:drAvailable,preview:drPreview,previewObject:drPreviewObject,
   criticalImmunity:drCriticalImmune,setCriticalImmunity:drSetCriticalImmunity,
-  criticalImmunitySelectorDiagnostic:()=>DR_CRIT_UI_LAST?{...DR_CRIT_UI_LAST}:null,
-  criticalImmunitySummaryDiagnostic:()=>DR_CRIT_SUMMARY_LAST?{...DR_CRIT_SUMMARY_LAST}:null,
+  criticalImmunitySheetDiagnostic:()=>DR_CRIT_SHEET_LAST?{...DR_CRIT_SHEET_LAST}:null,
   sourceSnapshot:message=>drNormalizeSnapshot(message?.getFlag?.(DR_NS,DR_SOURCE_FLAG)??message?.flags?.[DR_NS]?.[DR_SOURCE_FLAG]),
   lastDiagnostic:actor=>DR_LAST.get(typeof actor==="string"?actor:actor?.uuid)??null
  });

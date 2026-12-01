@@ -203,3 +203,8 @@ No PF1AE ability damage/drain/restoration IDs are registered. No setting, UI fil
 ## v1.53.5 — Critical immunity in the Actor sheet summary
 
 The existing flag drives a display-only label “Coups critiques”/“Critical hits” in the Actor sheet damage-immunity summary. Locate the exact `@traits.di.total` tooltip marker observed by the user; append to an existing native trait list or add an inline label to its section. Never change `system.traits.di.total`, prepared trait names or native registry. Rerender and Actor flag update refresh the label without duplicates, removing it when disabled. If the marker/layout is absent, skip injection. Open the sheet and inspect `game.modules.get("pf1-automation-engine").api.damageResolution.criticalImmunitySummaryDiagnostic()` for status. The precise live template could not be retrieved; DOM tests simulate the observed marker and live verification is needed.
+
+
+## v1.53.6 — Critical immunity checkbox on the Actor sheet (current)
+
+The single checkbox is now placed immediately below the damage-immunity section on the Actor sheet, rather than inside the native trait selector. It is always visible when the native row is recognized; it reflects the existing Actor flag and saves immediately through the same GM-only API. The old menu checkbox and duplicate summary label were removed. The native `di` trait is unchanged. For troubleshooting open the sheet and inspect `game.modules.get("pf1-automation-engine").api.damageResolution.criticalImmunitySheetDiagnostic()`. Earlier UI sections are historical and superseded. The exact native layout requires in-game verification; unrecognized rows are skipped.

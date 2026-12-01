@@ -1,3 +1,9 @@
+# 1.53.6 — Case d'immunité aux coups critiques sur la fiche
+
+- Déplace la case d'immunité directement sous la section native des immunités aux dégâts de la fiche PJ/PNJ, avant les vulnérabilités si les sections sont adjacentes. Le contrôle est visible même décoché, réservé au MJ en édition, avec enregistrement immédiat du flag Actor existant.
+- Supprime le contrôle du menu d'immunités et le libellé redondant dans le récapitulatif. Aucun type de dégâts, aucune modification du trait natif ou du moteur de résolution. Les autres immunités restent inchangées.
+- Rendu idempotent, synchronisation sur mise à jour Actor, échec de sauvegarde et lecture seule. Diagnostic `damageResolution.criticalImmunitySheetDiagnostic()`. Tests DOM simulés des dispositions reconnues ; emplacement réel à vérifier dans Foundry. Létal/non létal décalé à 1.53.7.
+
 # 1.53.5 — Affichage de l'immunité aux critiques dans la fiche
 
 - Affiche « Coups critiques » dans le récapitulatif natif des immunités aux dégâts de la fiche PJ/PNJ lorsque le flag Actor `criticalDamageImmunity` est actif. Cible le repère exact `@traits.di.total` observé sur la fiche ; ajoute un libellé de présentation, sans écrire dans `system.traits.di.total`, les noms natifs, ou le registre des types de dégâts.
