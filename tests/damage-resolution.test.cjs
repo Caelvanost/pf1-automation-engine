@@ -81,7 +81,9 @@ assert.equal(preview([c(2,'pf1ae-ability-restore-damage-str')]).reason,'mixed-or
    matches(sel){return sel.split(',').some(s=>{
     s=s.trim();const tag=s.match(/^[a-z][a-z0-9-]*/i)?.[0];
     if(tag&&tag.toUpperCase()!==this.tagName)return false;
-    for(const m of s.matchAll(/\.([\w-]+)/g))if(!this.className.split(/\s+/).includes(m[1]))return false;
+    // Dots inside attribute selectors are literal values, not CSS classes.
+    const outsideAttributes=s.replace(/\[[^\]]*\]/g,'');
+    for(const m of outsideAttributes.matchAll(/\.([\w-]+)/g))if(!this.className.split(/\s+/).includes(m[1]))return false;
     for(const m of s.matchAll(/\[([\w-]+)(?:(\*=|=)["']([^"']*)["'])?\]/g)){
      const v=this.getAttribute(m[1]);if(v==null||(m[2]==='='&&v!==m[3])||(m[2]==='*='&&!v.includes(m[3])))return false;
     }
@@ -155,6 +157,9 @@ assert.equal(preview([c(2,'pf1ae-ability-restore-damage-str')]).reason,'mixed-or
    const app={actor:target,element:root,rendered:true};
    target.apps={1:app};
    const render=hooks.get('renderActorSheet'),mark='[data-pf1ae-critical-immunity-summary]';
+   assert.equal(head.matches('[data-tooltip="@traits.di.total"]'),true);
+   assert.equal(head.matches('.di[data-tooltip="@traits.di.total"]'),false);
+   assert.equal(head.matches('[data-tooltip="@traits.dv.total"]'),false);
    const before=JSON.stringify(target.system.traits.di);
    render(app,root);
    assert.equal(api.criticalImmunitySummaryDiagnostic().status,'rendered');

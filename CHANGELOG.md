@@ -3,6 +3,7 @@
 - Affiche « Coups critiques » dans le récapitulatif natif des immunités aux dégâts de la fiche PJ/PNJ lorsque le flag Actor `criticalDamageImmunity` est actif. Cible le repère exact `@traits.di.total` observé sur la fiche ; ajoute un libellé de présentation, sans écrire dans `system.traits.di.total`, les noms natifs, ou le registre des types de dégâts.
 - Le flag et la case existante demeurent la seule configuration. Rendu idempotent, mise à jour après changement du flag, autres immunités et bouton d'édition conservés. Si le repère natif est absent, aucune injection ; diagnostic `damageResolution.criticalImmunitySummaryDiagnostic()`.
 - Tests DOM simulés (liste existante/vide, repère sur en-tête, suppression, rerendu, mise à jour, isolation). Le template exact PF1 11.11 n'a pas été accessible : affichage réel à confirmer. Moteur de dégâts inchangé. Létal/non létal décalé à 1.53.6.
+- Correctif de publication : le DOM simulé distingue les classes CSS des points littéraux dans les sélecteurs d'attribut (`@traits.di.total`). Ajout d'assertions ciblées ; aucune modification du moteur ni désactivation des tests.
 
 # 1.53.4 — Suppression du registre historique des caractéristiques
 
