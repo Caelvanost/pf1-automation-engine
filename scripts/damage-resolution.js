@@ -18,6 +18,40 @@ const DR_KNOWN_MATERIALS=new Set(["steel","iron","wood","stone","bone","bronze",
 const DR_TAGS=new Set(["precision","nonlethal","areaOfEffect"]);
 const DR_SEEN=new WeakSet(),DR_LAST=new Map();
 const drText=(fr,en)=>String(game.i18n?.lang??"").startsWith("fr")?fr:en;
+// PF1's documented native damage/condition immunity catalog has no
+// critical-hit immunity ID. Keep the explicit defense separate from
+// precision and from the native damage type registry.
+const DR_CRIT_IMMUNITY="criticalDamageImmunity";
+function drCriticalImmune(actor){
+ return (actor?.getFlag?.(DR_NS,DR_CRIT_IMMUNITY)??actor?.flags?.[DR_NS]?.[DR_CRIT_IMMUNITY])===true;
+}
+async function drSetCriticalImmunity({actor,enabled}={}){
+ if(game.user?.isGM!==true)return drFail("critical-immunity-gm-required");
+ if(actor?.documentName!=="Actor"||drTargetKind(actor)!=="creature"||
+    typeof enabled!=="boolean"||typeof actor.setFlag!=="function")return drFail("invalid-critical-immunity-target");
+ try{
+  await actor.setFlag(DR_NS,DR_CRIT_IMMUNITY,enabled);
+  if(drCriticalImmune(actor)!==enabled)return drFail("critical-immunity-write-unconfirmed");
+  return {supported:true,enabled};
+ }catch(error){return drFail("critical-immunity-write-unconfirmed");}
+}
+// Native critDamage includes extra rolls on the critical column, which
+// can contain both multiplication and independent critical-only effects.
+// At card creation record whether the native configured critical-only
+// parts or conditional modifiers need adjudication. Never guess later
+// from changed Item data. Unknown schema is not proof of absence.
+function drCriticalExtrasReview(action){
+ const parts=drArray(action?.damage?.critParts);
+ if(!parts)return null;
+ if(parts.length)return true;
+ const conditionals=action?.conditionals;
+ if(conditionals!=null){
+  const list=drArray(conditionals);
+  if(!list)return null;
+  if(list.length)return true;
+ }
+ return false;
+}
 const drAvailable=()=>game.release?.generation===13&&game.system?.id==="pf1"&&game.system?.version==="11.11"&&
  game.modules.get(DR_NS)?.active===true&&!game.modules.get(DR_AD)?.active&&
  game.settings.get(DR_NS,"genericEnabled")===true&&game.settings.get(DR_NS,DR_SETTING)===true;
@@ -834,7 +868,8 @@ function drNormalizeSnapshot(data,allowPerAttack=true){
  // Additive optional field: schema-1 cards from 1.51.3 remain readable.
  const epic=Object.hasOwn(data,"epic")?data.epic:null;
  const delivery=Object.hasOwn(data,"delivery")?data.delivery:null;
- if(![null,"melee","ranged","other"].includes(delivery))return null;
+ const criticalExtrasReview=Object.hasOwn(data,"criticalExtrasReview")?data.criticalExtrasReview:null;
+ if(!drTri(criticalExtrasReview)||![null,"melee","ranged","other"].includes(delivery))return null;
  if(![null,"weapon","other"].includes(sourceKind)||!drTri(magic)||!drTri(epic))return null;
  if(sourceKind!=="weapon"&&(magic!==null||epic!==null||material!==null||alignment!==null))return null;
  let mat=null,align=null;
@@ -850,7 +885,7 @@ function drNormalizeSnapshot(data,allowPerAttack=true){
  }
  if(mat&&align&&mat.enhancement!==align.enhancement)return null;
  const result={schema:DR_SOURCE_SCHEMA,source:{actorUuid,itemUuid,itemId,actionId},attackCount:data.attackCount,
-  sourceKind,magic,epic,delivery,material:mat,alignment:align};
+  sourceKind,magic,epic,delivery,material:mat,alignment:align,criticalExtrasReview};
  if(Object.hasOwn(data,"perAttack")){
   if(!allowPerAttack||sourceKind!=="weapon"||!Array.isArray(data.perAttack)||data.perAttack.length!==data.attackCount)return null;
   result.perAttack=[];
@@ -887,6 +922,7 @@ function drCapture(use){
  const profile=drSource({action,item});
  const snapshot=drNormalizeSnapshot({schema:DR_SOURCE_SCHEMA,source,attackCount:attacks.length,
   sourceKind:profile.sourceKind,magic:profile.magic,epic:profile.epic??null,delivery:drDelivery(action,profile.sourceKind),material:profile.material??null,alignment:profile.alignment??null,
+  criticalExtrasReview:drCriticalExtrasReview(action),
   ...(drProjectile(action,item)?{perAttack:drProjectileProfiles(use,attacks)}:{})});
  if(!snapshot)return;
  chatData.flags??={};chatData.flags[DR_NS]??={};
@@ -925,7 +961,7 @@ function drSnapshotForCard(options){
  if(!liveIdentity&&!cardIdentity)return {state:"mismatch",profile:null};
  const p=snapshot.perAttack?.[options.attackIndex]??snapshot;
  return {state:"captured",profile:{sourceKind:p.sourceKind,magic:p.magic,epic:p.epic,delivery:p.delivery,
-  material:p.material,alignment:p.alignment}};
+  material:p.material,alignment:p.alignment,criticalExtrasReview:snapshot.criticalExtrasReview}};
 }
 function drRemember(actor,result){
  if(!actor?.uuid)return;
@@ -959,6 +995,7 @@ const DR_REASONS={
  "native-card-attack-mismatch":["attaque de la carte incohérente","inconsistent attack index"],
  "native-card-instance-mismatch":["composantes de dégâts incohérentes","inconsistent damage components"],
  "modifier-tag-defense":["immunité ou vulnérabilité à un modificateur de dégâts","damage modifier immunity or vulnerability"],
+ "critical-extras-require-review":["dégâts exclusivement critiques ou provenance du supplément critique à arbitrer","critical-only damage or unverified critical extras require adjudication"],
  "untyped-with-damage-reduction":["dégâts non typés avec RD","untyped damage with DR"]
 };
 function drBlock(actor,options,result){
@@ -1036,10 +1073,15 @@ function drOnApply(actor,options){
  const profile=saved.profile??{sourceKind:saved.state==="missing"?drSourceKind(options):null,
   magic:null,material:null,alignment:null};
  const targetKind=drTargetKind(actor);
- // Native critical button validation above includes all evaluated rolls.
- // Objects ignore the additional critical rolls; normal rolls are intact.
+ // Validate the full native critical button and its rolls first.
+ // Objects retain their existing policy. Explicit creature immunity
+ // removes only the critical column's extra damage, without modifying
+ // the roll, critical confirmation, or native critical multiplier.
+ const criticalImmune=targetKind==="object"||drCriticalImmune(actor);
  let criticalIgnored=0;
- if(targetKind==="object"&&options.isCritical===true){
+ if(criticalImmune&&options.isCritical===true){
+  if(targetKind!=="object"&&(saved.state!=="captured"||profile.criticalExtrasReview!==false))
+   return drBlock(actor,options,drFail("critical-extras-require-review"));
   const count=options.message.systemRolls.attacks[options.attackIndex].damage.length;
   criticalIgnored=components.slice(count).reduce((n,r)=>n+r.value,0);
   components=components.slice(0,count);
@@ -1047,6 +1089,7 @@ function drOnApply(actor,options){
  const result=drPreview({actor,components,ratio,...profile,targetKind,asNonlethal:options.asNonlethal===true});
  result.sourceSnapshot=saved.state;
  result.criticalIgnored=criticalIgnored;
+ result.criticalImmune=criticalImmune;
  if(!result.supported){
   if(saved.state!=="captured"&&["unknown-magic-bypass","unknown-material-bypass","unknown-alignment-bypass","unknown-epic-bypass","unknown-physical-source","unknown-hardness-bypass","unknown-object-delivery"].includes(result.reason))
    result.reason="damage-source-snapshot-"+saved.state;
@@ -1436,9 +1479,23 @@ async function abApply({actor,operations,requestId,confirmUnknownImmunity=false}
      channel==="restore"&&(critical||ratio!==1))return drFail("invalid-mixed-damage-request");
   if(channel==="restore"&&actor.statuses?.has?.("dead"))
    return drFail("restoration-dead-target");
-  // Objects ignore additional critical HP rolls. Ability immunity and
-  // target validation are still delegated to the ability engine.
-  const effectiveCritical=channel==="hp"&&drTargetKind(actor)==="object"?false:critical;
+  // Legacy mixed-card HP channel shares the critical defense; ability
+  // losses and their explicit adjudication remain independent.
+  const targetKind=drTargetKind(actor);
+  const criticalImmune=channel==="hp"&&(targetKind==="object"||drCriticalImmune(actor));
+  const effectiveCritical=critical&&!criticalImmune;
+  let criticalIgnored=0;
+  if(critical&&criticalImmune&&targetKind!=="object"){
+   const full=drChatParts(message,index,true);
+   if(!full.supported)return full;
+   const source=drSnapshotForCard({message,attackIndex:index});
+   if(source.state!=="captured"||source.profile.criticalExtrasReview!==false)
+    return drFail("critical-extras-require-review");
+   const normal=drChatParts(message,index,false);
+   if(!normal.supported)return normal;
+   criticalIgnored=full.hitPointComponents.reduce((n,r)=>n+r.value,0)-
+    normal.hitPointComponents.reduce((n,r)=>n+r.value,0);
+  }
   const parts=drChatParts(message,index,effectiveCritical);
   if(!parts.supported)return parts;
   if(channel!=="hp"){
@@ -1469,7 +1526,7 @@ async function abApply({actor,operations,requestId,confirmUnknownImmunity=false}
    return drFail("unsupported-mixed-health-rules");
   const result=drPreview({actor,components:parts.hitPointComponents,ratio,...saved.profile,
    targetKind:drTargetKind(actor),asNonlethal:false});
-  return result.supported?{...result,channel,index,critical:effectiveCritical,ratio}:result;
+  return result.supported?{...result,channel,index,critical:effectiveCritical,criticalImmune,criticalIgnored,ratio}:result;
  }
  function drChatPreview(args={}){
   const result=drChatPlan(args);
@@ -1873,6 +1930,7 @@ Hooks.once("ready",()=>{
    "PF1AE: experimental ability damage registry unavailable. Check the diagnostic."));
  mod.api.damageResolution=Object.freeze({
   isAvailable:drAvailable,preview:drPreview,previewObject:drPreviewObject,
+  criticalImmunity:drCriticalImmune,setCriticalImmunity:drSetCriticalImmunity,
   sourceSnapshot:message=>drNormalizeSnapshot(message?.getFlag?.(DR_NS,DR_SOURCE_FLAG)??message?.flags?.[DR_NS]?.[DR_SOURCE_FLAG]),
   lastDiagnostic:actor=>DR_LAST.get(typeof actor==="string"?actor:actor?.uuid)??null
  });

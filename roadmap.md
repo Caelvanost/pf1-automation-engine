@@ -1,6 +1,6 @@
 # Roadmap — PF1 Automation Engine
 
-**Révision : 30 novembre 2026 — référence v1.53.1 (publication à vérifier)**
+**Révision : 1 décembre 2026 — référence v1.53.2 (publication à vérifier)**
 
 Ce document est la référence de planification du projet. Les numéros de versions à venir sont prévisionnels ; les correctifs peuvent les décaler. Le [CHANGELOG](CHANGELOG.md) décrit les changements effectivement livrés, le [README](README.md) l'utilisation du module.
 
@@ -20,7 +20,7 @@ PF1 Firearms and Reload, PF1 Waters et PF1 Skull & Shackles restent des modules 
 
 ## 2. Situation de référence
 
-La [v1.52.21](https://github.com/Caelvanost/pf1-automation-engine/releases/tag/v1.52.21) est publiée ; le workflow de publication a réussi. Le développement passe au jalon 1.53. Les validations manuelles A–K restent inchangées. Les tests simulés ne constituent pas une validation dans Foundry.
+La [v1.53.1](https://github.com/Caelvanost/pf1-automation-engine/releases/tag/v1.53.1) est publiée ; le workflow de publication a réussi. Le développement poursuit le jalon 1.53. Les validations manuelles A–K restent inchangées. Les tests simulés ne constituent pas une validation dans Foundry.
 
 | Fonctionnalité | Statut |
 |---|---|
@@ -133,7 +133,11 @@ Implémenté : une composante contondante/perforante/tranchante simultanée cons
 
 ### Sous-jalon 1.53.1 — Immunité à la précision
 
-Le test utilisateur confirme que PF1 ne traite pas nativement cette immunité. Implémentation de l'exclusion des composantes `precision` pour l'immunité standard explicite `di`, avant regroupement/demi-dégâts/défenses, sans dupliquer les jets natifs. Validation du trait réel et de l'application directe dans Foundry requise ; le dialogue manuel, les exceptions conditionnelles, les immunités aux critiques et les autres modificateurs restent distincts. Aucune logique de sort ou capacité spécifique.
+Le test utilisateur confirme que PF1 ne traite pas nativement cette immunité. Implémentation de l'exclusion des composantes `precision` pour l'immunité standard explicite `di`, avant regroupement/demi-dégâts/défenses, sans dupliquer les jets natifs. Validation utilisateur le 1 décembre 2026 sous Foundry 13.351 / PF1 11.11 / PF1AE 1.53.1, défenses automatiques activées et Automate Damage désactivé : 10 perforants → 10, 10 perforants/précision → 0, 8 perforants + 12 perforants/précision → 8. Trait natif `di.standard` et modificateur `precision` confirmés. Dialogue manuel, exceptions conditionnelles et autres modificateurs restent distincts. Aucune logique de sort ou capacité spécifique.
+
+### Sous-jalon 1.53.2 — Immunité aux dégâts supplémentaires de critique
+
+Défense explicite sur Actor `criticalDamageImmunity` et API MJ. Le moteur conserve les jets normaux et applique ensuite les autres défenses. Les suppléments exclusivement critiques, les conditionnels et l'absence de provenance nécessitent un arbitrage ; la confirmation native et les effets spécifiques restent indépendants. Tests simulés ajoutés, validation réelle à effectuer. Le jalon n'invente pas de type de dégâts ni de logique par aptitude.
 
 ### Périmètre
 
@@ -145,8 +149,8 @@ Le test utilisateur confirme que PF1 ne traite pas nativement cette immunité. I
 - [x] Armes naturelles et munitions pour les scénarios E01–E10 et F01–F14 ; exceptions hors cahier non couvertes.
 - [ ] Solidité des objets et créatures (tests requis).
 - [ ] Dégâts mixtes et types multiples — physiques simultanés implémentés en 1.53.0, validation réelle et cas ambigus restants.
-- [ ] Dégâts de précision — immunité explicite implémentée en 1.53.1 ; validation réelle et exceptions restantes.
-- [ ] Immunités aux coups critiques.
+- [x] Dégâts de précision — immunité explicite validée sur les trois cas directs ; exceptions conditionnelles et dialogue manuel hors validation.
+- [ ] Immunités aux coups critiques — défense explicite et traitement des suppléments standards implémentés en 1.53.2 ; validation réelle et suppléments indépendants à arbitrer.
 - [ ] Dégâts létaux et non létaux mixtes.
 - [ ] Types de dégâts personnalisés.
 - [ ] Dégâts et diminutions de caractéristiques — API génériques implémentées en 1.52, validation reportée ; scripts de capacités hors périmètre du cœur.

@@ -37,6 +37,9 @@ const opts=(parts,extra={})=>{
   item.id??='w';item.actor??=action.actor??{uuid:'Actor.source'};
   item.actor.uuid??='Actor.source';action.actor??=item.actor;
   action.id??='a';item.uuid??=item.actor.uuid+'.Item.'+item.id;
+  // Actual native ItemAction damage model includes critParts, independent
+  // of damage and critical rolls in the finalized card.
+  action.damage??={critParts:[]};
   options.item??=item;
   options.message.system={actor:item.actor.uuid,item:{id:item.id},action:{id:action.id}};
   const data={flags:{pf1:{native:true},[ns]:{unrelated:'keep'}}};
@@ -768,6 +771,38 @@ const oldObject=opts([c(12,'slashing')],{action:melee()});delete oldObject.messa
 assert.equal(apply(oldObject).value,0);assert.equal(api.lastDiagnostic(actor).reason,'unknown-object-delivery');
 delete actor.flags;
 t.hardness=0;
+// Explicit critical immunity is independent of native precision immunity.
+// Ordinary normal and nonmultiplied damage stays; only extra column
+// damage is excluded, then the remaining damage sees all other defenses.
+const critOpts=()=>opts([c(8,'piercing'),c(3,'fire'),c(5,'piercing','precision')],{action:melee(),critical:[c(8,'piercing'),c(8,'piercing')]});
+assert.equal(apply(critOpts()).value,32,'critical x3, without defenses');
+actor.flags={[ns]:{criticalDamageImmunity:true}};
+assert.equal(api.criticalImmunity(actor),true);
+assert.equal(apply(critOpts()).value,16);
+assert.equal(api.lastDiagnostic(actor).criticalIgnored,16);
+assert.equal(api.lastDiagnostic(actor).criticalImmune,true);
+assert.equal(apply(opts([c(8,'piercing')],{action:melee()})).value,8);
+t.di.standard.add('precision');
+assert.equal(apply(critOpts()).value,11,'both immunities remain separate');
+t.dr.value=[{amount:5,types:[]}];t.eres.value=[{amount:2,types:['fire']}];
+assert.equal(apply(critOpts()).value,4,'DR and ER after critical and precision exclusion');
+assert.equal(apply(opts([c(8,'piercing')],{action:melee(),critical:[c(8,'piercing')],half:true})).value,0,'half normal damage before DR');
+t.di.standard.clear();t.dr.value=[];t.eres.value=[];
+const special=opts([c(8,'piercing')],{action:melee('steel',[],0,{damage:{critParts:[{formula:'1d10'}]}}),critical:[c(8,'piercing'),c(6,'fire')]});
+assert.equal(apply(special).value,0,'critical-only effects require manual review, not silent removal');
+assert.equal(api.lastDiagnostic(actor).reason,'critical-extras-require-review');
+const conditional=opts([c(8,'piercing')],{action:melee('steel',[],0,{conditionals:[{id:'condition'}]}),critical:[c(8,'piercing')]});
+assert.equal(apply(conditional).value,0);
+assert.equal(api.lastDiagnostic(actor).reason,'critical-extras-require-review');
+const oldCrit=critOpts();delete oldCrit.message.flags[ns][flag].criticalExtrasReview;
+assert.equal(apply(oldCrit).value,0,'older card lacks immutable critical provenance');
+assert.equal(api.lastDiagnostic(actor).reason,'critical-extras-require-review');
+const nativeManual=critOpts();nativeManual.dialog=true;
+assert.equal(apply(nativeManual).value,32,'native manual adjustment remains available');
+delete actor.flags;
+t.di.standard.add('precision');
+assert.equal(apply(critOpts()).value,27,'precision immunity alone does not negate crit damage');
+t.di.standard.clear();
 const objectSteel={normal:'steel',addons:[],enhancement:0};
 const objectArgs={hardness:5,hp:20,maxHp:20,components:[c(16,'slashing')],sourceKind:'weapon',delivery:'melee',material:objectSteel};
 let projected=api.previewObject(objectArgs);
@@ -803,6 +838,18 @@ const abp=(a,operations,extra={})=>ab.preview({actor:a,operations,...extra});
  assert.equal(mod.api.damageTypes.isAvailable(),false);
  assert.equal(ab.isAvailable(),true,'script ability engine independent of legacy registry');
  const a=mkAbility();
+ // Persist only explicit Boolean Actor flag, with GM permission.
+ const critTarget=mkAbility();critTarget.documentName='Actor';
+ critTarget.setFlag=async(n,k,v)=>{(critTarget.flags[n]??={})[k]=v;};
+ assert.equal(api.criticalImmunity(critTarget),false);
+ assert.equal((await api.setCriticalImmunity({actor:critTarget,enabled:true})).supported,true);
+ assert.equal(api.criticalImmunity(critTarget),true);
+ assert.equal((await api.setCriticalImmunity({actor:critTarget,enabled:false})).enabled,false);
+ assert.equal(api.criticalImmunity(critTarget),false);
+ assert.equal((await api.setCriticalImmunity({actor:critTarget,enabled:'true'})).reason,'invalid-critical-immunity-target');
+ game.user={isGM:false};
+ assert.equal((await api.setCriticalImmunity({actor:critTarget,enabled:true})).reason,'critical-immunity-gm-required');
+ game.user={isGM:true};
  let p=abp(a,[op('str','damage',3),op('con','drain',2),op('wis','penalty',4,'set')]);
  assert.equal(p.supported,true);assert.equal(p.updates['system.abilities.str.damage'],3);
  assert.equal(p.updates['system.abilities.con.drain'],2);
@@ -1004,6 +1051,12 @@ const abp=(a,operations,extra={})=>ab.preview({actor:a,operations,...extra});
   assert.equal(mixed.preview({actor:target,message:crit,index:0,channel:'ability'}).operations[0].amount,2);
   assert.equal(mixed.preview({actor:target,message:crit,index:0,channel:'ability',critical:true}).operations[0].amount,3,'uses evaluated extra rolls, no invented multiplier');
   assert.equal(mixed.preview({actor:target,message:crit,index:0,channel:'hp',critical:true}).total,15);
+  (target.flags[ns]??={}).criticalDamageImmunity=true;
+  const critImmunePlan=mixed.preview({actor:target,message:crit,index:0,channel:'hp',critical:true});
+  assert.equal(critImmunePlan.total,5);
+  assert.equal(critImmunePlan.criticalIgnored,10);
+  assert.equal(mixed.preview({actor:target,message:crit,index:0,channel:'ability',critical:true}).operations[0].amount,3,'legacy ability adjudication unchanged');
+  delete target.flags[ns].criticalDamageImmunity;
   // Restoration is independent of both damage channels and cannot
   // multiply critical rolls or heal unlisted drain/other scores.
   const restoreStr='pf1ae-ability-restore-damage-str',restoreWis='pf1ae-ability-restore-drain-wis';

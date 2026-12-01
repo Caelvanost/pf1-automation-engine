@@ -8,7 +8,9 @@ Sélecteur natif : les types de caractéristiques sont regroupés sous les modif
 
 **Pénalités temporaires :** API `abilityPenalties` avec sources et groupes de non-cumul explicites, durée de jeu persistante et conservation du malus manuel natif. Configuration depuis les actions/cartes à intégrer ; voir [DAMAGE-RESOLUTION](docs/DAMAGE-RESOLUTION.md).
 
-**Immunité à la précision (v1.53.1) :** exclusion des seules composantes portant le modificateur natif `precision` lorsque l'immunité standard correspondante est configurée. Les défenses restantes sont calculées sur les dégâts conservés. Le dialogue manuel et les exceptions conditionnelles restent à arbitrer ; validation réelle requise.
+**Immunité aux dégâts supplémentaires de critique (v1.53.2) :** défense explicite par Actor via `damageResolution.setCriticalImmunity({actor,enabled:true})` (MJ). Les dégâts ordinaires sont conservés et les autres défenses restent appliquées ; les suppléments exclusivement critiques et conditionnels nécessitent un arbitrage. Voir [DAMAGE-RESOLUTION](docs/DAMAGE-RESOLUTION.md) pour le script de configuration et les limites.
+
+**Immunité à la précision (v1.53.1) :** exclusion des seules composantes portant le modificateur natif `precision` lorsque l'immunité standard correspondante est configurée. Les défenses restantes sont calculées sur les dégâts conservés. Trois cas directs validés en jeu par l'utilisateur ; dialogue manuel et exceptions conditionnelles restent à arbitrer.
 
 **Dégâts physiques simultanés (v1.53.0) :** une instance contondante/perforante/tranchante conserve son montant unique et ses types complets pour les RD et immunités ; les mélanges ambigus restent à arbitrer. Voir [DAMAGE-RESOLUTION](docs/DAMAGE-RESOLUTION.md).
 
