@@ -145,6 +145,8 @@ assert.equal(preview([c(2,'pf1ae-ability-restore-damage-str')]).reason,'mixed-or
    render(reopened.app,reopened.root);
    assert.equal(reopened.row.nextElementSibling,reopened.panel(),'sibling layout without known trait class');
    assert.equal(reopened.checkbox().checked,false);
+   const siblingPanel=reopened.panel();render(reopened.app,reopened.root);
+   assert.equal(reopened.panel(),siblingPanel,'sibling layout retains control on repeated renders');
    reopened.checkbox().checked=true;await reopened.checkbox().events.change(event);
    assert.equal(api.criticalImmunity(target),true);
    assert.equal(target.writes,2);

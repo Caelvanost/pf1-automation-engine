@@ -51,7 +51,9 @@ function drCriticalSheetRow(anchor,root){
     !explicit.querySelector(DR_VULN_ANCHOR)&&!explicit.matches(DR_VULN_ANCHOR)&&
     !["BUTTON","A","INPUT","LABEL","H4","H3","SPAN"].includes(explicit.tagName))return explicit;
  for(let row=anchor;row&&row!==root;row=row.parentElement){
-  const next=row.nextElementSibling;
+  let next=row.nextElementSibling;
+  // Our own existing control must not interrupt native sibling detection.
+  while(next?.matches?.(DR_CRIT_MARK))next=next.nextElementSibling;
   if(next&&(next.matches?.(DR_VULN_ANCHOR)||next.querySelector?.(DR_VULN_ANCHOR))&&
      !row.querySelector?.(DR_VULN_ANCHOR)&&!["BUTTON","A","INPUT","LABEL","H4","H3","SPAN"].includes(row.tagName))return row;
  }
