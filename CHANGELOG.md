@@ -1,3 +1,10 @@
+# 1.53.15 — Niveaux négatifs : récupération native et seuil létal (opt-in)
+
+- Nouveau réglage de monde désactivé par défaut : `automaticNegativeLevels`. Le MJ élu traite uniquement les Actors déjà suivis, sur le temps du monde, avec réconciliation au chargement, au changement de MJ et sur les changements pertinents. Aucun changement de l'horloge.
+- Expirations fixes avant sauvegardes ; un jet de Vigueur natif par niveau (`ActorPF.rollSavingThrow`, PF1 11.11, DD d'origine, jet MJ sans dialogue). 1 naturel = échec, 20 = réussite ; autres résultats comparés au DD. Résolution d'une source en bloc, sans réduction du malus entre les jets de cette source. Ordre des sources : échéance puis ID ; nouveau délai de 24 h à partir du traitement pour le mode répété, pas de rattrapage rétroactif des jets manqués.
+- Réception persistante avant le premier jet, enregistrement de chaque résultat, arrêt sans rejeu en cas d'interruption ou provenance incertaine. Le MJ peut arbitrer la source avec `resolveSave`. Aucun jet sur créature morte, ni application de nouveau malus/HP. Seuil total >= DV : condition native Mort et synchronisation via le moteur existant ; aucun retrait automatique de Mort. Échec de condition à arbitrer.
+- API `reconcile()` et `automationEnabled()`, tests simulés, validation native requise (notamment retour ChatMessage, dé, modificateurs contextuels et santé). Limites : 20 jets par source par traitement, pas d'automatisation des protections suppressives, pas d'expiration liée aux rounds hors avance du temps du monde.
+
 # 1.53.14 — Niveaux négatifs : socle de suivi et API MJ
 
 - Audit du tag public PF1 11.11 : le compteur `system.attributes.energyDrain` pilote déjà les malus d'attaque, DMD, sauvegardes, compétences, tests de caractéristique, niveau de lanceur et PV. Aucune seconde application des dégâts ou des malus.
