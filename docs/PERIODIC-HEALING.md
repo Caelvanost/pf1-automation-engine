@@ -1,4 +1,4 @@
-# Soins périodiques — PF1AE 1.53.16
+# Soins périodiques — PF1AE 1.53.16–1.53.17
 
 ## Audit et périmètre
 
@@ -58,3 +58,17 @@ Le saignement existant est traité avant les soins. Le moteur d'agonie attend en
 | PH11 | Mort, variantes de santé, autre moteur actif : aucun soin automatique. |
 
 Tests simulés distincts ; aucune validation Foundry réelle revendiquée. Le prochain sous-jalon doit traiter la provenance des dégâts après défenses et l'intégration complète de la régénération aux états de santé.
+
+## 1.53.17 — Régénération typée (opt-in)
+
+Les profils de 1.53.16 restent inchangés. Pour activer la nouvelle voie, ajouter explicitement `suppressTypes: ['fire','acid']` (exemple, selon la créature) et, si souhaité, `integrateHealth: true` à `configure`. Un tableau vide signifie qu'aucun type ne neutralise via cette voie ; le texte du monstre n'est jamais interprété. Le réglage de soins périodiques et celui des défenses automatiques doivent être actifs pour appliquer une carte vérifiée. Le moteur de santé doit être activé et validé pour gérer automatiquement les états.
+
+Le clic normal d'un MJ élu sur un bouton natif de dégâts, avec un unique acteur régénérant configuré sélectionné, utilise une confirmation PF1AE. Les clics modifiés (Maj, etc.), autres clients et cibles multiples ne sont pas interceptés pour les dégâts ordinaires. L'API `applyDamageCard({actor,message,index,critical,ratio,adjudicated:true})` utilise le même calcul, à partir de la carte authentifiée dans le monde et du snapshot de source. Les cartes anciennes sans snapshot vérifié sont refusées. Le plan est vérifié puis les canaux sont appliqués par la méthode native, sans reconstituer des événements d'attaque ou modifier les jets. Les Script Calls qui dépendent du pont des événements d'attaque ne sont pas déclenchés par ce chemin. Les dommages sont autorisés séparément à chaque confirmation ; pas de dédoublonnage par identifiant de carte car une même attaque peut être appliquée plusieurs fois intentionnellement.
+
+La neutralisation exige une composante configurée positive après immunité et résistance et qui dépasse toute absorption possible par RD/solidité communes, PV temporaires et non-létal. Les allocations ambiguës bloquent l'automatisation, même si les dégâts ont été appliqués. La convention retenue est de ne pas assimiler les seuls PV temporaires/non-létaux à une preuve d'atteinte des PV réels. Avant tout dégât, `damageReview` est persisté ; échec/interruption ne provoque jamais un rejeu. Une mise à jour des ressources hors voie vérifiée (y compris les soins externes) passe en arbitrage ; `inspect` expose ce statut. Le MJ vérifie l'Actor et décide via `suppress({actor,value,adjudicated:true})` ; cela efface la fenêtre et l'état d'arbitrage, ne touche jamais les PV. Aucun type n'est inféré depuis une diminution de PV.
+
+Convention de durée : suppression immédiate au coup, jusqu'à la fin du prochain tour de la cible (en fonction de l'ordre d'initiative au moment de l'attaque). Un nouveau coup confirmé prolonge la fenêtre. La reprise est traitée au changement de tour, sans recréer une fenêtre expirée. Un combat arrêté, une cible absente ou plusieurs représentations du même Actor, les changements d'initiative complexes ou un seuil létal non arbitré imposent une intervention MJ. Hors combat, une neutralisation certaine nécessite une adjudication manuelle, sans inventer de tour.
+
+`regenerationState(actor)` donne `active`, `suppressed` ou `review` lorsque l'intégration de santé est explicitement autorisée. Le moteur de santé ignore uniquement le seuil de mort lié aux PV négatifs si active ; inconscience et autres règles natives conservées. Constitution nulle et autres causes de mort (notamment niveaux négatifs) ne sont pas remplacées. Aucun retrait de Mort, aucune résurrection. Sans intégration, la régénération demeure manuelle pour la santé. Une écriture externe dont le type n'est pas prouvé bloque l'intégration jusqu'à arbitrage. Une interruption brutale avant la persistance du signal d'écriture externe peut nécessiter un contrôle au rechargement.
+
+Validation réelle complémentaire : RG01 immunité feu + dégâts physiques : pas de suppression ; RG02 résistance partielle puis feu réellement subi : suppression ; RG03 PV temporaires ou allocation commune ambiguë : revue ; RG04 prochain tour sans soin, reprise au tour suivant ; RG05 nouveau coup repousse la reprise ; RG06 régénération active sous seuil de PV : inconscient, pas Mort ; RG07 coup neutralisant sous seuil : Mort, jamais retiré ; RG08 écritures externes et interrompues : arbitrage ; RG09 tokens synthétiques et MJ élu ; RG10 carte mixte, autres Script Calls et absence de double application. Aucun résultat de validation en jeu n'est présumé.
