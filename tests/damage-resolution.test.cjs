@@ -488,7 +488,11 @@ t.di.standard.add('areaOfEffect');
 assert.equal(preview([c(7,'fire','areaOfEffect')]).reason,'modifier-tag-defense');
 t.di.standard.clear();
 t.dr.value=[{amount:5,types:[]}];assert.equal(preview([c(7,'untyped')]).reason,'untyped-with-damage-reduction');t.dr.value=[];
-assert.equal(preview([c(3,'abilityDamage')]).supported,false);
+// Legacy operation names are ordinary free HP labels in native damage rolls.
+for(const label of ['abilityDamage','abilityDrain','abilityPenalty']){
+ const result=preview([c(3,label)]);
+ assert.equal(result.supported,true);assert.equal(result.total,3);
+}
 t.hardness=5;assert.equal(preview([c(8,'fire')]).total,3);t.hardness=0;
 t.eres.value=[{amount:5,types:['fire']}];
 assert.equal(apply(opts([c(8,'fire')])).value,8,'disabled by default');
