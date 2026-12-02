@@ -280,6 +280,12 @@ on("pf1ToggleActorCondition",(actor,id,value)=>notifications.push([actor.uuid,id
  await api.reconcile(construct);assert.equal(has(construct,"dead"),true);
  const regen=makeActor("Actor.regen",{hp:-25,traits:{living:true,regen:"5 (acid)"}});
  assert.equal((await api.reconcile(regen)).skipped,"regeneration-manual");assert.equal(has(regen,"dead"),false);
+ let regenState="active";
+ addon.api.periodicHealing={regenerationState:target=>target===regen?regenState:"review"};
+ await api.reconcile(regen);assert.equal(has(regen,"dead"),false);assert.equal(has(regen,"unconscious"),true);
+ regenState="suppressed";await api.reconcile(regen);assert.equal(has(regen,"dead"),true);
+ regenState="active";await api.reconcile(regen);assert.equal(has(regen,"dead"),true);
+ delete addon.api.periodicHealing;
  const st=makeActor("Actor.stable",{hp:-2});
  await st.setCondition("stable",true);await api.reconcile(st);
  assert.equal(has(st,"dying"),false);assert.equal(has(st,"stable"),true);assert.equal(has(st,"unconscious"),true);
