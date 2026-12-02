@@ -731,6 +731,14 @@ function hcScheduleAgony(combat){
    bleedInfo={appliedAmount:receipt.appliedAmount,sourceUuids:sources.map(d=>d.uuid)};
   }
   if(!hcTurnCurrent(combat,entry))return;
+  // Join periodic healing after bleed and before stabilization. Its persistent
+  // turn receipt makes the independent turn hook and this join idempotent.
+  const healing=hcModule()?.api?.periodicHealing;
+  if(healing?.isEnabled?.()===true){
+   const outcome=await healing.process(combat);
+   if(!outcome?.supported)throw Error("Periodic healing outcome not verified; agony requires GM review.");
+  }
+  if(!hcTurnCurrent(combat,entry)||!hcDying(actor))return;
   return hcEnqueue(actor,current=>hcAgonyTurn(current,entry,combat,bleedInfo));
  }).catch(error=>console.warn("[PF1AE][HealthConditions] Agony turn requires review",entry,error));
 }
