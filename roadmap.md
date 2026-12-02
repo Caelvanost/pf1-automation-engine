@@ -1,6 +1,6 @@
 # Roadmap — PF1 Automation Engine
 
-**Révision : 2 décembre 2026 — référence v1.53.8 (publication à vérifier)**
+**Révision : 2 décembre 2026 — référence v1.53.9 (publication à vérifier)**
 
 Ce document est la référence de planification du projet. Les numéros de versions à venir sont prévisionnels ; les correctifs peuvent les décaler. Le [CHANGELOG](CHANGELOG.md) décrit les changements effectivement livrés, le [README](README.md) l'utilisation du module.
 
@@ -137,7 +137,7 @@ Le test utilisateur confirme que PF1 ne traite pas nativement cette immunité. I
 
 ### Sous-jalon 1.53.2 — Immunité aux dégâts supplémentaires de critique
 
-Défense explicite sur Actor `criticalDamageImmunity` et API MJ. Le moteur conserve les jets normaux et applique ensuite les autres défenses. Les suppléments exclusivement critiques, les conditionnels et l'absence de provenance nécessitent un arbitrage ; la confirmation native et les effets spécifiques restent indépendants. Tests simulés ajoutés, validation réelle à effectuer. Le jalon n'invente pas de type de dégâts ni de logique par aptitude.
+Défense explicite sur Actor `criticalDamageImmunity` et API MJ. Le moteur conserve les jets normaux et applique ensuite les autres défenses. Les suppléments exclusivement critiques, les conditionnels et l'absence de provenance nécessitent un arbitrage ; la confirmation native et les effets spécifiques restent indépendants. Tests simulés ajoutés. Validation utilisateur C01–C07 confirmée le 2 décembre 2026 : attaque normale 10, critique sans immunité 20, critique ×2/×3 immunisé 10, critique + précision 15, double immunité 10, RD 5 5. Les suppléments critiques indépendants restent à arbitrer. Le jalon n'invente pas de type de dégâts ni de logique par aptitude.
 
 ### Sous-jalon 1.53.3 — Configuration de l'immunité aux critiques
 
@@ -163,6 +163,10 @@ Repères exacts observés dans AltNPCSheetPF : lien `data-for="system.traits.di"
 
 Affichage de la case confirmé par le MJ sous Alt Character Sheet en 1.53.7. Correction CSS : le libellé couvre les trois colonnes internes du trait, texte sans retour à la ligne et case à droite. La grille extérieure et le moteur sont inchangés. Validation visuelle requise. Létal/non létal décalé à 1.53.9.
 
+### Sous-jalon 1.53.9 — Létal/non létal mixte
+
+Plan de calcul des deux canaux sur les jets évalués, application native séparée après confirmation MJ pour un token contrôlé. Les défenses partagées et arrondis dont l'allocation est ambiguë restent à arbitrer ; pas de double RD ou résistance. Aucun remplacement du mécanisme natif de santé, ni double événement d'attaque confirmé. Tests simulés ajoutés ; validation native requise.
+
 ### Périmètre
 
 - [x] Dégâts physiques et énergétiques de base.
@@ -174,8 +178,8 @@ Affichage de la case confirmé par le MJ sous Alt Character Sheet en 1.53.7. Cor
 - [ ] Solidité des objets et créatures (tests requis).
 - [ ] Dégâts mixtes et types multiples — physiques simultanés implémentés en 1.53.0, validation réelle et cas ambigus restants.
 - [x] Dégâts de précision — immunité explicite validée sur les trois cas directs ; exceptions conditionnelles et dialogue manuel hors validation.
-- [ ] Immunités aux coups critiques — défense explicite et traitement des suppléments standards implémentés en 1.53.2 ; validation réelle et suppléments indépendants à arbitrer.
-- [ ] Dégâts létaux et non létaux mixtes.
+- [x] Immunités aux coups critiques — défense explicite et supplément standard validés C01–C07 (7/7) ; suppléments indépendants hors validation.
+- [ ] Dégâts létaux et non létaux mixtes — plan et application des cas non ambigus implémentés en 1.53.9 ; validation réelle, répartition ambiguë et dialogue manuel restants.
 - [ ] Types de dégâts personnalisés.
 - [ ] Dégâts et diminutions de caractéristiques — API génériques implémentées en 1.52, validation reportée ; scripts de capacités hors périmètre du cœur.
 - [ ] Niveaux négatifs temporaires et permanents.

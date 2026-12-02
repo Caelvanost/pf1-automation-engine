@@ -1,3 +1,10 @@
+# 1.53.9 — Dégâts létaux et non létaux mixtes
+
+- PF1 11.11 utilise un seul booléen `asNonlethal` par application et ne répartit pas les instances. Une attaque entièrement marquée `nonlethal` utilise désormais le canal natif non létal même si le booléen n'était pas renseigné.
+- Plan générique `damageResolution.previewMixed` : séparation des instances déjà évaluées, exclusion précision/non-létal immunisés, comparaison avec le calcul global de l'attaque pour ne pas compter deux fois RD, résistance ou solidité. Les répartitions ambiguës et les demi-dégâts avec groupes impairs dans les deux canaux sont refusés ; aucun ordre de répartition inventé. Les cas où un seul canal survit restent applicables via le hook natif.
+- Clic gauche entier/demi sur une carte mixte vérifiée : confirmation MJ pour un unique token contrôlé, puis deux appels natifs successifs (létal en premier). Pas de mise à jour directe des PV, pas de nouveau jet, pas de duplication des règles d'overflow/conditions PF1. API explicite `previewMixedCard` et `applyMixedCard({actor,message,index,critical,ratio,adjudicated:true})`. Pas de double application pendant une même écriture locale ; en cas d'échec partiel, arrêt et diagnostic, aucune relance automatique. Pas de garantie d'atomicité ou d'événement d'attaque vérifié sur les deux appels. Dialogue manuel, conversion globale, variantes blessures/vigueur et ciblage multijoueur multiple hors périmètre.
+- Validation utilisateur C01 à C07 des critiques : 7/7. Cas critiques indépendants toujours hors validation. Tests simulés du plan mixte, application native, immunités et arrêt partiel ; validation en jeu requise.
+
 # 1.53.8 — Libellé de l'immunité aux critiques sur une ligne
 
 - Le rendu de la case est confirmé dans Alt Character Sheet par le MJ. Le CSS de ce module divise chaque trait en trois colonnes internes ; le libellé de PF1AE occupait uniquement la première, provoquant un retour à la ligne.

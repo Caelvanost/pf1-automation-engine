@@ -62,8 +62,8 @@ assert.equal(hooks.has('pf1RegisterDamageTypes'),false);
 assert.equal(settings.has('experimentalAbilityDamageTypes'),false);
 assert.equal(mod.api.damageTypes,undefined);
 assert.equal(mod.api.mixedDamage,undefined);
-assert.equal(hooks.has('renderChatMessageHTML'),false);
-assert.equal(hooks.has('renderChatMessage'),false);
+assert.equal(typeof hooks.get('renderChatMessageHTML'),'function');
+assert.equal(typeof hooks.get('renderChatMessage'),'function');
 assert.equal(preview([c(2,'pf1ae-ability-damage-str')]).reason,'mixed-or-unsupported-damage-type');
 assert.equal(preview([c(2,'pf1ae-ability-restore-damage-str')]).reason,'mixed-or-unsupported-damage-type');
 {
@@ -292,9 +292,33 @@ t.hardness=5;
 assert.equal(preview([c(14,'slashing','piercing')],{targetKind:'object',delivery:'ranged',material:{normal:'steel',addons:[],enhancement:0}}).total,2);
 assert.equal(preview([c(14,'slashing','piercing')],{targetKind:'object',delivery:'ranged',material:{normal:'adamantine',addons:[],enhancement:0}}).total,7);
 t.hardness=0;
-assert.equal(preview([c(7,'fire','nonlethal')]).supported,false);
+assert.equal(preview([c(7,'fire','nonlethal')]).asNonlethal,true);
+assert.equal(preview([c(7,'fire','nonlethal')]).total,7);
 assert.equal(preview([c(7,'fire','nonlethal')],{asNonlethal:true}).total,7);
 t.di.standard.add('nonlethal');assert.equal(preview([c(7,'slashing')],{asNonlethal:true}).total,0);t.di.standard.clear();
+// Mixed tracks use the same evaluated hit and never double-charge defenses.
+{
+ const mixed=(parts,extra={})=>api.previewMixed({actor,components:parts,sourceKind:'weapon',magic:false,...extra});
+ const parts=[c(8,'piercing'),c(6,'fire','nonlethal')];
+ let result=mixed(parts);
+ assert.equal(result.lethal,8);assert.equal(result.nonlethal,6);assert.equal(result.total,14);
+ t.dr.value=[{amount:3,types:[]}];t.eres.value=[{amount:2,types:['fire']}];
+ result=mixed(parts);assert.equal(result.lethal,5);assert.equal(result.nonlethal,4);
+ assert.equal(result.total,9);assert.equal(result.damageReduction,3);
+ assert.equal(mixed([c(8,'piercing'),c(6,'piercing','nonlethal')]).reason,'mixed-nonlethal-shared-defense');
+ assert.equal(mixed([c(8,'fire'),c(6,'fire','nonlethal')]).reason,'mixed-nonlethal-shared-defense');
+ t.dr.value=[];t.eres.value=[];
+ assert.equal(mixed(parts,{ratio:.5}).total,7);
+ assert.equal(mixed([c(5,'piercing'),c(3,'fire','nonlethal')],{ratio:.5}).reason,'mixed-nonlethal-rounding');
+ t.di.standard.add('nonlethal');result=mixed(parts);
+ assert.equal(result.lethal,8);assert.equal(result.nonlethal,0);assert.equal(result.nonlethalIgnoredRaw,6);
+ t.di.standard.clear();
+ t.di.standard.add('precision');result=mixed([c(8,'piercing'),c(6,'fire','nonlethal','precision')]);
+ assert.equal(result.lethal,8);assert.equal(result.nonlethal,0);assert.equal(result.precisionIgnoredRaw,6);
+ t.di.standard.clear();
+ t.hardness=5;assert.equal(mixed(parts).reason,'mixed-nonlethal-shared-defense');t.hardness=0;
+ assert.equal(mixed(parts,{asNonlethal:true}).reason,'mixed-global-nonlethal-override');
+}
 // Native precision modifier: exclude only independently tagged rolls,
 // before half rounding, grouping, DR, energy resistance or hardness.
 assert.equal(preview([c(8,'piercing'),c(12,'piercing','precision')]).total,20);
@@ -837,6 +861,67 @@ const op=(ability,kind,amount,operation='inflict')=>({ability,kind,amount,operat
 const abp=(a,operations,extra={})=>ab.preview({actor:a,operations,...extra});
 (async()=>{
  await criticalSelectorTest();
+ // Native mixed-card integration with exact saved rolls and actor.
+ {
+  const savedUser=game.user,savedMessages=game.messages;
+  settings.set('automaticDamageDefenses',true);
+  game.user={isGM:true};
+  const calls=[];
+  const target={documentName:'Actor',uuid:'Actor.mixed',type:'npc',system:{traits:{di:{standard:[],custom:[]},dv:{standard:[],custom:[]},dr:{value:[],custom:''},eres:{value:[],custom:''},hardness:0}},async applyDamage(value,options){calls.push([value,options.asNonlethal,options.interactive]);return this;}};
+  const cardOptions=opts([c(8,'piercing'),c(6,'fire','nonlethal')],{action:melee()});
+  const message=cardOptions.message;message.id='m';game.messages=new Map([['m',message]]);
+  const args={actor:target,message,index:0};
+  assert.equal(api.previewMixedCard(args).lethal,8);
+  assert.equal(api.previewMixedCard(args).nonlethal,6);
+  assert.equal((await api.applyMixedCard(args)).reason,'mixed-gm-confirmation-required');
+  assert.equal(calls.length,0);
+  const applied=await api.applyMixedCard({...args,adjudicated:true});
+  assert.equal(applied.supported,true);assert.equal(calls.length,2);
+  assert.deepEqual(calls,[[8,false,false],[6,true,false]]);
+  assert.equal(api.previewMixedCard({...args,message:{...message}}).reason,'invalid-mixed-card');
+  const savedCanvas=ctx.canvas,savedFoundry=ctx.foundry;
+  ctx.canvas={tokens:{controlled:[{actor:target}]}};
+  let confirmed=false,dialogs=0;
+  ctx.foundry={applications:{api:{DialogV2:{confirm:async data=>{
+   dialogs++;assert.match(data.content,/8 létaux \+ 6 non létaux/);return confirmed;
+  }}}}};
+  const listeners={};
+  const button={dataset:{...cardOptions.element.dataset},closest:()=>({dataset:{index:'0'}}),
+   disabled:false,addEventListener(name,fn,capture){assert.equal(capture,true);listeners[name]=fn;}};
+  const root={querySelectorAll:()=>[button]};
+  hooks.get('renderChatMessageHTML')(message,root);
+  assert.equal(typeof listeners.click,'function');
+  const firstListener=listeners.click;hooks.get('renderChatMessage')(message,root);
+  assert.equal(listeners.click,firstListener,'no duplicate listener');
+  const click={button:0,preventDefault(){this.prevented=true;},stopImmediatePropagation(){this.stopped=true;}};
+  await listeners.click(click);
+  assert.equal(click.prevented,true);assert.equal(click.stopped,true);
+  assert.equal(dialogs,1);assert.equal(calls.length,2,'cancel does not apply damage');
+  confirmed=true;await listeners.click(click);
+  assert.equal(calls.length,4);assert.deepEqual(calls.slice(2),[[8,false,false],[6,true,false]]);
+  const shifted={shiftKey:true,preventDefault(){throw Error('manual dialog intercepted');}};
+  await listeners.click(shifted);assert.equal(dialogs,2);
+  ctx.canvas.tokens.controlled=[];await listeners.click(click);assert.equal(calls.length,4);
+  ctx.canvas=savedCanvas;ctx.foundry=savedFoundry;
+  const halfPlan=api.previewMixedCard({...args,ratio:.5});
+  assert.equal(halfPlan.lethal,4);assert.equal(halfPlan.nonlethal,3);
+  const native=opts([c(8,'piercing'),c(6,'fire','nonlethal')],{action:melee()});
+  hooks.get('pf1ApplyDamage')(target,native);assert.equal(native.value,0,'native combined call blocked');
+  const pure=opts([c(6,'fire','nonlethal')],{action:melee()});
+  hooks.get('pf1ApplyDamage')(target,pure);assert.equal(pure.value,6);assert.equal(pure.asNonlethal,true);
+  target.system.traits.di.standard=['nonlethal'];
+  const immune=opts([c(8,'piercing'),c(6,'fire','nonlethal')],{action:melee()});
+  hooks.get('pf1ApplyDamage')(target,immune);assert.equal(immune.value,8);assert.equal(immune.asNonlethal,false);
+  target.system.traits.di.standard=[];
+  let attempts=0;target.applyDamage=async function(value,options){attempts++;if(options.asNonlethal)throw Error('uncertain');return this;};
+  const partial=await api.applyMixedCard({...args,adjudicated:true});
+  assert.equal(partial.reason,'mixed-native-application-unconfirmed');assert.equal(partial.applied.length,1);
+  assert.equal(partial.uncertainChannel,'nonlethal');assert.equal(attempts,2);
+  game.user={isGM:false};
+  assert.equal((await api.applyMixedCard({...args,adjudicated:true})).reason,'mixed-gm-confirmation-required');
+  game.user=savedUser;game.messages=savedMessages;
+ }
+
  game.user={isGM:true};
  assert.equal(settings.has('experimentalAbilityDamageTypes'),false);
  assert.equal(ab.isAvailable(),true,'script ability engine needs no damage type registry');

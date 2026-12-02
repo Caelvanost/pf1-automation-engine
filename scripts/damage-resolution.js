@@ -334,10 +334,12 @@ function drPreview({actor,components,ratio=1,sourceKind=null,magic=null,material
   const precisionIgnoredRaw=rawTotal-rows.reduce((sum,row)=>sum+row.amount,0);
   const incomingTotal=drFloor(rawTotal*ratio);
   const precisionReduction=incomingTotal-drFloor((rawTotal-precisionIgnoredRaw)*ratio);
-  if(!asNonlethal&&rows.some(r=>r.tags.includes("nonlethal")))return drFail("mixed-or-unverified-nonlethal");
-  // PF1 cannot separate lethal and nonlethal components in one HP call.
-  if(asNonlethal&&rows.some(r=>r.tags.includes("nonlethal"))&&rows.some(r=>!r.tags.includes("nonlethal")))
-   return drFail("mixed-nonlethal");
+  // A homogeneous tagged attack can be routed to the native nonlethal
+  // track. Mixed evaluated parts require a separate, verified plan.
+  const positive=rows.filter(r=>r.amount>0);
+  const tagged=positive.some(r=>r.tags.includes("nonlethal"));
+  if(tagged&&positive.some(r=>!r.tags.includes("nonlethal")))return drFail("mixed-nonlethal");
+  asNonlethal=asNonlethal||tagged;
   const hardness=Number(traits.hardness??0),object=targetKind==="object";
   if(!Number.isSafeInteger(hardness)||hardness<0)return drFail("invalid-hardness");
   if(hardness>0&&!["creature","object"].includes(targetKind))return drFail("unknown-hardness-target");
@@ -449,8 +451,73 @@ function drPreview({actor,components,ratio=1,sourceKind=null,magic=null,material
   return {supported:true,raw:rawTotal,ratio,incoming:incomingTotal,eligibleIncoming:rounded,
    precisionIgnoredRaw,precisionReduction,
    total:result.reduce((a,r)=>a+r.final,0),damageReduction:dr,hardness,hardnessReduction,
-   targetKind,objectAdjusted:objectRounded,components:result};
+   targetKind,asNonlethal,objectAdjusted:objectRounded,components:result};
  }catch(e){return drFail(String(e?.message??e))}
+}
+// Mixed typed damage is planned in memory only. Do not deduct shared
+// DR/ER/hardness twice or silently choose which health track receives a
+// remaining point. Reuse the same single-hit engine for both channels
+// and for the combined hit; refuse when the separate plans disagree.
+function drMixedPreview({actor,components,ratio=1,...profile}={}){
+ try{
+  if(!actor?.system?.traits)return drFail("missing-native-traits");
+  if(ratio!==1&&ratio!==0.5)return drFail("unsupported-ratio");
+  const typed=drComponents(components);
+  const raw=typed.reduce((n,r)=>n+r.amount,0);
+  if(!Number.isSafeInteger(raw))return drFail("invalid-native-total");
+  const immunity=new Set(drIds(actor.system.traits.di)),vulnerability=new Set(drIds(actor.system.traits.dv));
+  const targetKind=drTargetKind(actor);
+  if(!["creature","object"].includes(targetKind))return drFail("unknown-mixed-target");
+  if(profile.asNonlethal===true)return drFail("mixed-global-nonlethal-override");
+  const immuneNonlethal=targetKind==="object"||immunity.has("nonlethal");
+  const lanes=[[],[]];let precisionIgnoredRaw=0,nonlethalIgnoredRaw=0;
+  for(const row of typed){
+   if(row.amount===0)continue;
+   if(immunity.has("precision")&&row.tags.includes("precision")){precisionIgnoredRaw+=row.amount;continue;}
+   const nl=row.tags.includes("nonlethal");
+   if(nl&&immuneNonlethal){nonlethalIgnoredRaw+=row.amount;continue;}
+   if(nl&&vulnerability.has("nonlethal"))return drFail("non-energy-vulnerability");
+   lanes[nl?1:0].push({value:row.amount,types:[...row.types,...row.tags.filter(t=>t!=="nonlethal")]});
+  }
+  const eligible=lanes.flat().reduce((n,r)=>n+r.value,0);
+  const common={...profile,actor,ratio,targetKind};
+  // Separate halves must not allocate a fractional point across tracks.
+  // Even per-type groups in either channel make rounding independent.
+  if(ratio===0.5&&lanes.every(l=>l.length)){
+   const hasOddGroup=lane=>{
+    const groups=new Map();
+    for(const row of drComponents(lane))groups.set(row.type,(groups.get(row.type)??0)+row.amount);
+    return [...groups.values()].some(n=>n%2!==0);
+   };
+   if(lanes.every(hasOddGroup))return drFail("mixed-nonlethal-rounding");
+  }
+  const empty=()=>({supported:true,total:0,components:[],damageReduction:0,hardnessReduction:0});
+  const parts=lanes.map((rows,i)=>rows.length?drPreview({...common,components:rows,asNonlethal:i===1}):empty());
+  const failed=parts.find(x=>!x.supported);if(failed)return failed;
+  const combined=eligible?drPreview({...common,components:lanes.flat(),asNonlethal:false}):empty();
+  if(!combined.supported)return combined;
+  const total=parts[0].total+parts[1].total;
+  if(total!==combined.total||
+     parts[0].damageReduction+parts[1].damageReduction!==combined.damageReduction||
+     parts[0].hardnessReduction+parts[1].hardnessReduction!==combined.hardnessReduction)
+   return drFail("mixed-nonlethal-shared-defense");
+  // ER and vulnerability grouping must also agree with the single hit.
+  for(const field of ["resistance","vulnerabilityBonus","final"]){
+   const sum=(rows,type)=>rows.filter(x=>x.type===type).reduce((n,x)=>n+x[field],0);
+   const all=parts.flatMap(x=>x.components);
+   if([...new Set([...all,...combined.components].map(x=>x.type))].some(type=>
+      sum(all,type)!==sum(combined.components,type)))return drFail("mixed-nonlethal-shared-defense");
+  }
+  return {...combined,mixed:true,raw,ratio,incoming:drFloor(raw*ratio),eligibleIncoming:drFloor(eligible*ratio),
+   precisionIgnoredRaw,nonlethalIgnoredRaw,precisionReduction:drFloor(raw*ratio)-drFloor((raw-precisionIgnoredRaw)*ratio),
+   lethal:parts[0].total,nonlethal:parts[1].total,
+   channels:{lethal:parts[0],nonlethal:parts[1]}};
+ }catch(error){return drFail(String(error?.message??error));}
+}
+function drIsMixed(components){
+ const rows=components.filter(r=>r.value>0);
+ return rows.some(r=>drArray(r.types)?.includes("nonlethal"))&&
+  rows.some(r=>!drArray(r.types)?.includes("nonlethal"));
 }
 // Initial material adapter: manufactured melee weapons with no ammunition.
 // PF1 11.11 exposes effective normalMaterial/addonMaterial on ItemAction.
@@ -846,6 +913,16 @@ const DR_REASONS={
  "native-card-attack-mismatch":["attaque de la carte incohérente","inconsistent attack index"],
  "native-card-instance-mismatch":["composantes de dégâts incohérentes","inconsistent damage components"],
  "modifier-tag-defense":["immunité ou vulnérabilité à un modificateur de dégâts","damage modifier immunity or vulnerability"],
+ "mixed-nonlethal":["dégâts létaux et non létaux : application séparée requise","mixed lethal and nonlethal damage requires separate application"],
+ "mixed-nonlethal-rounding":["arrondi entre les deux catégories à arbitrer","rounding between damage tracks requires adjudication"],
+ "mixed-nonlethal-shared-defense":["défense commune aux deux catégories à répartir","shared defense across damage tracks requires adjudication"],
+ "mixed-global-nonlethal-override":["conversion globale non létale à arbitrer","global nonlethal override requires adjudication"],
+ "mixed-gm-confirmation-required":["confirmation du MJ nécessaire","GM confirmation required"],
+ "mixed-select-one-target":["sélectionne un seul token cible","select exactly one target token"],
+ "mixed-confirmation-unavailable":["dialogue de confirmation indisponible","confirmation dialog unavailable"],
+ "mixed-plan-changed":["les défenses ou les dégâts ont changé","defenses or damage have changed"],
+ "mixed-application-busy":["application déjà en cours pour cette cible","application already in progress for this target"],
+ "mixed-native-application-unconfirmed":["application native non confirmée ; une partie des dégâts peut déjà être appliquée","native application unconfirmed; some damage may already have been applied"],
  "critical-extras-require-review":["dégâts exclusivement critiques ou provenance du supplément critique à arbitrer","critical-only damage or unverified critical extras require adjudication"],
  "untyped-with-damage-reduction":["dégâts non typés avec RD","untyped damage with DR"]
 };
@@ -895,25 +972,18 @@ function drCardComponents(options){
   return {value,types};
  });
 }
-function drOnApply(actor,options){
- if(!drAvailable()||!options||DR_SEEN.has(options))return;
- // Native dialog already computes its own adjustments. Healing, direct
- // HP changes, bleed/agonies and explicit manual reductions stay native.
- if(options.dialog===true||options._pf1AutomateDamageDialog||options.value<=0||
-    options.asWounds===true||options.reduction!==0||options.ratio!==1||
-    options.interactive!==true||!options.message||!Array.isArray(options.instances)||!options.instances.length)return;
- if(game.settings.get("pf1","healthConfig")?.getActorConfig?.(actor)?.rules?.useWoundsAndVigor)return;
- DR_SEEN.add(options);
+function drCardPlan(actor,options){
  let components;
  try{components=drCardComponents(options)}
- catch(error){return drBlock(actor,options,drFail(String(error?.message??error)))}
+ catch(error){return drFail(String(error?.message??error))}
  const raw=components.reduce((a,r)=>a+r.value,0);
- if(!Number.isSafeInteger(raw)||raw<0)return drBlock(actor,options,drFail("invalid-native-total"));
+ if(!Number.isSafeInteger(raw)||raw<0)return drFail("invalid-native-total");
  const ratio=Number(options.element.dataset.ratio);
  const buttonValue=Number(options.element.dataset.value);
  if((ratio!==0.5&&ratio!==1)||!Number.isSafeInteger(buttonValue)||
     buttonValue!==options.value||Math.floor(raw*ratio)!==options.value)
-  return drBlock(actor,options,drFail("native-card-total-mismatch"));
+  return drFail("native-card-total-mismatch");
+ const originalMixed=drIsMixed(components);
  const saved=drSnapshotForCard(options);
  // Older cards can still use ordinary physical DR and energy defenses.
  // Never infer historical weapon magic/material/alignment from today's item.
@@ -929,24 +999,157 @@ function drOnApply(actor,options){
  let criticalIgnored=0;
  if(criticalImmune&&options.isCritical===true){
   if(targetKind!=="object"&&(saved.state!=="captured"||profile.criticalExtrasReview!==false))
-   return drBlock(actor,options,drFail("critical-extras-require-review"));
+   return drFail("critical-extras-require-review");
   const count=options.message.systemRolls.attacks[options.attackIndex].damage.length;
   criticalIgnored=components.slice(count).reduce((n,r)=>n+r.value,0);
   components=components.slice(0,count);
  }
- const result=drPreview({actor,components,ratio,...profile,targetKind,asNonlethal:options.asNonlethal===true});
+ const result=originalMixed?drMixedPreview({actor,components,ratio,...profile,asNonlethal:options.asNonlethal===true}):
+  drPreview({actor,components,ratio,...profile,targetKind,asNonlethal:options.asNonlethal===true});
  result.sourceSnapshot=saved.state;
  result.criticalIgnored=criticalIgnored;
  result.criticalImmune=criticalImmune;
  if(!result.supported){
   if(saved.state!=="captured"&&["unknown-magic-bypass","unknown-material-bypass","unknown-alignment-bypass","unknown-epic-bypass","unknown-physical-source","unknown-hardness-bypass","unknown-object-delivery"].includes(result.reason))
    result.reason="damage-source-snapshot-"+saved.state;
-  return drBlock(actor,options,result);
+  return result;
  }
+ return result;
+}
+function drOnApply(actor,options){
+ if(!drAvailable()||!options||DR_SEEN.has(options))return;
+ // Native dialog, explicit reductions, healing and direct health changes
+ // stay native. The mixed card path below uses direct native child calls.
+ if(options.dialog===true||options._pf1AutomateDamageDialog||options.value<=0||
+    options.asWounds===true||options.reduction!==0||options.ratio!==1||
+    options.interactive!==true||!options.message||!Array.isArray(options.instances)||!options.instances.length)return;
+ if(game.settings.get("pf1","healthConfig")?.getActorConfig?.(actor)?.rules?.useWoundsAndVigor)return;
+ DR_SEEN.add(options);
+ const result=drCardPlan(actor,options);
+ if(!result.supported)return drBlock(actor,options,result);
+ if(result.mixed&&result.lethal>0&&result.nonlethal>0)
+  return drBlock(actor,options,drFail("mixed-nonlethal"));
  drRemember(actor,result);
- // Native method applies ratio then reduction. Only pass the final value.
  options.value=result.total;options.ratio=1;options.reduction=0;
+ if(result.mixed)options.asNonlethal=result.nonlethal>0;
+ else if(result.asNonlethal)options.asNonlethal=true;
  options.pf1aeDamageResolution=result;
+}
+// A mixed hit cannot be committed atomically via PF1's single-track
+// native applyDamage method. A verified card and explicit GM choice
+// authorize two sequential native calls, never direct HP field writes.
+const DR_MIXED_BUSY=new Set(),DR_MIXED_BUTTONS=new WeakSet();
+function drMixedCardPlan({actor,message,index,critical=false,ratio=1}={}){
+ if(!drAvailable())return drFail("mixed-engine-disabled");
+ if(actor?.documentName!=="Actor"||!actor.uuid||typeof actor.applyDamage!=="function"||
+    !Number.isSafeInteger(index)||index<0||typeof critical!=="boolean"||
+    ![1,0.5].includes(ratio)||typeof message?.id!=="string"||
+    message.uuid!=="ChatMessage."+message.id||message.isContentVisible===false||
+    game.messages?.get?.(message.id)!==message)return drFail("invalid-mixed-card");
+ if(game.settings.get("pf1","healthConfig")?.getActorConfig?.(actor)?.rules?.useWoundsAndVigor)
+  return drFail("unsupported-mixed-health-rules");
+ const attack=message.systemRolls?.attacks?.[index];
+ if(!Array.isArray(attack?.damage)||!attack.damage.length||
+    critical&&(!Array.isArray(attack.critDamage)||!attack.critDamage.length))return drFail("missing-native-card-rolls");
+ const rolls=[...attack.damage,...(critical?attack.critDamage:[])];
+ const rows=rolls.map(x=>({value:x?.total,types:drArray(x?.damageType?.types)}));
+ if(!drIsMixed(rows))return drFail("not-mixed-card");
+ const raw=rows.reduce((n,x)=>n+x.value,0);
+ if(!Number.isSafeInteger(raw)||raw<0)return drFail("invalid-native-total");
+ const value=drFloor(raw*ratio);
+ const options={message,attackIndex:index,reference:message.uuid,isCritical:critical,
+  instances:rolls.map(x=>x.damageType),value,
+  element:{dataset:{action:"applyDamage",type:critical?"critical":"normal",ratio:String(ratio),value:String(value)}}};
+ const result=drCardPlan(actor,options);
+ if(result.supported&&result.sourceSnapshot!=="captured")return drFail("damage-source-snapshot-"+result.sourceSnapshot);
+ return result;
+}
+async function drApplyMixedCard(args={}){
+ const {actor,adjudicated}=args;
+ if(game.user?.isGM!==true||adjudicated!==true)return drFail("mixed-gm-confirmation-required");
+ if(!actor?.uuid||DR_MIXED_BUSY.has(actor.uuid))return drFail("mixed-application-busy");
+ const plan=drMixedCardPlan(args);
+ if(!plan.supported)return plan;
+ DR_MIXED_BUSY.add(actor.uuid);
+ const applied=[];
+ try{
+  // Lethal first is an explicit application policy, not a claim that
+  // PF1 defines a mandatory allocation order for mixed hits.
+  for(const [asNonlethal,value] of [[false,plan.lethal],[true,plan.nonlethal]]){
+   if(!value)continue;
+   const channel=asNonlethal?"nonlethal":"lethal";
+   // No card provenance is attached to either child: do not advertise
+   // two verified hits to the native attack outcome bridge.
+   try{
+    const updated=await actor.applyDamage(value,{asNonlethal,interactive:false,ratio:1,reduction:0});
+    if(!updated||updated.uuid!==actor.uuid)throw Error("native application unconfirmed");
+    applied.push({channel,value});
+   }catch(error){
+    const failure={...drFail("mixed-native-application-unconfirmed"),applied,uncertainChannel:channel};
+    drRemember(actor,failure);return failure;
+   }
+  }
+  const result={...plan,applied,applicationOrder:"lethal-first"};
+  drRemember(actor,result);return result;
+ }finally{DR_MIXED_BUSY.delete(actor.uuid);}
+}
+function drMixedButtonArgs(message,button){
+ const data=button?.dataset;
+ if(data?.action!=="applyDamage"||!["normal","critical","",undefined].includes(data.type))return null;
+ const attacks=message?.systemRolls?.attacks;
+ const rawIndex=button.closest?.("[data-index]")?.dataset?.index;
+ const index=rawIndex==null&&attacks?.length===1?0:
+  typeof rawIndex==="string"&&/^\d+$/.test(rawIndex)?Number(rawIndex):-1;
+ const critical=data.type==="critical",ratio=Number(data.ratio),attack=attacks?.[index];
+ if(![0.5,1].includes(ratio)||!Number.isSafeInteger(index)||index<0||
+    !Array.isArray(attack?.damage)||!attack.damage.length||
+    critical&&(!Array.isArray(attack.critDamage)||!attack.critDamage.length))return null;
+ const rows=[...attack.damage,...(critical?attack.critDamage:[])].map(x=>({value:x?.total,types:drArray(x?.damageType?.types)}));
+ if(!drIsMixed(rows))return null;
+ const raw=rows.reduce((n,x)=>n+x.value,0);
+ if(!Number.isSafeInteger(raw)||raw<0||Number(data.value)!==drFloor(raw*ratio))return null;
+ return {message,index,critical,ratio};
+}
+function drMixedWarn(reason){
+ const [fr,en]=DR_REASONS[reason]??[reason,reason];
+ globalThis.ui?.notifications?.warn?.(drText("PF1AE : "+fr+". Vérifie les dégâts avant toute nouvelle application.",
+  "PF1AE: "+en+". Check damage before applying again."));
+}
+function drRenderMixedCard(message,html){
+ const root=html?.querySelectorAll?html:html?.[0];
+ if(!root?.querySelectorAll)return;
+ for(const button of root.querySelectorAll('[data-action="applyDamage"]')){
+  if(DR_MIXED_BUTTONS.has(button)||!drMixedButtonArgs(message,button))continue;
+  DR_MIXED_BUTTONS.add(button);
+  button.addEventListener("click",async event=>{
+   if(!drAvailable()||event.shiftKey||event.ctrlKey||event.altKey||event.metaKey||
+      (event.button!=null&&event.button!==0))return;
+   const args=drMixedButtonArgs(message,button);if(!args)return;
+   event.preventDefault();event.stopImmediatePropagation();
+   if(game.user?.isGM!==true)return drMixedWarn("mixed-gm-confirmation-required");
+   const tokens=globalThis.canvas?.tokens?.controlled??[];
+   if(tokens.length!==1||!tokens[0].actor)return drMixedWarn("mixed-select-one-target");
+   const actor=tokens[0].actor;
+   const plan=drMixedCardPlan({...args,actor});
+   if(!plan.supported)return drMixedWarn(plan.reason);
+   const dialog=globalThis.foundry?.applications?.api?.DialogV2;
+   if(typeof dialog?.confirm!=="function")return drMixedWarn("mixed-confirmation-unavailable");
+   const escape=x=>String(x).replace(/[&<>"']/g,ch=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[ch]));
+   if(button.disabled)return;
+   button.disabled=true;
+   try{
+    const ok=await dialog.confirm({window:{title:drText("Dégâts mixtes","Mixed damage")},
+     content:"<p>"+escape(actor.name??actor.uuid)+" — "+plan.lethal+" "+drText("létaux","lethal")+" + "+plan.nonlethal+" "+drText("non létaux","nonlethal")+".</p><p>"+drText("Deux applications natives successives, létaux en premier.","Two sequential native applications, lethal first.")+"</p>",rejectClose:false});
+    if(ok!==true)return;
+    const refreshed=drMixedCardPlan({...args,actor});
+    if(!refreshed.supported||refreshed.lethal!==plan.lethal||refreshed.nonlethal!==plan.nonlethal)
+     return drMixedWarn("mixed-plan-changed");
+    const result=await drApplyMixedCard({...args,actor,adjudicated:true});
+    if(!result.supported)drMixedWarn(result.reason);
+   }catch(error){drMixedWarn("mixed-native-application-unconfirmed");}
+   finally{button.disabled=false;}
+  },true);
+ }
 }
 // Read-only item/object/sunder calculation. Caller supplies confirmed
 // hardness and current/max HP; no Item update or combat maneuver is rolled.
@@ -1488,6 +1691,8 @@ Hooks.once("init",()=>{
  });
  Hooks.on("pf1PreDisplayActionUse",drCapture);
  Hooks.on("pf1ApplyDamage",drOnApply);
+ Hooks.on("renderChatMessageHTML",drRenderMixedCard);
+ Hooks.on("renderChatMessage",drRenderMixedCard);
 });
 Hooks.once("ready",()=>{
  const mod=game.modules.get(DR_NS);if(!mod)return;mod.api??={};
@@ -1521,6 +1726,7 @@ Hooks.once("ready",()=>{
  });
  mod.api.damageResolution=Object.freeze({
   isAvailable:drAvailable,preview:drPreview,previewObject:drPreviewObject,
+  previewMixed:drMixedPreview,previewMixedCard:drMixedCardPlan,applyMixedCard:drApplyMixedCard,
   criticalImmunity:drCriticalImmune,setCriticalImmunity:drSetCriticalImmunity,
   criticalImmunitySheetDiagnostic:()=>DR_CRIT_SHEET_LAST?{...DR_CRIT_SHEET_LAST}:null,
   sourceSnapshot:message=>drNormalizeSnapshot(message?.getFlag?.(DR_NS,DR_SOURCE_FLAG)??message?.flags?.[DR_NS]?.[DR_SOURCE_FLAG]),

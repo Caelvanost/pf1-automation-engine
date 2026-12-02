@@ -1,4 +1,6 @@
-# PF1 Automation Engine v1.53.8
+# PF1 Automation Engine v1.53.9
+
+**Dégâts létaux/non létaux mixtes (v1.53.9) :** séparation des instances natives, confirmation MJ sur un token contrôlé, deux applications natives sans doubler les défenses ; cas de répartition ambiguë à arbitrer. Validation en jeu requise. Voir [DAMAGE-RESOLUTION](docs/DAMAGE-RESOLUTION.md).
 
 **Caractéristiques exclusivement par scripts :** le registre historique et son réglage ont été supprimés ; aucun des 24 anciens types de pertes/soins n'est ajouté aux menus PF1. Les anciennes cartes ne sont plus supportées. Les objets et scripts doivent être adaptés manuellement. Le défilement natif du sélecteur est conservé.
 
