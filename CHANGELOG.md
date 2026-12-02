@@ -1,3 +1,10 @@
+# 1.53.16 — Soins périodiques natifs : socle opt-in
+
+- Audit du tag PF1 11.11 `ActorPF` : `traits.fastHealing` et `traits.regen` sont utilisés comme textes ; `applyDamage(-n,{asNonlethal,dualHeal:false})` permet les soins séparés. Pas de registre natif de suspension ni de déduction des types de dégâts depuis un texte.
+- API `periodicHealing` réservée au MJ élu : configuration explicite d'un Actor exact, taux, politique de non-létal et empreinte des traits natifs, pause/suspension manuelle, inspection, traitement du tour et révision des écritures incertaines. Réglage mondial désactivé par défaut. Un seul budget de soins, pas de double soin magique, aucune modification directe des PV temporaires. Pas de guérison automatique des cas non configurés, de la faim/soif/asphyxie, de variantes de santé ou de Mort ; la configuration suppose les blessures récupérables ou une pause par le MJ.
+- Reçu de monde par combatant/tour/Actor, garde contre les doubles tours d'un Actor lié au même round, vérification de chaque résultat natif, arrêt après écriture incertaine jusqu'à révision. Saignement avant soins, soins avant test d'agonie ; pas de reprise rétroactive des tours.
+- Régénération : soin même sous le seuil de PV létal si active et non morte ; suspension/reprise explicites seulement. Les états de santé des régénérants restent manuels (pas d'annulation ou déclenchement automatique de Mort). Détection des dégâts qui neutralisent la régénération, échéance de suspension et protection létale intégrées restent à développer après preuve des composantes réellement appliquées. Voir [PERIODIC-HEALING](docs/PERIODIC-HEALING.md). Tests simulés, validation Foundry requise.
+
 # 1.53.15 — Niveaux négatifs : récupération native et seuil létal (opt-in)
 
 - Nouveau réglage de monde désactivé par défaut : `automaticNegativeLevels`. Le MJ élu traite uniquement les Actors déjà suivis, sur le temps du monde, avec réconciliation au chargement, au changement de MJ et sur les changements pertinents. Aucun changement de l'horloge.
