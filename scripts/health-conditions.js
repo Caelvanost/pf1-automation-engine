@@ -65,13 +65,16 @@ function hcSnapshot(actor){
   return {supported:false,reason:"invalid-hp"};
  const nonliving=traits?.undead===true||traits?.construct===true;
  if(!nonliving&&traits?.living!==true)return {supported:false,reason:"unknown-creature-type"};
- // PF1 stores regeneration as free text, not a reliable enabled/suppressed state.
- // Do not guess whether the creature can die or how damage is converted.
- if(String(traits?.regen??"").trim())return {supported:false,reason:"regeneration-manual"};
+ // Only the explicitly approved periodic-healing profile may establish
+ // active/suppressed regeneration; unknown provenance stays manual.
+ const regeneration=String(traits?.regen??"").trim()?
+  hcModule()?.api?.periodicHealing?.regenerationState?.(actor)??"review":null;
+ if(regeneration!==null&&!["active","suppressed"].includes(regeneration))
+  return {supported:false,reason:"regeneration-manual"};
  if(!nonliving&&(!Number.isFinite(con?.total)||!Number.isFinite(con?.damage??0)))
   return {supported:false,reason:"invalid-constitution"};
  const deathByHealth=nonliving?hp.value<=0:
-  con.total<=0||(con.damage??0)>=con.total||hp.value<=-con.total;
+  con.total<=0||(con.damage??0)>=con.total||(regeneration!=="active"&&hp.value<=-con.total);
  return {supported:true,hp:hp.value,max:hp.max,nonlethal:hp.nonlethal,
   con:nonliving?null:con.total,nonliving,deathByHealth,
   dead:deathByHealth||actor.statuses?.has?.("dead")===true,
