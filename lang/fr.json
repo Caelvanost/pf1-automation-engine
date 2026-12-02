@@ -71,6 +71,10 @@
         "Name": "Actions éprouvantes à 0 PV ou moins",
         "Hint": "Perte de 1 PV réel après une action éprouvante résolue, pour une créature consciente hors de combat. Les cartes de soins et cas ambigus restent manuels."
       },
+      "AutomaticPeriodicHealing": {
+        "Name": "Automatiser les soins périodiques configurés (expérimental)",
+        "Hint": "Soigne au début du tour les acteurs explicitement configurés par le MJ, après le saignement. Suspension de régénération, blessures non récupérables et cas complexes à arbitrer. Ne ressuscite pas."
+      },
       "AutomaticNegativeLevels": {
         "Name": "Automatiser les niveaux négatifs suivis (expérimental)",
         "Hint": "Le MJ élu traite les échéances selon le temps du monde, lance les jets de Vigueur natifs sans dialogue (jets MJ), et applique Mort au seuil des DV. Désactivez ce réglage pour arbitrer les jets manuellement. Aucun soin ni résurrection automatique."
