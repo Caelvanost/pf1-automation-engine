@@ -7,28 +7,42 @@ const DR_NS="pf1-automation-engine",DR_SETTING="automaticDamageDefenses";
 const DR_AD="pf1-automate-damage";
 const DR_SOURCE_FLAG="damageSourceSnapshot",DR_SOURCE_SCHEMA=1;
 const DR_PROJECTILES=new WeakMap(),DR_PROJECTILE_WRAPPED=new WeakSet();
-const DR_ENERGY=new Set(["acid","cold","electric","fire","sonic"]);
-const DR_PHYSICAL=new Set(["bludgeoning","piercing","slashing"]);
-const DR_OTHER=new Set(["untyped","force"]);
+// PF1 11.11 DamageTypes is the sole category registry. Its entries
+// expose category (physical/energy/misc) and isModifier. A free string
+// from DamagePartModel.types is not a registered type or a new registry entry.
+const DR_POLARITY=new Set(["positive","negative"]);
+const drTypeId=id=>typeof id==="string"&&id.length>0&&id.length<=500&&id===id.trim();
+function drType(id){
+ const registry=globalThis.pf1?.registry?.damageTypes;
+ if(typeof registry?.get!=="function")throw Error("native-damage-registry-unavailable");
+ const entry=registry.get(id);
+ if(!entry)return null;
+ if(entry.id!==id||!["physical","energy","misc"].includes(entry.category)||typeof entry.isModifier!=="boolean")
+  throw Error("invalid-native-damage-type");
+ return entry;
+}
+const drPhysical=id=>{const entry=drType(id);return entry?.category==="physical"&&!entry.isModifier;};
+const drEnergy=id=>{const entry=drType(id);return entry?.category==="energy"&&!entry.isModifier;};
+const drModifier=id=>drType(id)?.isModifier===true;
 // Native PF1 identifiers, not localized labels. Mithral counts as silver for DR.
 const DR_MATERIALS=new Map([["silver",3],["coldIron",3],["adamantine",4]]);
 const DR_SILVER=new Set(["silver","alchemicalSilver","mithral"]);
 const DR_ALIGNMENTS=new Set(["lawful","chaotic","good","evil"]);
 const DR_KNOWN_MATERIALS=new Set(["steel","iron","wood","stone","bone","bronze","leather","obsidian","gold","cloth","glass","silver","alchemicalSilver","mithral","coldIron","adamantine","natural","ordinaryAmmo"]);
-const DR_TAGS=new Set(["precision","nonlethal","areaOfEffect"]);
 const DR_SEEN=new WeakSet(),DR_LAST=new Map();
 const DR_EXCEPTION_SETTING="damageDefenseExceptions",DR_EXCEPTION_LIMIT=200;
 let DR_EXCEPTION_WRITING=false;
-const DR_EXCEPTION_IDS=new Set([...DR_PHYSICAL,...DR_ENERGY,...DR_OTHER,...DR_TAGS]);
-const DR_EXCEPTION_BASE=new Set([...DR_PHYSICAL,...DR_ENERGY,...DR_OTHER]);
-function drNormalizeExceptions(input={}){
+function drNormalizeExceptions(input={},damageIds=[]){
+ const observed=new Set(damageIds);
+ const known=id=>drTypeId(id)&&!DR_POLARITY.has(id)&&(!!drType(id)||observed.has(id));
+ const base=id=>known(id)&&!drModifier(id);
  if(!input||typeof input!=="object"||Array.isArray(input))throw Error("invalid-defense-exceptions");
  const allowed=["ignoreImmunity","ignoreVulnerability","ignoreResistance","ignoreDamageReduction","ignoreHardness","ignoreCriticalImmunity"];
  if(Object.keys(input).some(k=>!allowed.includes(k)))throw Error("invalid-defense-exceptions");
- const list=(key,ids)=>{
+ const list=(key,accept)=>{
   if(!Object.hasOwn(input,key))return [];
   const value=input[key];
-  if(!Array.isArray(value)||value.length>ids.size||value.some(id=>!ids.has(id)))throw Error("invalid-defense-exceptions");
+  if(!Array.isArray(value)||value.length>500||value.some(id=>!accept(id)))throw Error("invalid-defense-exceptions");
   return [...new Set(value)].sort();
  };
  const bypass=(key,ids)=>{
@@ -38,11 +52,11 @@ function drNormalizeExceptions(input={}){
  };
  if(Object.hasOwn(input,"ignoreCriticalImmunity")&&typeof input.ignoreCriticalImmunity!=="boolean")
   throw Error("invalid-defense-exceptions");
- return {ignoreImmunity:list("ignoreImmunity",DR_EXCEPTION_IDS),
-  ignoreVulnerability:list("ignoreVulnerability",DR_EXCEPTION_IDS),
-  ignoreResistance:list("ignoreResistance",DR_ENERGY),
-  ignoreDamageReduction:bypass("ignoreDamageReduction",DR_EXCEPTION_BASE),
-  ignoreHardness:bypass("ignoreHardness",DR_EXCEPTION_BASE),
+ return {ignoreImmunity:list("ignoreImmunity",known),
+  ignoreVulnerability:list("ignoreVulnerability",known),
+  ignoreResistance:list("ignoreResistance",id=>known(id)&&drEnergy(id)),
+  ignoreDamageReduction:bypass("ignoreDamageReduction",base),
+  ignoreHardness:bypass("ignoreHardness",base),
   ignoreCriticalImmunity:input.ignoreCriticalImmunity===true};
 }
 const drExMatches=(rule,row)=>rule===true||row.types.some(id=>rule.includes(id));
@@ -215,12 +229,17 @@ const drAvailable=()=>game.release?.generation===13&&game.system?.id==="pf1"&&ga
 const drArray=x=>Array.isArray(x)?x:x instanceof Set?[...x]:typeof x?.values==="function"?[...x.values()]:null;
 const drCustom=x=>typeof x==="string"?x.trim().length>0:(drArray(x)?.length??0)>0;
 function drFail(reason){return {supported:false,reason}}
-function drIds(trait){
+function drIds(trait,damageIds){
  if(trait==null)return [];
- if(drCustom(trait.custom))throw Error("custom-damage-trait");
  const ids=drArray(trait.standard??trait.value);
- if(!ids||ids.some(x=>typeof x!=="string"))throw Error("unverified-damage-trait");
- return ids;
+ if(!ids||ids.some(x=>!drTypeId(x)))throw Error("unverified-damage-trait");
+ // BaseCharacterPF._prepareTraits exposes separate standard/custom Sets.
+ // Only exact custom strings present on the evaluated attack establish a
+ // type match. Never parse prose, infer synonyms or translate labels.
+ if(!drCustom(trait.custom))return ids;
+ const custom=drArray(trait.custom);
+ if(!custom||custom.some(id=>!drTypeId(id)||!damageIds.includes(id)))throw Error("custom-damage-trait");
+ return [...new Set([...ids,...custom])];
 }
 function drEntries(trait){
  if(trait==null)return [];
@@ -276,17 +295,19 @@ function drComponents(input){
  if(!Array.isArray(input)||!input.length||input.length>500)throw Error("missing-typed-damage");
  return input.map(x=>{
   const amount=x?.value??x?.amount,types=drArray(x?.types??x?.damageType);
-  if(!Number.isSafeInteger(amount)||amount<0||!types)throw Error("unverified-damage-component");
-  const tags=[...new Set(types.filter(t=>DR_TAGS.has(t)))];
-  const ids=[...new Set(types.filter(t=>!DR_TAGS.has(t)))].sort();
+  if(!Number.isSafeInteger(amount)||amount<0||!types||types.some(t=>!drTypeId(t)))throw Error("unverified-damage-component");
+  if(types.some(t=>DR_POLARITY.has(t)))throw Error("positive-negative-damage-review");
+  const tags=[...new Set(types.filter(drModifier))];
+  const ids=[...new Set(types.filter(t=>!drModifier(t)))].sort();
   // PF1 weapons can deal several physical types simultaneously.
   // The entire evaluated amount is of ALL selected physical types,
   // never split equally or counted once per type. Alternative types
   // must be chosen by the user before rolling.
-  const physical=ids.length>0&&ids.every(t=>DR_PHYSICAL.has(t));
-  if(!physical&&(ids.length!==1||!DR_ENERGY.has(ids[0])&&!DR_OTHER.has(ids[0])))
-   throw Error("mixed-or-unsupported-damage-type");
-  return {type:ids.join("+"),types:ids,physical,amount,tags};
+  const physical=ids.length>0&&ids.every(drPhysical);
+  if(!physical&&ids.length!==1)throw Error("mixed-or-unsupported-damage-type");
+  const energy=ids.length===1&&drEnergy(ids[0]);
+  const free=ids.some(id=>!drType(id));
+  return {type:ids.join("+"),types:ids,physical,energy,free,amount,tags};
  });
 }
 // A false answer is allowed only with a complete recognized material profile.
@@ -306,7 +327,13 @@ function drMaterialBypass(bypass,material){
  // null = provenance unavailable. A verified decisive AND/OR branch suffices.
 function drCriterion(id,{type,types,magic,material,alignment,epic}){
  const bypass=id==="alchemicalSilver"?"silver":id;
- if(DR_PHYSICAL.has(bypass))return {value:(types??[type]).includes(bypass)};
+ // An ID colliding with an existing material/alignment/magic bypass
+ // cannot certify which meaning the structured DR entry intended.
+ if(drPhysical(bypass)){
+  if(bypass==="magic"||bypass==="epic"||DR_MATERIALS.has(bypass)||DR_ALIGNMENTS.has(bypass))
+   return {value:null,reason:"ambiguous-damage-type-bypass"};
+  return {value:(types??[type]).includes(bypass)};
+ }
  if(bypass==="magic")return {value:typeof magic==="boolean"?magic:null,reason:"unknown-magic-bypass"};
  if(bypass==="epic")return {value:typeof epic==="boolean"?epic:null,reason:"unknown-epic-bypass"};
  if(DR_MATERIALS.has(bypass))return {value:drMaterialBypass(bypass,material),reason:"unknown-material-bypass"};
@@ -363,9 +390,10 @@ function drResolvePreview({actor,components,ratio=1,sourceKind=null,magic=null,m
   // this defense; never infer it from creature names, critical immunity,
   // or localized/custom text. Exclude before grouping and rounding so a
   // discarded odd precision roll cannot contribute a surviving half point.
-  const ex=drNormalizeExceptions(exceptions);
-  const immunity=new Set(drIds(traits.di).filter(id=>!ex.ignoreImmunity.includes(id))),
-   vulnerability=new Set(drIds(traits.dv).filter(id=>!ex.ignoreVulnerability.includes(id)));
+  const damageIds=[...new Set(rolled.flatMap(row=>[...row.types,...row.tags]))];
+  const ex=drNormalizeExceptions(exceptions,damageIds);
+  const immunity=new Set(drIds(traits.di,damageIds).filter(id=>!ex.ignoreImmunity.includes(id))),
+   vulnerability=new Set(drIds(traits.dv,damageIds).filter(id=>!ex.ignoreVulnerability.includes(id)));
   let rows=immunity.has("precision")?rolled.filter(r=>!r.tags.includes("precision")):rolled;
   const precisionIgnoredRaw=rawTotal-rows.reduce((sum,row)=>sum+row.amount,0);
   // Floor every evaluated native instance independently, before
@@ -402,37 +430,46 @@ function drResolvePreview({actor,components,ratio=1,sourceKind=null,magic=null,m
   if(!immuneNonlethal&&rows.some(r=>r.amount>0&&r.tags.some(t=>t!=="nonlethal"&&(immunity.has(t)||vulnerability.has(t)))))
    return drFail("modifier-tag-defense");
   if(!immuneNonlethal&&asNonlethal&&vulnerability.has("nonlethal"))return drFail("non-energy-vulnerability");
-  if(!immuneNonlethal&&sourceKind!=="other"&&rows.some(r=>r.type==="untyped"&&r.amount>0&&!drExMatches(ex.ignoreDamageReduction,r))&&
+  // Free types have no physical/energy category. Do not silently use
+  // their unknown category to bypass a potentially applicable defense.
+  const unclassified=rows.filter(r=>r.amount>0&&(r.free||r.type==="untyped")&&!r.types.every(t=>immunity.has(t)));
+  if(!immuneNonlethal&&sourceKind!=="other"&&unclassified.some(r=>!drExMatches(ex.ignoreDamageReduction,r))&&
    drEntries(traits.dr).some(r=>r.amount>0))return drFail("untyped-with-damage-reduction");
-  const hasEnergy=rows.some(r=>DR_ENERGY.has(r.type));
+  if(!immuneNonlethal&&unclassified.some(r=>r.free)){
+   if(unclassified.some(r=>r.free&&!ex.ignoreResistance.includes(r.type))&&drEntries(traits.eres).some(r=>r.amount>0))
+    return drFail("uncategorized-custom-resistance");
+   if(hardness>0&&unclassified.some(r=>r.free&&!drExMatches(ex.ignoreHardness,r)))
+    return drFail("uncategorized-custom-hardness");
+  }
+  const hasEnergy=rows.some(r=>r.energy);
   const energy=hasEnergy&&!immuneNonlethal?drEntries(traits.eres):[];
-  if(energy.some(r=>r.types.length!==1||!DR_ENERGY.has(r.types[0])))return drFail("complex-energy-resistance");
+  if(energy.some(r=>r.types.length!==1||!drEnergy(r.types[0])))return drFail("complex-energy-resistance");
   // Preserve type groups per track, but share the resistance budget
   // for each energy type. Process every lethal group before nonlethal,
   // so a shared reduction cannot be spent on nonlethal first.
   const groups=new Map();
   for(const r of rows){
-   const nonlethal=mixed&&r.tags.includes("nonlethal"),key=nonlethal?"nl:"+r.type:r.type;
+   const nonlethal=mixed&&r.tags.includes("nonlethal"),key=JSON.stringify([nonlethal,r.types]);
    // Object scaling and vulnerability rounding also stay on the
    // individual evaluated instance. Defense budgets remain shared.
    const incoming=drFloor(r.amount*ratio);
-   const halve=object&&(DR_ENERGY.has(r.type)||sourceKind==="weapon"&&delivery==="ranged"&&r.physical);
+   const halve=object&&(r.energy||sourceKind==="weapon"&&delivery==="ranged"&&r.physical);
    const adjusted=drFloor(incoming*(halve?0.5:1));
    const vulnerableExtra=drFloor(adjusted*1.5)-adjusted;
    const group=groups.get(key);
    if(group){group.raw+=r.amount;group.incoming+=incoming;group.adjusted+=adjusted;group.vulnerableExtra+=vulnerableExtra;}
-   else groups.set(key,{type:r.type,types:r.types,physical:r.physical,raw:r.amount,nonlethal,incoming,adjusted,vulnerableExtra});
+   else groups.set(key,{type:r.type,types:r.types,physical:r.physical,energy:r.energy,raw:r.amount,nonlethal,incoming,adjusted,vulnerableExtra});
   }
   const ordered=[...groups.values()].sort((a,b)=>Number(a.nonlethal)-Number(b.nonlethal));
   const result=[],energySpent=new Map();
   let rounded=0,objectRounded=0;
-  for(const {type,types,physical,raw,nonlethal,incoming,adjusted,vulnerableExtra} of ordered){
+  for(const {type,types,physical,energy:isEnergy,raw,nonlethal,incoming,adjusted,vulnerableExtra} of ordered){
    rounded+=incoming;objectRounded+=adjusted;
    // An immunity to only one type of simultaneous physical damage
    // cannot negate the indivisible damage; every type must be immune.
    const immune=immuneNonlethal||types.every(t=>immunity.has(t));
    let amount=immune?0:adjusted,resistance=0,extra=0;
-   if(!immune&&DR_ENERGY.has(type)){
+   if(!immune&&isEnergy){
     const spent=energySpent.get(type)??0;
     const budget=ex.ignoreResistance.includes(type)?0:Math.max(0,...energy.filter(r=>r.types[0]===type).map(r=>r.amount));
     resistance=Math.min(amount,Math.max(0,budget-spent));
@@ -918,8 +955,10 @@ function drExceptionBinding({actor,message,index}={}){
    throw Error("native-card-instance-mismatch");
   return {value,types:[...new Set(types)].sort()};
  });
+ const normal=rolls(attack.damage),critical=rolls(attack.critDamage);
  return {messageUuid:message.uuid,index,actorUuid:actor.uuid,source:snapshot.source,
-  fingerprint:JSON.stringify({snapshot,normal:rolls(attack.damage),critical:rolls(attack.critDamage)})};
+  damageIds:[...new Set([...normal,...critical].flatMap(row=>row.types))].sort(),
+  fingerprint:JSON.stringify({snapshot,normal,critical})};
 }
 function drExceptionEntries(){
  const data=game.settings.get(DR_NS,DR_EXCEPTION_SETTING);
@@ -938,7 +977,7 @@ function drCardExceptions(actor,options){
  const entry=entries[0];
  if(entry.fingerprint!==bound.fingerprint||JSON.stringify(entry.source)!==JSON.stringify(bound.source))
   throw Error("stale-defense-exception-binding");
- return drNormalizeExceptions(entry.exceptions);
+ return drNormalizeExceptions(entry.exceptions,bound.damageIds);
 }
 async function drSetExceptions({actor,message,index,exceptions}={}){
  if(!drAvailable())return drFail("defense-exception-engine-disabled");
@@ -947,7 +986,7 @@ async function drSetExceptions({actor,message,index,exceptions}={}){
  DR_EXCEPTION_WRITING=true;
  try{
   const bound=drExceptionBinding({actor,message,index});
-  const normalized=drNormalizeExceptions(exceptions);
+  const normalized=drNormalizeExceptions(exceptions,bound.damageIds);
   const entries=drExceptionEntries().filter(entry=>!drExceptionKey(entry,actor,message,index));
   if(!drExEmpty(normalized)){
    if(entries.length>=DR_EXCEPTION_LIMIT)return drFail("defense-exception-registry-full");
@@ -957,7 +996,7 @@ async function drSetExceptions({actor,message,index,exceptions}={}){
   const stored=drExceptionEntries().filter(entry=>drExceptionKey(entry,actor,message,index));
   if(drExEmpty(normalized)?stored.length!==0:
      stored.length!==1||stored[0].fingerprint!==bound.fingerprint||
-     JSON.stringify(drNormalizeExceptions(stored[0].exceptions))!==JSON.stringify(normalized))
+     JSON.stringify(drNormalizeExceptions(stored[0].exceptions,bound.damageIds))!==JSON.stringify(normalized))
    return drFail("defense-exception-write-unconfirmed");
   return {supported:true,actorUuid:actor.uuid,messageUuid:message.uuid,index,exceptions:normalized};
  }catch(error){return drFail(String(error?.message??error));}
@@ -1019,6 +1058,12 @@ const DR_REASONS={
  "native-card-attack-mismatch":["attaque de la carte incohérente","inconsistent attack index"],
  "native-card-instance-mismatch":["composantes de dégâts incohérentes","inconsistent damage components"],
  "modifier-tag-defense":["immunité ou vulnérabilité à un modificateur de dégâts","damage modifier immunity or vulnerability"],
+ "native-damage-registry-unavailable":["registre natif des dégâts indisponible","native damage registry unavailable"],
+ "invalid-native-damage-type":["type natif invalide","invalid native damage type"],
+ "positive-negative-damage-review":["polarité positive/négative à arbitrer","positive/negative energy requires review"],
+ "uncategorized-custom-resistance":["type libre sans catégorie face à une résistance","uncategorized free type with resistance"],
+ "uncategorized-custom-hardness":["type libre sans catégorie face à la solidité","uncategorized free type with hardness"],
+ "ambiguous-damage-type-bypass":["identifiant de type ambigu avec un contournement de RD","damage type ID collides with a DR bypass"],
  "invalid-defense-exceptions":["exception de défense invalide","invalid defense exception"],
  "invalid-defense-exception-binding":["liaison carte/cible invalide","invalid card/target binding"],
  "stale-defense-exception-binding":["carte modifiée depuis la définition de l'exception","card changed after the exception was defined"],
@@ -1115,6 +1160,14 @@ function drCardPlan(actor,options){
   criticalIgnored=components.slice(count).reduce((n,r)=>n+r.value,0);
   components=components.slice(0,count);
  }
+ // A verified exception can mention a free type present only in the
+ // critical column. Its absence on the chosen button is not an error.
+ // Scope is already authenticated against the complete attack.
+ try{
+  const chosen=new Set(components.flatMap(row=>drArray(row.types)??[]));
+  for(const key of ["ignoreImmunity","ignoreVulnerability","ignoreDamageReduction","ignoreHardness"])
+   if(Array.isArray(exceptions[key]))exceptions[key]=exceptions[key].filter(id=>chosen.has(id)||!!drType(id));
+ }catch(error){return drFail(String(error?.message??error));}
  const result=originalMixed?drMixedPreview({actor,components,ratio,...profile,exceptions,asNonlethal:options.asNonlethal===true}):
   drPreview({actor,components,ratio,...profile,targetKind,exceptions,asNonlethal:options.asNonlethal===true});
  result.sourceSnapshot=saved.state;

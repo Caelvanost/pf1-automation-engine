@@ -1,6 +1,6 @@
 # Roadmap — PF1 Automation Engine
 
-**Révision : 2 décembre 2026 — référence v1.53.12 (publication à vérifier)**
+**Révision : 2 décembre 2026 — référence v1.53.13 (publication à vérifier)**
 
 Ce document est la référence de planification du projet. Les numéros de versions à venir sont prévisionnels ; les correctifs peuvent les décaler. Le [CHANGELOG](CHANGELOG.md) décrit les changements effectivement livrés, le [README](README.md) l'utilisation du module.
 
@@ -179,6 +179,10 @@ Convention MJ : chaque instance est arrondie vers le bas avant regroupement. Dem
 
 API MJ élu, registre de monde limité et explicite, identité de carte/attaque/cible/source et jets vérifiés. Exceptions par ID de type pour immunités, vulnérabilités, résistances ; RD et solidité globales ou typées, immunité critique des créatures. Pas de mutation Actor, pas de logique d'aptitude. Validation réelle requise. Prochain chantier : types personnalisés.
 
+### Sous-jalon 1.53.13 — Types de dégâts personnalisés natifs
+
+Audit du ZIP PF1 11.11 fourni (sources de pf1.js.map). Utilisation exclusive du registre natif et des catégories déclarées ; types libres sans catégorie reconnus par chaîne exacte, immunité libre explicite, pas de déduction de catégorie ou de parsing des défenses textuelles. Les résistances nécessitent une catégorie énergie enregistrée ; polarité positive/négative et vulnérabilités non énergétiques à arbitrer. Les exceptions de la 1.53.12 utilisent les mêmes identifiants. Tests simulés ajoutés ; validation native requise. Prochain chantier : niveaux négatifs (audit natif préalable).
+
 ### Périmètre
 
 - [x] Dégâts physiques et énergétiques de base.
@@ -192,11 +196,11 @@ API MJ élu, registre de monde limité et explicite, identité de carte/attaque/
 - [x] Dégâts de précision — immunité explicite validée sur les trois cas directs ; exceptions conditionnelles et dialogue manuel hors validation.
 - [x] Immunités aux coups critiques — défense explicite et supplément standard validés C01–C07 (7/7) ; suppléments indépendants hors validation.
 - [x] Dégâts létaux et non létaux mixtes — NL01–NL12 validés en 1.53.9 (NL11–12 : blocages attendus). Convention de priorité létale implémentée en 1.53.10 ; nouveau résultat des deux cas à valider. Dialogue manuel et variantes hors périmètre.
-- [ ] Types de dégâts personnalisés.
+- [ ] Types de dégâts personnalisés natifs — registre et immunité libre exacte pris en charge en 1.53.13 ; validation réelle et catégories non déterminées à arbitrer.
 - [ ] Dégâts et diminutions de caractéristiques — API génériques implémentées en 1.52, validation reportée ; scripts de capacités hors périmètre du cœur.
 - [ ] Niveaux négatifs temporaires et permanents.
 - [ ] Régénération et guérison accélérée.
-- [ ] Exceptions configurables aux défenses — API générique et liaison carte/attaque/cible implémentées en 1.53.12 ; validation réelle requise.
+- [ ] Exceptions configurables aux défenses — API générique et liaison carte/attaque/cible implémentées en 1.53.12 ; EX01–EX10 reportés à un besoin réel par décision du MJ, non validés.
 - [ ] Dégâts aux objets d'inventaire.
 - [ ] Dégâts massifs et règles optionnelles.
 - [ ] Compatibilité complète avec le dialogue natif (fonctionnement de base déjà validé).

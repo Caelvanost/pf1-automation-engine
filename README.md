@@ -1,4 +1,6 @@
-# PF1 Automation Engine v1.53.12
+# PF1 Automation Engine v1.53.13
+
+**Types personnalisés natifs (v1.53.13) :** lecture dynamique de `pf1.registry.damageTypes`, immunités libres par correspondance exacte ; aucun registre supplémentaire. Les défenses dont la catégorie ou la règle reste ambiguë nécessitent un arbitrage.
 
 **Exceptions génériques aux défenses (v1.53.12) :** scripts MJ via `damageResolution.setExceptions`, ciblage strict carte/attaque/cible, aucune modification permanente des traits. Voir [DAMAGE-RESOLUTION](docs/DAMAGE-RESOLUTION.md).
 

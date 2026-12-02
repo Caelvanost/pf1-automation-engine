@@ -1,3 +1,10 @@
+# 1.53.13 — Types de dégâts personnalisés natifs PF1
+
+- Audit du ZIP PF1 11.11 fourni : `module/registry/damage-types.mjs`, `module/models/action/damage-part-model.mjs`, `module/documents/actor/abstract/base-character.mjs`, `module/applications/damage-type-selector.mjs`, `module/applications/damage-resistance-selector.mjs`, `module/applications/apply-damage.mjs` (sources dans pf1.js.map). Aucun nouveau registre ni nouveau sélecteur.
+- Classification dynamique via `pf1.registry.damageTypes.get(id)` : catégories physiques/énergétiques/misc et modificateurs natifs, RD physique et résistance énergétique structurée, immunités et vulnérabilité énergétique. Les types simultanés restent indivisibles. Les identifiants positifs/négatifs nécessitent un audit spécifique de polarité.
+- Type libre natif unique : dégâts PV sans inférence de catégorie ; immunité libre par égalité exacte du texte avec une instance, sans traduction ni analyse de phrase. Défenses libres non correspondantes, résistances textuelles, vulnérabilités non énergétiques et type libre sans catégorie face à RD/résistance/solidité restent à arbitrer. Pas de reconnaissance des anciens mécanismes de caractéristiques par le nom d'un type libre.
+- Exceptions de la 1.53.12 : identifiants enregistrés dynamiques, chaînes libres uniquement si présentes dans les jets vérifiés de la carte. Registre natif jamais modifié ; arrondis par instance et priorité létale conservés. Tests de catégories dynamiques, identités exactes, défenses, cartes et cas ambigus ; validation en jeu requise. EX01–EX10 reportés par décision du MJ.
+
 # 1.53.12 — Exceptions génériques aux défenses
 
 - API script MJ `damageResolution.setExceptions({actor,message,index,exceptions})`, `clearExceptions({actorUuid,messageUuid,index})`, `listExceptions()` et `previewCard({actor,message,index,critical,ratio})`. Pas de logique par sort/capacité.

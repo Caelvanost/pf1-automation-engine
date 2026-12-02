@@ -4,7 +4,12 @@ const ns='pf1-automation-engine',mod={active:true,api:{}},ad={active:false},hook
 const warnings=[],game={release:{generation:13},system:{id:'pf1',version:'11.11'},i18n:{lang:'fr'},
  modules:new Map([[ns,mod],['pf1-automate-damage',ad]]),
  settings:{register(_n,k,o){if(!settings.has(k))settings.set(k,o.default)},get(_n,k){return settings.get(k)},async set(_n,k,v){settings.set(k,JSON.parse(JSON.stringify(v)));return v;}}};
-const ctx={game,console,setTimeout,ui:{notifications:{warn:m=>warnings.push(m)}},Hooks:{once:(n,fn)=>hooks.set(n,fn),on:(n,fn)=>hooks.set(n,fn)}};
+// PF1 11.11 registry entry contract from module/registry/damage-types.mjs.
+const nativeDamageTypes=new Map();
+for(const [category,ids] of [['physical',['slashing','piercing','bludgeoning']],['energy',['acid','cold','electric','fire','sonic']],['misc',['untyped','force','positive','negative','precision','nonlethal','areaOfEffect']]]){
+ for(const id of ids)nativeDamageTypes.set(id,{id,category,isModifier:['precision','nonlethal','areaOfEffect'].includes(id),resist:id!=='untyped'});
+}
+const ctx={game,pf1:{registry:{damageTypes:nativeDamageTypes}},console,setTimeout,ui:{notifications:{warn:m=>warnings.push(m)}},Hooks:{once:(n,fn)=>hooks.set(n,fn),on:(n,fn)=>hooks.set(n,fn)}};
 ctx.globalThis=ctx;vm.runInNewContext(fs.readFileSync(path.resolve(__dirname,'../scripts/damage-resolution.js'),'utf8'),ctx);
 hooks.get('init')();hooks.get('ready')();
 const api=mod.api.damageResolution,actor={uuid:'Scene.s.Token.t.Actor.a',type:'npc',system:{traits:{di:{standard:new Set(),custom:[]},dv:{standard:new Set(),custom:[]},eres:{value:[],custom:''},dr:{value:[],custom:''},hardness:0}}};
@@ -64,8 +69,9 @@ assert.equal(mod.api.damageTypes,undefined);
 assert.equal(mod.api.mixedDamage,undefined);
 assert.equal(typeof hooks.get('renderChatMessageHTML'),'function');
 assert.equal(typeof hooks.get('renderChatMessage'),'function');
-assert.equal(preview([c(2,'pf1ae-ability-damage-str')]).reason,'mixed-or-unsupported-damage-type');
-assert.equal(preview([c(2,'pf1ae-ability-restore-damage-str')]).reason,'mixed-or-unsupported-damage-type');
+// Free text is a native HP damage label, not an ability damage operation.
+assert.equal(preview([c(2,'Free label')]).total,2);
+assert.equal(preview([c(2,'positive')]).reason,'positive-negative-damage-review');
 {
   class El{
    constructor(tag,cls='',attrs={}){this.tagName=tag.toUpperCase();this.className=cls;this.attrs=attrs;this.children=[];this.parentElement=null;this.style={};this.textContent='';this.hidden=false;this.events={};this.disabled=false;this.ownerDocument=doc;this.id=attrs.id??'';}
@@ -358,6 +364,64 @@ t.di.standard.add('nonlethal');assert.equal(preview([c(7,'slashing')],{asNonleth
  assert.equal(bypass.supported,true);assert.equal(bypass.lethal,8);assert.equal(bypass.nonlethal,1);
  t.hardness=0;
  assert.equal(mixed(parts,{asNonlethal:true}).reason,'mixed-global-nonlethal-override');
+}
+// Registered types derive categories dynamically. No PF1AE registry,
+// no localized-name inference, and no guessing free-text categories.
+{
+ const add=(id,category,isModifier=false)=>nativeDamageTypes.set(id,{id,category,isModifier,resist:true});
+ add('test-energy','energy');add('test-physical','physical');add('test-misc','misc');add('test-modifier','misc',true);
+ try{
+  assert.equal(preview([c(10,'test-energy')]).total,10);
+  t.eres.value=[{amount:3,types:['test-energy']}];
+  assert.equal(preview([c(5,'test-energy'),c(5,'test-energy')]).total,7);
+  assert.equal(preview([c(10,'test-energy')],{exceptions:{ignoreResistance:['test-energy']}}).total,10);
+  assert.equal(preview([c(10,'Libre')]).reason,'uncategorized-custom-resistance');
+  t.eres.value=[];
+  t.dv.standard.add('test-energy');
+  assert.equal(preview([c(5,'test-energy'),c(3,'test-energy')]).total,11);
+  t.dv.standard.clear();
+  t.dr.value=[{amount:5,types:[]}];
+  assert.equal(preview([c(10,'test-physical')]).total,5);
+  assert.equal(preview([c(10,'Libre')]).reason,'untyped-with-damage-reduction');
+  t.dr.value=[{amount:5,types:['test-physical']}];
+  assert.equal(preview([c(10,'test-physical','piercing')]).total,10);
+  t.dr.value=[];
+  t.di.standard.add('test-misc');
+  assert.equal(preview([c(10,'test-misc')]).total,0);
+  t.di.standard.clear();
+  t.di.custom=new Set(['Libre']);
+  assert.equal(preview([c(10,'Libre')]).total,0);
+  assert.equal(preview([c(10,'Libre')],{exceptions:{ignoreImmunity:['Libre']}}).total,10);
+  assert.equal(preview([c(10,'libre')]).reason,'custom-damage-trait');
+  t.di.custom=[];
+  t.dv.custom=new Set(['Libre']);
+  assert.equal(preview([c(10,'Libre')]).reason,'non-energy-vulnerability');
+  t.dv.custom=[];
+  t.hardness=5;
+  assert.equal(preview([c(10,'Libre')]).reason,'uncategorized-custom-hardness');
+  assert.equal(preview([c(10,'Libre')],{exceptions:{ignoreHardness:['Libre']}}).total,10);
+  t.hardness=0;
+  assert.equal(preview([c(10,'test-energy','test-modifier')]).total,10);
+  t.di.standard.add('test-modifier');
+  assert.equal(preview([c(10,'test-energy','test-modifier')]).reason,'modifier-tag-defense');
+  t.di.standard.clear();
+  assert.equal(preview([c(10,'test-energy','fire')]).reason,'mixed-or-unsupported-damage-type');
+  assert.equal(preview([c(3,'test-energy'),c(3,'test-energy')],{ratio:.5}).total,2);
+  t.eres.value=[{amount:5,types:['test-energy']}];
+  const mixed=api.previewMixed({actor,components:[c(6,'test-energy','nonlethal'),c(10,'test-energy')]});
+  assert.equal(mixed.lethal,5);assert.equal(mixed.nonlethal,6);
+  t.eres.value=[];
+  // A free label with '+' must never collapse into a hybrid type group.
+  t.di.standard.add('piercing');t.di.standard.add('slashing');
+  assert.equal(preview([c(5,'piercing','slashing'),c(6,'piercing+slashing')]).total,6);
+  t.di.standard.clear();
+  const saved=ctx.pf1;delete ctx.pf1;
+  assert.equal(preview([c(10,'fire')]).reason,'native-damage-registry-unavailable');
+  ctx.pf1=saved;
+ }finally{
+  for(const id of ['test-energy','test-physical','test-misc','test-modifier'])nativeDamageTypes.delete(id);
+  t.dr.value=[];t.eres.value=[];t.di.standard.clear();t.dv.standard.clear();t.di.custom=[];t.dv.custom=[];t.hardness=0;
+ }
 }
 // Defense exceptions are explicit native IDs; never modify actor traits.
 {
@@ -1017,6 +1081,17 @@ const abp=(a,operations,extra={})=>ab.preview({actor:a,operations,...extra});
   assert.equal(api.criticalImmunity(target),true);
   assert.equal((await api.clearExceptions({messageUuid:crit.uuid})).removed,1);
   delete target.flags;game.messages.set('m',message);
+  // Free type exception is tied to an exact evaluated type on the card.
+  const freeCard=opts([c(10,'Libre')],{action:melee()}).message;
+  freeCard.id='m';game.messages.set('m',freeCard);
+  target.system.traits.di.custom=['Libre'];
+  const freeArgs={...args,message:freeCard};
+  assert.equal(api.previewCard(freeArgs).total,0);
+  assert.equal((await api.setExceptions({...freeArgs,exceptions:{ignoreImmunity:['Libre']}})).supported,true);
+  assert.equal(api.previewCard(freeArgs).total,10);
+  assert.equal((await api.setExceptions({...freeArgs,exceptions:{ignoreImmunity:['absent']}})).reason,'invalid-defense-exceptions');
+  assert.equal((await api.clearExceptions({messageUuid:freeCard.uuid})).removed,1);
+  target.system.traits.di.custom=[];game.messages.set('m',message);
   game.user=savedGM;game.users=savedUsers;
   const halfPlan=api.previewMixedCard({...args,ratio:.5});
   assert.equal(halfPlan.lethal,4);assert.equal(halfPlan.nonlethal,3);
