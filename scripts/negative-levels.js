@@ -79,7 +79,7 @@ function nlSaveClaimValid(q,r){
  NL_POS(q.count)&&q.count<=NL_MAX_AUTO_SAVES&&q.dc===e.dc&&NL_INT(q.total)&&q.total===nlTotal(r)&&
  NL_ID(q.operationId)&&q.operationId.startsWith("auto:")&&Array.isArray(q.rolls)&&q.rolls.length<=q.count&&
  q.rolls.every(x=>NL_TEXT(x.messageUuid)&&Number.isInteger(x.natural)&&x.natural>=1&&x.natural<=20&&
- Number.isFinite(x.total)&&typeof x.success==="boolean")&&new Set(q.rolls.map(x=>x.messageUuid)).size===q.rolls.length;
+ Number.isFinite(x.total)&&x.success===(x.natural===20||(x.natural!==1&&x.total>=q.dc)))&&new Set(q.rolls.map(x=>x.messageUuid)).size===q.rolls.length;
 }
 const nlTotal=r=>r.baseline+r.entries.reduce((n,e)=>n+e.temporary+e.permanent,0);
 function nlRegistry(){
@@ -200,7 +200,12 @@ function nlApply(d={}){
   const result=await nlCommit(rows,r,next,s);nlSchedule();return result;
  });
 }
-function nlChange(op,d={}){return nlQueue(()=>nlChangeInternal(op,d));}
+function nlChange(op,d={}){
+ return nlQueue(()=>{
+  if(typeof d.operationId==="string"&&d.operationId.startsWith("auto:"))throw Error("negative-levels-reserved-operation-id");
+  return nlChangeInternal(op,d);
+ });
+}
 async function nlChangeInternal(op,d={}){
   if(d.adjudicated!==true||!NL_ID(d.id)||!NL_ID(d.operationId)||d.operationId.startsWith("grant:"))
    throw Error("negative-levels-invalid-operation");
@@ -303,12 +308,12 @@ async function nlAutoSave(actor,s,rows,r,e){
  for(let i=0;i<q.count;i++){
   nlAutoRequire();
   const current=await nlActor(s.actorUuid),snap=nlSnapshot(current);
-  if(snap.total!==s.total||snap.dead||snap.lethal||nlNow()<q.dueAt)
+  if(snap.total!==s.total||snap.hd!==s.hd||snap.dead||snap.lethal||nlNow()<q.dueAt)
    throw Error("negative-levels-save-state-changed");
   const message=await current.rollSavingThrow("fort",{skipDialog:true,dc:q.dc,rollMode:"gmroll"});
   const roll=message?.rolls?.[0],natural=roll?.natural,total=roll?.total;
   if(message?.documentName!=="ChatMessage"||!NL_TEXT(message.uuid)||message.system?.subject?.save!=="fort"||
-   message.rolls.length!==1||!Number.isInteger(natural)||natural<1||natural>20||!Number.isFinite(total)||roll.isStatic===true||
+   message.rolls.length!==1||roll.err||roll.warning||!Number.isInteger(natural)||natural<1||natural>20||!Number.isFinite(total)||roll.isStatic===true||
    q.rolls.some(x=>x.messageUuid===message.uuid))
    throw Error("negative-levels-native-save-unverified");
   q.rolls.push({messageUuid:message.uuid,natural,total,success:natural===20||(natural!==1&&total>=q.dc)});
@@ -317,7 +322,7 @@ async function nlAutoSave(actor,s,rows,r,e){
  }
  nlAutoRequire();
  const final=nlSnapshot(await nlActor(s.actorUuid));
- if(final.total!==s.total||final.dead||final.lethal)throw Error("negative-levels-save-state-changed");
+ if(final.total!==s.total||final.hd!==s.hd||final.dead||final.lethal)throw Error("negative-levels-save-state-changed");
  return nlChangeInternal("save",{actor:s.actorUuid,id:e.id,operationId:q.operationId,dueAt:q.dueAt,
   results:q.rolls.map(x=>x.success),adjudicated:true});
 }
@@ -385,5 +390,6 @@ Hooks.once("ready",()=>{
  Hooks.on?.("canvasReady",nlSchedule);
  Hooks.on?.("updateUser",(_u,c)=>{if(Object.hasOwn(c??{},"active"))nlSchedule();});
  Hooks.on?.("updateActor",(_a,c)=>{if(c?.system?.attributes?.energyDrain!==undefined||c?.[NL_NATIVE]!==undefined||c?.system?.attributes?.hd!==undefined)nlSchedule();});
+ for(const event of ["createItem","updateItem","deleteItem"])Hooks.on?.(event,item=>{if(item?.type==="class"&&item.actor)nlSchedule();});
  nlSchedule();
 });
