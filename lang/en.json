@@ -71,6 +71,10 @@
         "Name": "Strenuous actions at nonpositive HP",
         "Hint": "Lose 1 real HP after a completed strenuous action while conscious and disabled. Deferred healing cards and ambiguous cases remain manual."
       },
+      "AutomaticPeriodicHealing": {
+        "Name": "Automate configured periodic healing (experimental)",
+        "Hint": "Heals GM-configured actors at turn start, after bleed. Regeneration suppression, unhealable damage and complex cases require adjudication. Never resurrects."
+      },
       "AutomaticNegativeLevels": {
         "Name": "Automate tracked negative levels (experimental)",
         "Hint": "The elected GM handles world-time deadlines, rolls native Fortitude saves without dialogs (GM rolls), and applies Dead at the HD threshold. Disable to adjudicate rolls manually. No automatic healing or resurrection."
