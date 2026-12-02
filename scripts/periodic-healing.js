@@ -143,7 +143,7 @@ async function phProcess(combat,t){
  if(existing)return existing.state==="applied"||existing.state==="skipped"?
   {supported:true,duplicate:true,receipt:existing}:phFail("periodic-healing-pending-review");
  if(receipts.some(r=>r.actorUuid===t.actorUuid&&r.state==="pending"))return phFail("periodic-healing-pending-review");
- if(receipts.some(r=>r.actorUuid===t.actorUuid&&r.combatId===t.combatId&&r.round===t.round&&r.state==="applied"))
+ if(receipts.some(r=>r.actorUuid===t.actorUuid&&r.combatId===t.combatId&&r.round===t.round&&(r.state==="applied"||r.reason==="gm-acknowledged-uncertain-write")))
   return {supported:true,skip:"actor-already-healed-this-round"};
  // Bleeding and healing both use native updates. Join the existing
  // persistent bleed receipt before healing; never race two HP writes.
