@@ -73,7 +73,7 @@
       },
       "AutomaticPeriodicHealing": {
         "Name": "Automate configured periodic healing (experimental)",
-        "Hint": "Heals GM-configured actors at turn start, after bleed. Regeneration suppression, unhealable damage and complex cases require adjudication. Never resurrects."
+        "Hint": "Heals GM-configured actors at turn start, after bleed. Typed regeneration profiles can track verified damage and health protection. Unverified cases require adjudication; never resurrects."
       },
       "AutomaticNegativeLevels": {
         "Name": "Automate tracked negative levels (experimental)",
