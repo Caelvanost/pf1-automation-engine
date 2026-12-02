@@ -3,22 +3,24 @@ const assert=require('node:assert/strict'),fs=require('node:fs'),path=require('n
 const ns='pf1-automation-engine',hooks=new Map(),actors=new Map(),settings=new Map([['genericEnabled',true]]);
 let leader=true,variant=false,other=false;
 const mod={active:true,api:{generic:{isLeader:()=>leader}}};
-const game={release:{generation:13},system:{id:'pf1',version:'11.11'},user:{isGM:true},modules:{get:id=>id===ns?mod:{active:other}},
+const game={release:{generation:13},system:{id:'pf1',version:'11.11'},user:{isGM:true,id:'gm'},modules:{get:id=>id===ns?mod:{active:other}},
  settings:{register(_n,k,d){settings.set(k,d.default);},get(n,k){if(n==='pf1'&&k==='healthConfig')return {getActorConfig:()=>({rules:{useWoundsAndVigor:variant}})};return settings.get(k);},
  async set(_n,k,v){settings.set(k,JSON.parse(JSON.stringify(v)));return v;}}};
 const ctx={game,Hooks:{once:(k,v)=>hooks.set(k,v),on:(k,v)=>hooks.set(k,v)},fromUuid:async id=>actors.get(id),console:{warn:()=>{}}};
 const load=()=>{vm.runInNewContext(fs.readFileSync(path.resolve(__dirname,'../scripts/periodic-healing.js'),'utf8'),{...ctx});};
 load();hooks.get('init')();hooks.get('ready')();
-const api=mod.api.periodicHealing;
+let api=mod.api.periodicHealing;
 function actor(uuid,hp=10,nl=0,mode='fastHealing'){
  const a={uuid,documentName:'Actor',type:'npc',statuses:new Set(),calls:[],system:{attributes:{hp:{value:hp,max:20,nonlethal:nl,temp:3}},
  traits:{living:true,regen:mode==='regeneration'?'5 (fire, acid)':'',fastHealing:mode==='fastHealing'?'5':''},abilities:{con:{total:12,damage:0}}},
  async applyDamage(n,o){
   this.calls.push({n,asNonlethal:o.asNonlethal,dualHeal:o.dualHeal});
-  assert.equal(o.dualHeal,false);assert.equal(o.asWounds,false);
+  if(n<0){assert.equal(o.dualHeal,false);assert.equal(o.asWounds,false);}
   if(this.fail==='before')throw Error('interrupted');
   const hp=this.system.attributes.hp;
-  if(o.asNonlethal)hp.nonlethal=Math.max(0,hp.nonlethal+n);else hp.value=Math.min(hp.max,hp.value-n);
+  if(n<0){if(o.asNonlethal)hp.nonlethal=Math.max(0,hp.nonlethal+n);else hp.value=Math.min(hp.max,hp.value-n);}
+  else{const nl=o.asNonlethal?Math.min(hp.max-hp.nonlethal,n):0;hp.nonlethal+=nl;n-=nl;const temp=Math.min(hp.temp,n);hp.temp-=temp;hp.value-=n-temp;}
+  hooks.get('updateActor')?.(this,{'system.attributes.hp.value':hp.value},{},'gm');
   if(this.fail==='after')throw Error('uncertain');
   return this;
  }};
@@ -56,7 +58,7 @@ const turn=(actor,id,round)=>{combat.combatant={id,actor};combat.round=round;};
  c.fail='after';turn(c,'c',5);await reason(api.process(combat),'periodic-healing-pending-review');
  c.fail=null;const n=c.calls.length;await reason(api.process(combat),'periodic-healing-pending-review');assert.equal(c.calls.length,n);
  // Repeated hooks and reload do not replay the pending turn.
- load();hooks.get('ready')();await reason(mod.api.periodicHealing.process(combat),'periodic-healing-pending-review');
+ load();hooks.get('ready')();api=mod.api.periodicHealing;await reason(mod.api.periodicHealing.process(combat),'periodic-healing-pending-review');
  turn(c,'c',6);await reason(api.process(combat),'periodic-healing-pending-review');
  const pending=api.receipts().find(r=>r.actorUuid===c.uuid&&r.state==='pending');
  assert.equal((await api.review({actor:c,key:pending.key,adjudicated:true})).supported,true);
@@ -72,5 +74,41 @@ const turn=(actor,id,round)=>{combat.combatant={id,actor};combat.round=round;};
  variant=true;turn(e,'e',2);await reason(api.process(combat),'periodic-healing-variant-health');variant=false;
  leader=false;await reason(api.configure({actor:e,mode:'fastHealing',rate:5,adjudicated:true}),'periodic-healing-unavailable');leader=true;
  other=true;await reason(api.process(combat),'periodic-healing-unavailable');other=false;
- console.log('PASS periodic healing: native calls, shared budget, exact actor, suppression, dead, trait drift, bleed, pending and permission guards');
+ // Typed damage card: one native application, final damage not raw.
+ const g=actor('Actor.typed',10,0,'regeneration');
+ const attacker={id:'attacker',actor:a},target={id:'g',actor:g};
+ const cb={id:'typed-combat',started:true,round:1,turn:0,turns:[attacker,target],combatant:attacker};
+ const select=(round,turn)=>{cb.round=round;cb.turn=turn;cb.combatant=cb.turns[turn];};
+ await configure(g,'regeneration',{suppressTypes:['fire','acid'],integrateHealth:true});
+ let rows=[{types:['fire'],final:0},{types:['slashing'],final:5}];
+ mod.api.damageResolution={previewCard:()=>({supported:true,targetKind:'creature',total:rows.reduce((n,r)=>n+r.final,0),components:rows,asNonlethal:false})};
+ const hit=()=>api.applyDamageCard({actor:g,combat:cb,message:{id:'m'},index:0,adjudicated:true});
+ assert.equal(api.regenerationState(g),'active');
+ assert.equal((await hit()).suppressed,false);assert.equal(g.system.attributes.hp.value,8);
+ rows=[{types:['fire'],final:4}];
+ assert.equal((await hit()).suppressed,true);
+ assert.equal(g.system.attributes.hp.value,4);
+ assert.equal(api.regenerationState(g),'suppressed');
+ select(1,1);assert.equal((await api.process(cb)).skip,'suppressed');
+ select(2,0);await api.process(cb);
+ assert.equal(api.regenerationState(g),'active');
+ select(2,1);assert.equal((await api.process(cb)).after.hp,9);
+ // Temporary HP absorption and unverifiable manual edits require review.
+ g.system.attributes.hp.temp=3;rows=[{types:['acid'],final:2}];
+ const amb=await hit();assert.equal(amb.supported,true);assert.equal(amb.review,true);
+ assert.equal(api.regenerationState(g),'review');
+ await reason(hit(),'periodic-healing-damage-review');
+ await api.suppress({actor:g,value:false,adjudicated:true});
+ assert.equal(api.regenerationState(g),'active');
+ hooks.get('updateActor')(g,{'system.attributes.hp.value':8},{},'player');
+ assert.equal(mod.api.periodicHealing.regenerationState(g),'review');
+ // Await queue before the next manual adjudication.
+ await mod.api.periodicHealing.suppress({actor:g,value:false,adjudicated:true});
+ assert.equal(mod.api.periodicHealing.regenerationState(g),'active');
+ // Unknown shared allocation cannot manufacture a verified neutralizing hit.
+ rows=[{types:['fire'],final:1,hardnessReduction:0},{types:['slashing'],final:3,hardnessReduction:2}];
+ g.system.attributes.hp.temp=0;
+ const shared=await mod.api.periodicHealing.applyDamageCard({actor:g,combat:cb,message:{id:'m'},index:0,adjudicated:true});
+ assert.equal(shared.review,true);
+ console.log('PASS periodic healing: native calls, typed suppression, proof, review, linked actor, bleed, pending and permission guards');
 })().catch(e=>{console.error(e);process.exitCode=1;});
