@@ -1,10 +1,11 @@
 /**
  * PF1 11.11 negative levels: explicit GM-adjudicated source ledger.
  * Native energyDrain owns all numeric penalties and HP changes.
- * No damage roll, custom damage type, automatic save, or resurrection.
+ * Opt-in native recovery and death synchronization; no HP writes or resurrection.
  */
 const NL_NS="pf1-automation-engine",NL_KEY="negativeLevelLedger";
 const NL_NATIVE="system.attributes.energyDrain",NL_DAY=86400;
+const NL_AUTO="automaticNegativeLevels",NL_MAX_AUTO_SAVES=20;
 const NL_MODES=new Set(["permanent","expire","save-permanent","save-repeat"]);
 const NL_ID=s=>typeof s==="string"&&/^[a-zA-Z0-9_.:-]{1,100}$/.test(s);
 const NL_TEXT=s=>typeof s==="string"&&s.trim().length>0&&s.length<=400;
@@ -68,7 +69,17 @@ function nlRecordValid(r){
  r.entries.every(nlEntryValid)&&new Set(r.entries.map(e=>e.id)).size===r.entries.length&&
  Array.isArray(r.receipts)&&r.receipts.length<=512&&r.receipts.every(e=>e&&NL_ID(e.id)&&
  typeof e.fingerprint==="string"&&e.fingerprint.length<=20000)&&
- new Set(r.receipts.map(e=>e.id)).size===r.receipts.length&&NL_INT(nlTotal(r));
+ new Set(r.receipts.map(e=>e.id)).size===r.receipts.length&&NL_INT(nlTotal(r))&&
+ (r.autoSave==null||nlSaveClaimValid(r.autoSave,r))&&
+ (r.deathClaim==null||(NL_INT(r.deathClaim.total)&&NL_POS(r.deathClaim.hd)&&r.deathClaim.total>=r.deathClaim.hd));
+}
+function nlSaveClaimValid(q,r){
+ const e=r.entries.find(e=>e.id===q?.id);
+ return !!e&&e.mode.startsWith("save-")&&NL_TIME(q.dueAt)&&q.dueAt===e.dueAt&&q.count===e.temporary&&
+ NL_POS(q.count)&&q.count<=NL_MAX_AUTO_SAVES&&q.dc===e.dc&&NL_INT(q.total)&&q.total===nlTotal(r)&&
+ NL_ID(q.operationId)&&q.operationId.startsWith("auto:")&&Array.isArray(q.rolls)&&q.rolls.length<=q.count&&
+ q.rolls.every(x=>NL_TEXT(x.messageUuid)&&Number.isInteger(x.natural)&&x.natural>=1&&x.natural<=20&&
+ Number.isFinite(x.total)&&typeof x.success==="boolean")&&new Set(q.rolls.map(x=>x.messageUuid)).size===q.rolls.length;
 }
 const nlTotal=r=>r.baseline+r.entries.reduce((n,e)=>n+e.temporary+e.permanent,0);
 function nlRegistry(){
@@ -108,7 +119,8 @@ async function nlActor(actor){
 function nlResult(s,r,extra={}){
  return {supported:true,...s,baseline:r.baseline,tracked:nlTotal(r)-r.baseline,
   synchronized:s.total===nlTotal(r)&&!r.pending,
-  deathReview:s.lethal&&!s.dead,entries:nlClone(r.entries),pending:r.pending?nlClone(r.pending):null,...extra};
+  deathReview:s.lethal&&!s.dead,entries:nlClone(r.entries),pending:r.pending?nlClone(r.pending):null,
+  autoSave:r.autoSave?nlClone(r.autoSave):null,deathClaim:r.deathClaim?nlClone(r.deathClaim):null,...extra};
 }
 function nlInspect(actor){
  try{
@@ -173,6 +185,7 @@ function nlApply(d={}){
    throw Error("negative-levels-invalid-recovery");
   const a=await nlActor(d.actor),s=nlSnapshot(a),rows=nlRegistry(),r=nlState(rows,s);
   nlChecked(r,s);
+  if(r.autoSave)throw Error("negative-levels-save-review");
   const fingerprint=JSON.stringify(["apply",d.id,d.source,d.amount,mode,duration,dc,d.ignoreImmunity===true]);
   const receipt="grant:"+d.id;
   if(nlReceipt(r,receipt,fingerprint))return nlResult(s,r,{duplicate:true});
@@ -184,17 +197,19 @@ function nlApply(d={}){
    permanent:mode==="permanent"?d.amount:0,mode,durationSeconds:duration,dc,
    dueAt:mode==="permanent"?null:nlNow()+duration};
   const next=nlClone(r);next.entries.push(entry);next.receipts.push({id:receipt,fingerprint});
-  return nlCommit(rows,r,next,s);
+  const result=await nlCommit(rows,r,next,s);nlSchedule();return result;
  });
 }
-function nlChange(op,d={}){
- return nlQueue(async()=>{
+function nlChange(op,d={}){return nlQueue(()=>nlChangeInternal(op,d));}
+async function nlChangeInternal(op,d={}){
   if(d.adjudicated!==true||!NL_ID(d.id)||!NL_ID(d.operationId)||d.operationId.startsWith("grant:"))
    throw Error("negative-levels-invalid-operation");
   const a=await nlActor(d.actor),s=nlSnapshot(a),rows=nlRegistry(),r=nlState(rows,s);
   nlChecked(r,s);
   const fingerprint=JSON.stringify([op,d.id,d.temporary??null,d.permanent??null,d.dueAt??null,d.results??null]);
   if(nlReceipt(r,d.operationId,fingerprint))return nlResult(s,r,{duplicate:true});
+  if(r.autoSave&&(op!=="save"||r.autoSave.id!==d.id||r.autoSave.dueAt!==d.dueAt))
+   throw Error("negative-levels-save-review");
   const next=nlClone(r),entry=next.entries.find(e=>e.id===d.id);
   if(!entry)throw Error("negative-levels-unknown-source");
   if(op==="restore"){
@@ -218,9 +233,9 @@ function nlChange(op,d={}){
    }
   }
   if(!entry.temporary)entry.dueAt=null;
+  if(op==="save")delete next.autoSave;
   next.receipts.push({id:d.operationId,fingerprint});
   return nlCommit(rows,r,next,s);
- });
 }
 function nlReview(d={}){
  return nlQueue(async()=>{
@@ -230,6 +245,7 @@ function nlReview(d={}){
   let next;
   if(d.decision==="rebase"){
    if(r.pending)throw Error("negative-levels-pending-review");
+   if(r.autoSave)throw Error("negative-levels-save-review");
    const tracked=nlTotal(r)-r.baseline;
    if(s.total<tracked)throw Error("negative-levels-native-below-tracked");
    next={...r,baseline:s.total-tracked};
@@ -247,13 +263,127 @@ function nlReview(d={}){
   return nlResult(s,next);
  });
 }
+// Automatic recovery is explicitly opt-in. All mutations share nlTail.
+const nlAutoEnabled=()=>nlAvailable()&&game.settings.get(NL_NS,NL_AUTO)===true;
+function nlAutoRequire(){nlRequire();if(!nlAutoEnabled())throw Error("negative-levels-automation-disabled");}
+const nlAutoNotice=(a,e)=>{console.warn("[PF1AE][NegativeLevels] Automation requires GM review",a,e);
+ ui.notifications?.warn?.("PF1AE: negative levels — GM review required ("+a+").");};
+function nlAutoId(r){
+ // Receipts persist, including failed saves and conversion with no HP change.
+ // No dependency on wall time or random ID collisions.
+ return "auto:"+r.receipts.length;
+}
+async function nlAutoDeath(actor,s,rows,r){
+ if(!s.lethal){
+  if(r.deathClaim){const next={...r};delete next.deathClaim;await nlWrite(rows,next);}
+  return;
+ }
+ if(s.dead)return;
+ if(r.deathClaim?.total===s.total&&r.deathClaim?.hd===s.hd)return;
+ if(typeof actor.setCondition!=="function"||!globalThis.pf1?.registry?.conditions?.get?.("dead"))
+  throw Error("negative-levels-native-death-unavailable");
+ const next={...r,deathClaim:{total:s.total,hd:s.hd}};
+ await nlWrite(rows,next);
+ nlAutoRequire();
+ const current=await nlActor(s.actorUuid),snap=nlSnapshot(current);
+ if(snap.total!==s.total||snap.hd!==s.hd)throw Error("negative-levels-death-state-changed");
+ if(!snap.dead)await current.setCondition("dead",{overlay:true});
+ if(!nlSnapshot(await nlActor(s.actorUuid)).dead)throw Error("negative-levels-native-death-unconfirmed");
+ await nlModule()?.api?.deathDefeated?.reconcileActor?.(current);
+}
+async function nlAutoSave(actor,s,rows,r,e){
+ if(s.dead||s.lethal||e.temporary>NL_MAX_AUTO_SAVES||typeof actor.rollSavingThrow!=="function")
+  throw Error("negative-levels-native-save-review");
+ const q={id:e.id,dueAt:e.dueAt,count:e.temporary,dc:e.dc,total:s.total,operationId:nlAutoId(r),rolls:[]};
+ if(nlReceipt(r,q.operationId,JSON.stringify(["auto-claim",e.id,e.dueAt])))throw Error("negative-levels-auto-receipt-conflict");
+ let record={...r,autoSave:q};
+ let saved=await nlWrite(rows,record);
+ // A crash after any native roll (including before its result is persisted)
+ // leaves the claim in place. Never silently reroll a claimed batch.
+ for(let i=0;i<q.count;i++){
+  nlAutoRequire();
+  const current=await nlActor(s.actorUuid),snap=nlSnapshot(current);
+  if(snap.total!==s.total||snap.dead||snap.lethal||nlNow()<q.dueAt)
+   throw Error("negative-levels-save-state-changed");
+  const message=await current.rollSavingThrow("fort",{skipDialog:true,dc:q.dc,rollMode:"gmroll"});
+  const roll=message?.rolls?.[0],natural=roll?.natural,total=roll?.total;
+  if(message?.documentName!=="ChatMessage"||!NL_TEXT(message.uuid)||message.system?.subject?.save!=="fort"||
+   message.rolls.length!==1||!Number.isInteger(natural)||natural<1||natural>20||!Number.isFinite(total)||roll.isStatic===true||
+   q.rolls.some(x=>x.messageUuid===message.uuid))
+   throw Error("negative-levels-native-save-unverified");
+  q.rolls.push({messageUuid:message.uuid,natural,total,success:natural===20||(natural!==1&&total>=q.dc)});
+  record={...r,autoSave:nlClone(q)};
+  saved=await nlWrite(saved,record);
+ }
+ nlAutoRequire();
+ const final=nlSnapshot(await nlActor(s.actorUuid));
+ if(final.total!==s.total||final.dead||final.lethal)throw Error("negative-levels-save-state-changed");
+ return nlChangeInternal("save",{actor:s.actorUuid,id:e.id,operationId:q.operationId,dueAt:q.dueAt,
+  results:q.rolls.map(x=>x.success),adjudicated:true});
+}
+async function nlAutoReconcile(){
+ nlAutoRequire();
+ const report=[];
+ // Process only ledger actors, including exact synthetic Actor UUIDs.
+ // No scan or mutation of unrelated Actors. Death before recovery.
+ for(const id of nlRegistry().map(r=>r.actorUuid)){
+  try{
+   nlAutoRequire();
+   let rows=nlRegistry(),r=rows.find(x=>x.actorUuid===id);
+   if(r.pending||r.autoSave){report.push({actorUuid:id,review:true,reason:r.pending?"pending-write":"claimed-save"});continue;}
+   const actor=await nlActor(id),s=nlSnapshot(actor);
+   nlChecked(r,s);
+   await nlAutoDeath(actor,s,rows,r);
+   // One source at a time; reread the authoritative state before each.
+   // Fixed expirations are processed before saving throws due at the same time.
+   rows=nlRegistry();r=rows.find(x=>x.actorUuid===id);
+   const due=r.entries.filter(e=>e.temporary>0&&e.dueAt<=nlNow())
+    .sort((a,b)=>(a.mode==="expire"?0:1)-(b.mode==="expire"?0:1)||a.dueAt-b.dueAt||a.id.localeCompare(b.id));
+   for(const planned of due){
+    nlAutoRequire();rows=nlRegistry();r=rows.find(x=>x.actorUuid===id);
+    const current=await nlActor(id),snap=nlSnapshot(current);
+    nlChecked(r,snap);
+    if(r.autoSave)break;
+    const e=r.entries.find(x=>x.id===planned.id);
+    if(!e?.temporary||e.dueAt!==planned.dueAt||e.dueAt>nlNow())continue;
+    let result;
+    if(e.mode==="expire"){
+     result=await nlChangeInternal("expire",{actor:id,id:e.id,operationId:nlAutoId(r),dueAt:e.dueAt,adjudicated:true});
+    }else{
+     if(snap.dead||snap.lethal)continue;
+     result=await nlAutoSave(current,snap,rows,r,e);
+    }
+    if(!result?.supported)throw Error(result?.reason??"negative-levels-recovery-unconfirmed");
+    report.push({actorUuid:id,id:e.id,total:result.total});
+   }
+  }catch(error){report.push({actorUuid:id,review:true,reason:error.message});nlAutoNotice(id,error);}
+ }
+ return {supported:true,report};
+}
+let nlScheduled=false,nlDirty=false;
+function nlSchedule(){
+ if(!nlAutoEnabled())return;
+ if(nlScheduled){nlDirty=true;return;}
+ nlScheduled=true;
+ void nlQueue(async()=>{
+  do{nlDirty=false;if(!nlAutoEnabled())break;await nlAutoReconcile();}while(nlDirty&&nlAutoEnabled());
+ }).finally(()=>{nlScheduled=false;if(nlDirty){nlDirty=false;nlSchedule();}});
+}
 Hooks.once("init",()=>{
  game.settings.register(NL_NS,NL_KEY,{scope:"world",config:false,type:Array,default:[]});
+ game.settings.register(NL_NS,NL_AUTO,{scope:"world",config:true,type:Boolean,default:false,
+  name:"PF1AE.Settings.AutomaticNegativeLevels.Name",hint:"PF1AE.Settings.AutomaticNegativeLevels.Hint",onChange:nlSchedule});
 });
 Hooks.once("ready",()=>{
  const mod=nlModule();if(!mod)return;mod.api??={};
  mod.api.negativeLevels=Object.freeze({
   isAvailable:nlAvailable,inspect:nlInspect,apply:nlApply,
-  restore:d=>nlChange("restore",d),expire:d=>nlChange("expire",d),resolveSave:d=>nlChange("save",d),review:nlReview
+  restore:d=>nlChange("restore",d),expire:d=>nlChange("expire",d),resolveSave:d=>nlChange("save",d),review:nlReview,
+  reconcile:()=>nlQueue(nlAutoReconcile),automationEnabled:nlAutoEnabled
  });
+ Hooks.on?.("updateWorldTime",nlSchedule);
+ Hooks.on?.("canvasReady",nlSchedule);
+ Hooks.on?.("updateUser",(_u,c)=>{if(Object.hasOwn(c??{},"active"))nlSchedule();});
+ Hooks.on?.("updateActor",(_a,c)=>{if(c?.system?.attributes?.energyDrain!==undefined||c?.[NL_NATIVE]!==undefined||c?.system?.attributes?.hd!==undefined)nlSchedule();});
+ nlSchedule();
 });
