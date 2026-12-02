@@ -47,7 +47,7 @@ function phSnapshot(actor){
 }
 const phTypeId=x=>typeof x==="string"&&x.length>0&&x.length<=100&&x===x.trim();
 function phTypesValid(x){return Array.isArray(x)&&x.length<=32&&x.every(phTypeId)&&new Set(x).size===x.length;}
-function phWindowValid(w){return w&&phText(w.combatId)&&phText(w.combatantId)&&phInt(w.round)&&w.round>=1;}
+function phWindowValid(w){return w&&phText(w.combatId)&&phText(w.combatantId)&&phInt(w.round)&&w.round>=1&&Array.isArray(w.order)&&w.order.length<=500&&w.order.every(phText)&&new Set(w.order).size===w.order.length&&w.order.includes(w.combatantId);}
 function phProfileValid(p){
  return p&&phText(p.actorUuid)&&phModes.has(p.mode)&&phRate(p.rate)&&phPolicy.has(p.nonlethalPolicy)&&
  typeof p.traits?.regen==="string"&&typeof p.traits?.fastHealing==="string"&&
@@ -155,7 +155,10 @@ function phNextWindow(combat,actor){
  const matches=phActorsInCombat(combat,actor.uuid);
  if(matches.length!==1||!phText(matches[0].id))throw Error("periodic-healing-combat-review");
  const index=combat.turns.indexOf(matches[0]);
- return {combatId:combat.id,combatantId:matches[0].id,round:combat.round+(index>combat.turn?0:1)};
+ const order=combat.turns.map(c=>c.id);
+ const w={combatId:combat.id,combatantId:matches[0].id,round:combat.round+(index>combat.turn?0:1),order};
+ if(!phWindowValid(w))throw Error("periodic-healing-combat-review");
+ return w;
 }
 function phWindowElapsed(combat,w){
  if(!combat?.started||combat.id!==w.combatId||!phInt(combat.round)||!phInt(combat.turn)||combat.turn<0||
@@ -165,7 +168,9 @@ function phWindowElapsed(combat,w){
 }
 async function phExpireWindows(combat){
  const rows=phProfiles();let changed=false;
- for(const p of rows)if(p.window&&!p.damageReview&&!PH_UNCERTAIN.has(p.actorUuid)&&phWindowElapsed(combat,p.window)){
+ for(const p of rows)if(p.window&&!p.damageReview&&!PH_UNCERTAIN.has(p.actorUuid)&&p.window.combatId===combat?.id){
+  if(!combat.started||!Array.isArray(combat.turns)||JSON.stringify(combat.turns.map(c=>c.id))!==JSON.stringify(p.window.order)){p.damageReview=true;changed=true;continue;}
+  if(!phWindowElapsed(combat,p.window))continue;
   // Never silently restore the protection if the suppressed actor is
   // already at the normal death threshold but death was not adjudicated.
   try{const a=await phActor(p.actorUuid),s=phSnapshot(a);if(!s.dead&&s.hp<=-s.con)p.damageReview=true;}
@@ -233,7 +238,11 @@ function phDamageCard(d={}){
    }
    expected=next;
   }
-  const window=suppress?phNextWindow(combat,actor):null;
+  let window=suppress?phNextWindow(combat,actor):null;
+  if(window&&p.window){
+   if(window.combatId!==p.window.combatId||window.combatantId!==p.window.combatantId||JSON.stringify(window.order)!==JSON.stringify(p.window.order))throw Error("periodic-healing-combat-review");
+   if(p.window.round>window.round)window=p.window;
+  }
   if(!channels.some(ch=>ch.total>0))return {supported:true,plan,suppressed:false,zero:true};
   // Durable review marker BEFORE the native update; health refuses to
   // classify the actor during this transaction. Never replay on failure.
@@ -327,12 +336,13 @@ async function phProcess(combat,t){
   // one shared budget, never magical dual healing. No temporary HP writes.
   for(const [amount,asNonlethal] of [[plan.lethal,false],[plan.nonlethal,true]]){
    if(!amount)continue;
-   if(!phEnabled()||!phCurrent(combat,t))throw Error("periodic-healing-turn-changed");
+   if(!phEnabled()||!phCurrent(combat,t)||PH_UNCERTAIN.has(t.actorUuid))throw Error("periodic-healing-turn-changed");
    const current=await phActor(t.actorUuid),before=phSnapshot(current);
    if(JSON.stringify(before)!==JSON.stringify(expected))throw Error("periodic-healing-state-changed");
    expected={...expected,hp:expected.hp+(asNonlethal?0:amount),nonlethal:expected.nonlethal-(asNonlethal?amount:0)};
    await phNative(current,before,expected,-amount,{asNonlethal,dualHeal:false,asWounds:false,ratio:1,reduction:0});
   }
+  if(PH_UNCERTAIN.has(t.actorUuid))throw Error("periodic-healing-damage-state-changed");
   await phReceipt(t,"applied",{before:s,after:expected,plan});
   return {supported:true,plan,after:expected};
  }catch(error){console.warn("[PF1AE][PeriodicHealing] Pending turn requires GM review",t,error);return phFail("periodic-healing-pending-review");}
