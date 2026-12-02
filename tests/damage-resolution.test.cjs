@@ -316,7 +316,14 @@ t.di.standard.add('nonlethal');assert.equal(preview([c(7,'slashing')],{asNonleth
  t.di.standard.add('precision');result=mixed([c(8,'piercing'),c(6,'fire','nonlethal','precision')]);
  assert.equal(result.lethal,8);assert.equal(result.nonlethal,0);assert.equal(result.precisionIgnoredRaw,6);
  t.di.standard.clear();
- t.hardness=5;assert.equal(mixed(parts).reason,'mixed-nonlethal-shared-defense');t.hardness=0;
+ t.hardness=5;
+ assert.equal(mixed(parts).reason,'unknown-hardness-bypass','unknown material still requires adjudication');
+ const steel={normal:'steel',addons:[],enhancement:0};
+ assert.equal(mixed(parts,{material:steel}).reason,'mixed-nonlethal-shared-defense','known steel weapon shares hardness once');
+ const adamantine={normal:'adamantine',addons:[],enhancement:0};
+ const bypass=mixed(parts,{material:adamantine});
+ assert.equal(bypass.supported,true);assert.equal(bypass.lethal,8);assert.equal(bypass.nonlethal,1);
+ t.hardness=0;
  assert.equal(mixed(parts,{asNonlethal:true}).reason,'mixed-global-nonlethal-override');
 }
 // Native precision modifier: exclude only independently tagged rolls,
