@@ -57,6 +57,11 @@ const turn=(actor,id,round)=>{combat.combatant={id,actor};combat.round=round;};
  c.fail=null;const n=c.calls.length;await reason(api.process(combat),'periodic-healing-pending-review');assert.equal(c.calls.length,n);
  // Repeated hooks and reload do not replay the pending turn.
  load();hooks.get('ready')();await reason(mod.api.periodicHealing.process(combat),'periodic-healing-pending-review');
+ turn(c,'c',6);await reason(api.process(combat),'periodic-healing-pending-review');
+ const pending=api.receipts().find(r=>r.actorUuid===c.uuid&&r.state==='pending');
+ assert.equal((await api.review({actor:c,key:pending.key,adjudicated:true})).supported,true);
+ assert.equal((await api.process(combat)).supported,true);
+ turn(c,'linked-copy',6);assert.equal((await api.process(combat)).skip,'actor-already-healed-this-round');
  const d=actor('Actor.d',-12);await configure(d,'fastHealing');turn(d,'d',1);
  assert.equal((await api.process(combat)).skip,'death-threshold');
  const e=actor('Actor.e',8);await configure(e,'fastHealing');turn(e,'e',1);
