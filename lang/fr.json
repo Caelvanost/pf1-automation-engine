@@ -73,7 +73,7 @@
       },
       "AutomaticPeriodicHealing": {
         "Name": "Automatiser les soins périodiques configurés (expérimental)",
-        "Hint": "Soigne au début du tour les acteurs explicitement configurés par le MJ, après le saignement. Suspension de régénération, blessures non récupérables et cas complexes à arbitrer. Ne ressuscite pas."
+        "Hint": "Soigne au début du tour les acteurs configurés par le MJ, après le saignement. Les profils de régénération typée peuvent suivre les dégâts vérifiés et la protection de santé. Cas non vérifiés à arbitrer ; ne ressuscite pas."
       },
       "AutomaticNegativeLevels": {
         "Name": "Automatiser les niveaux négatifs suivis (expérimental)",
