@@ -228,3 +228,8 @@ PF1's native `ActorPF.applyDamage(value,{asNonlethal})` operates on one track. I
 ## v1.53.10 — Lethal-first shared defense allocation
 
 GM policy, not an asserted PF1 RAW tie-break: group damage by type and health track, process lethal groups before nonlethal groups, consume each applicable resistance budget once per energy type, then shared DR and hardness once per hit. Only eligible components consume a defense; adamantine bypass and other verified rules still apply. Cumulative half-damage flooring keeps the aggregate and assigns the fractional carry to nonlethal. For NL11, 10 lethal + 6 nonlethal piercing versus DR 5/— gives 5 + 6; NL12, half of 5 + 3 gives 2 + 2. The same engine now calculates both tracks without independent repeated defense calculations. The old shared-defense/rounding refusals are retired. Different effective DR, unsupported types, unknown source properties and other unresolved defenses still require adjudication. The native application path is unchanged. Previous NL01–NL12 validation included refusals for NL11–12; the new results require live testing.
+
+
+## v1.53.11 — Per-instance flooring
+
+GM policy replaces cumulative rounding: each evaluated native instance is floored independently after fractional scaling, before grouping by type/track. This also applies to the standard object halving and energy vulnerability's fractional bonus. Shared DR, ER and hardness budgets remain once per hit/type as appropriate and lethal-first. NL12 half of 5 + 3 is now 2 + 1 = 3, not 4. Native card integrity still uses the native aggregate button value, not the adjusted result. Diagnostics expose rounding: per-instance-floor. Live validation required.

@@ -1,6 +1,6 @@
 # Roadmap — PF1 Automation Engine
 
-**Révision : 2 décembre 2026 — référence v1.53.10 (publication à vérifier)**
+**Révision : 2 décembre 2026 — référence v1.53.11 (publication à vérifier)**
 
 Ce document est la référence de planification du projet. Les numéros de versions à venir sont prévisionnels ; les correctifs peuvent les décaler. Le [CHANGELOG](CHANGELOG.md) décrit les changements effectivement livrés, le [README](README.md) l'utilisation du module.
 
@@ -170,6 +170,10 @@ Plan de calcul des deux canaux sur les jets évalués, application native sépar
 ### Sous-jalon 1.53.10 — Priorité de réduction létale
 
 Décision MJ : pour toute défense commune, absorber d'abord les dégâts létaux admissibles, puis les non létaux. Demi-dégâts : arrondir la part létale vers le bas et affecter le reste à la part non létale. NL11 et NL12 ne nécessitent plus d'arbitrage dans ces conditions. NL01–NL12 de la 1.53.9 validés par le MJ le 2 décembre 2026 ; nouvelles répartitions et cas de débordement à vérifier. Les exceptions génériques passent à 1.53.11.
+
+### Sous-jalon 1.53.11 — Arrondi indépendant
+
+Convention MJ : chaque instance est arrondie vers le bas avant regroupement. Demi-dégâts, réduction de moitié aux objets et vulnérabilité fractionnaire sans report entre instances. NL12 devient 2 létaux + 1 non létal ; priorité létale des défenses communes conservée. Le bouton natif peut afficher un total différent. Validation réelle requise ; exceptions génériques en 1.53.12.
 
 ### Périmètre
 

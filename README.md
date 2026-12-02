@@ -1,6 +1,6 @@
-# PF1 Automation Engine v1.53.10
+# PF1 Automation Engine v1.53.11
 
-**Dégâts létaux/non létaux mixtes (v1.53.10) :** séparation des instances natives, confirmation MJ sur un token contrôlé, deux applications natives. Défenses communes consommées d'abord sur les dégâts létaux, reliquat sur les non létaux ; demi-dégâts arrondis en faveur de la part non létale. NL01–NL12 de la v1.53.9 validés ; nouvelles répartitions à vérifier. Voir [DAMAGE-RESOLUTION](docs/DAMAGE-RESOLUTION.md).
+**Dégâts létaux/non létaux mixtes (v1.53.11) :** séparation des instances natives, confirmation MJ sur un token contrôlé, deux applications natives. Défenses communes consommées d'abord sur les dégâts létaux, reliquat sur les non létaux ; arrondi à l'entier inférieur par instance avant regroupement. NL01–NL12 de la v1.53.9 validés ; nouvelles répartitions à vérifier. Voir [DAMAGE-RESOLUTION](docs/DAMAGE-RESOLUTION.md).
 
 **Caractéristiques exclusivement par scripts :** le registre historique et son réglage ont été supprimés ; aucun des 24 anciens types de pertes/soins n'est ajouté aux menus PF1. Les anciennes cartes ne sont plus supportées. Les objets et scripts doivent être adaptés manuellement. Le défilement natif du sélecteur est conservé.
 

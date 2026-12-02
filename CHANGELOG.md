@@ -1,3 +1,10 @@
+# 1.53.11 — Arrondi indépendant par instance de dégâts
+
+- Convention MJ : arrondi à l'entier inférieur de chaque instance native évaluée avant regroupement par type ou catégorie. Aucun report de fraction entre instances, y compris de même type. Demi-dégâts, réduction de moitié des dégâts aux objets et bonus fractionnaire de vulnérabilité suivent cette convention.
+- NL12 : 5 létaux + 3 non létaux divisés par deux donnent 2 + 1, total 3. Le total brut affiché sur le bouton natif peut différer du résultat PF1AE ; la vérification de provenance du bouton reste basée sur son total natif.
+- Les budgets de RD, résistance énergétique et solidité restent communs, consommés en priorité sur les dégâts létaux admissibles ; pas de double défense. Les diagnostics d'immunité précision utilisent la somme des instances arrondies.
+- Tests mis à jour pour les fractions entre types, instances de même type, immunité précision, objets, vulnérabilité et carte mixte. Validation en jeu nécessaire. Exceptions génériques décalées à 1.53.12.
+
 # 1.53.10 — Priorité aux dégâts létaux dans les défenses communes
 
 - Convention MJ : RD, résistance énergétique du même type et solidité communes sont appliquées une seule fois, d'abord aux dégâts létaux éligibles, puis aux non létaux avec le reliquat. Les immunités, contournements et types restent respectés. Aucun double calcul des défenses.

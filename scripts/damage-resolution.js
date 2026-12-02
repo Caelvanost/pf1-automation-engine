@@ -336,8 +336,11 @@ function drResolvePreview({actor,components,ratio=1,sourceKind=null,magic=null,m
   const immunity=new Set(drIds(traits.di)),vulnerability=new Set(drIds(traits.dv));
   let rows=immunity.has("precision")?rolled.filter(r=>!r.tags.includes("precision")):rolled;
   const precisionIgnoredRaw=rawTotal-rows.reduce((sum,row)=>sum+row.amount,0);
-  const incomingTotal=drFloor(rawTotal*ratio);
-  const precisionReduction=incomingTotal-drFloor((rawTotal-precisionIgnoredRaw)*ratio);
+  // Floor every evaluated native instance independently, before
+  // grouping by type or health track. Never transfer fractional carry.
+  const scaledTotal=parts=>parts.reduce((sum,row)=>sum+drFloor(row.amount*ratio),0);
+  const incomingTotal=scaledTotal(rolled);
+  const precisionReduction=incomingTotal-scaledTotal(rows);
   let nonlethalIgnoredRaw=0;
   if(mixed){
    targetKind=drTargetKind(actor);
@@ -378,23 +381,21 @@ function drResolvePreview({actor,components,ratio=1,sourceKind=null,magic=null,m
   const groups=new Map();
   for(const r of rows){
    const nonlethal=mixed&&r.tags.includes("nonlethal"),key=nonlethal?"nl:"+r.type:r.type;
+   // Object scaling and vulnerability rounding also stay on the
+   // individual evaluated instance. Defense budgets remain shared.
+   const incoming=drFloor(r.amount*ratio);
+   const halve=object&&(DR_ENERGY.has(r.type)||sourceKind==="weapon"&&delivery==="ranged"&&r.physical);
+   const adjusted=drFloor(incoming*(halve?0.5:1));
+   const vulnerableExtra=drFloor(adjusted*1.5)-adjusted;
    const group=groups.get(key);
-   if(group)group.raw+=r.amount;
-   else groups.set(key,{type:r.type,types:r.types,physical:r.physical,raw:r.amount,nonlethal});
+   if(group){group.raw+=r.amount;group.incoming+=incoming;group.adjusted+=adjusted;group.vulnerableExtra+=vulnerableExtra;}
+   else groups.set(key,{type:r.type,types:r.types,physical:r.physical,raw:r.amount,nonlethal,incoming,adjusted,vulnerableExtra});
   }
   const ordered=[...groups.values()].sort((a,b)=>Number(a.nonlethal)-Number(b.nonlethal));
-  const result=[],energySpent=new Map(),vulnerableBase=new Map();
-  let exact=0,rounded=0,objectExact=0,objectRounded=0;
-  // Cumulative flooring preserves the hit total. With lethal first,
-  // its track receives floor(lethal * ratio) and nonlethal the remainder.
-  for(const {type,types,physical,raw,nonlethal} of ordered){
-   exact+=raw*ratio;
-   const next=drFloor(exact),incoming=next-rounded;rounded=next;
-   // Standard object rules: halve energy or physical ranged weapon damage
-   // before hardness. Apply the object adjustment only once per component.
-   const halve=object&&(DR_ENERGY.has(type)||sourceKind==="weapon"&&delivery==="ranged"&&physical);
-   objectExact+=raw*ratio*(halve?0.5:1);
-   const objectNext=drFloor(objectExact),adjusted=objectNext-objectRounded;objectRounded=objectNext;
+  const result=[],energySpent=new Map();
+  let rounded=0,objectRounded=0;
+  for(const {type,types,physical,raw,nonlethal,incoming,adjusted,vulnerableExtra} of ordered){
+   rounded+=incoming;objectRounded+=adjusted;
    // An immunity to only one type of simultaneous physical damage
    // cannot negate the indivisible damage; every type must be immune.
    const immune=immuneNonlethal||types.every(t=>immunity.has(t));
@@ -408,11 +409,7 @@ function drResolvePreview({actor,components,ratio=1,sourceKind=null,magic=null,m
     if(vulnerability.has(type)&&resistance>0&&amount>0)return drFail("combined-vulnerability-resistance");
     energySpent.set(type,spent+resistance);
     amount-=resistance;
-    if(vulnerability.has(type)){
-     const prior=vulnerableBase.get(type)??0;
-     extra=drFloor((prior+amount)*1.5)-drFloor(prior*1.5)-amount;
-     vulnerableBase.set(type,prior+amount);amount+=extra;
-    }
+    if(vulnerability.has(type)){extra=vulnerableExtra;amount+=extra;}
    }else if(!immune&&types.some(t=>vulnerability.has(t))&&incoming>0)return drFail("non-energy-vulnerability");
    result.push({type,types:[...types],physical,raw,incoming,objectAdjustment:incoming-adjusted,immune,resistance,vulnerabilityBonus:extra,damageReduction:0,hardnessReduction:0,final:amount,...(mixed?{nonlethal}: {})});
   }
@@ -486,7 +483,7 @@ function drResolvePreview({actor,components,ratio=1,sourceKind=null,magic=null,m
   const resolved={supported:true,raw:rawTotal,ratio,incoming:incomingTotal,eligibleIncoming:rounded,
    precisionIgnoredRaw,precisionReduction,
    total:result.reduce((a,r)=>a+r.final,0),damageReduction:dr,hardness,hardnessReduction,
-   targetKind,asNonlethal,objectAdjusted:objectRounded,components:result};
+   targetKind,asNonlethal,rounding:"per-instance-floor",objectAdjusted:objectRounded,components:result};
   if(!mixed)return resolved;
   const channel=nonlethal=>{
    const components=result.filter(row=>row.nonlethal===nonlethal);
