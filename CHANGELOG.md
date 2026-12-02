@@ -1,3 +1,10 @@
+# 1.53.14 — Niveaux négatifs : socle de suivi et API MJ
+
+- Audit du tag public PF1 11.11 : le compteur `system.attributes.energyDrain` pilote déjà les malus d'attaque, DMD, sauvegardes, compétences, tests de caractéristique, niveau de lanceur et PV. Aucune seconde application des dégâts ou des malus.
+- API `negativeLevels` réservée au MJ élu et au moteur de défenses actif : registre de monde par UUID exact d'Actor, niveaux préexistants non classés préservés, sources temporaires/permanentes, échéances explicites et résultats de sauvegarde distincts par niveau. Réception explicite des résultats, sans relancer les dés.
+- Immunités natives explicites (absorption d'énergie, mort-vivant, créature artificielle) et arbitrage des immunités libres ou inconnues ; contournement uniquement sur décision explicite du MJ. Identifiants d'opération persistants, journal avant écriture native, rapprochement manuel si écriture incertaine ou compteur modifié hors module. Pas de relance automatique.
+- Première étape volontairement manuelle : pas de traitement autonome des échéances, pas de jet automatique, mort au seuil des DV signalée sans modifier l'état Mort ; pas de résurrection automatique. Aucun registre de types de dégâts, aucune règle par sort ou capacité. Tests simulés ; validation native requise. Voir [NEGATIVE-LEVELS](docs/NEGATIVE-LEVELS.md).
+
 # 1.53.13 — Types de dégâts personnalisés natifs PF1
 
 - Audit du ZIP PF1 11.11 fourni : `module/registry/damage-types.mjs`, `module/models/action/damage-part-model.mjs`, `module/documents/actor/abstract/base-character.mjs`, `module/applications/damage-type-selector.mjs`, `module/applications/damage-resistance-selector.mjs`, `module/applications/apply-damage.mjs` (sources dans pf1.js.map). Aucun nouveau registre ni nouveau sélecteur.
