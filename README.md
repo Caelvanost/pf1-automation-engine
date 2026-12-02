@@ -1,4 +1,6 @@
-# PF1 Automation Engine v1.53.11
+# PF1 Automation Engine v1.53.12
+
+**Exceptions génériques aux défenses (v1.53.12) :** scripts MJ via `damageResolution.setExceptions`, ciblage strict carte/attaque/cible, aucune modification permanente des traits. Voir [DAMAGE-RESOLUTION](docs/DAMAGE-RESOLUTION.md).
 
 **Dégâts létaux/non létaux mixtes (v1.53.11) :** séparation des instances natives, confirmation MJ sur un token contrôlé, deux applications natives. Défenses communes consommées d'abord sur les dégâts létaux, reliquat sur les non létaux ; arrondi à l'entier inférieur par instance avant regroupement. NL01–NL12 de la v1.53.9 validés ; nouvelles répartitions à vérifier. Voir [DAMAGE-RESOLUTION](docs/DAMAGE-RESOLUTION.md).
 

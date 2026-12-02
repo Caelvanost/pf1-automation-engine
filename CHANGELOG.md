@@ -1,3 +1,10 @@
+# 1.53.12 — Exceptions génériques aux défenses
+
+- API script MJ `damageResolution.setExceptions({actor,message,index,exceptions})`, `clearExceptions({actorUuid,messageUuid,index})`, `listExceptions()` et `previewCard({actor,message,index,critical,ratio})`. Pas de logique par sort/capacité.
+- Exceptions de type natif : `ignoreImmunity`, `ignoreVulnerability`, `ignoreResistance` (listes d'IDs) ; `ignoreDamageReduction` et `ignoreHardness` (booléen global ou liste de types de dégâts) ; `ignoreCriticalImmunity` (booléen, créatures). Un composant physique simultané est indivisible ; une liste de contournement RD/solidité correspond si au moins un de ses types est explicitement sélectionné.
+- Registre de monde privé en écriture au MJ élu (200 liaisons maximum, suppression explicite). Chaque liaison est vérifiée par UUID de carte, index, UUID exact de cible, identité de source/action et empreinte des jets normaux/critiques et du snapshot. Pas d'exception depuis les flags modifiables par les joueurs. Aucune mutation des traits de cible. Une carte modifiée bloque l'exception plutôt que de l'appliquer à des jets différents.
+- Les exceptions filtrent uniquement les défenses explicites prises en charge ; les défenses personnalisées, règles intrinsèques des objets, cas ambigus et dialogues manuels ne sont pas automatiquement contournés. Arrondi par instance et priorité létale conservés. Tests de calcul, isolation, autorisation et persistance simulée ; validation native requise.
+
 # 1.53.11 — Arrondi indépendant par instance de dégâts
 
 - Convention MJ : arrondi à l'entier inférieur de chaque instance native évaluée avant regroupement par type ou catégorie. Aucun report de fraction entre instances, y compris de même type. Demi-dégâts, réduction de moitié des dégâts aux objets et bonus fractionnaire de vulnérabilité suivent cette convention.

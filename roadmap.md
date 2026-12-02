@@ -1,6 +1,6 @@
 # Roadmap — PF1 Automation Engine
 
-**Révision : 2 décembre 2026 — référence v1.53.11 (publication à vérifier)**
+**Révision : 2 décembre 2026 — référence v1.53.12 (publication à vérifier)**
 
 Ce document est la référence de planification du projet. Les numéros de versions à venir sont prévisionnels ; les correctifs peuvent les décaler. Le [CHANGELOG](CHANGELOG.md) décrit les changements effectivement livrés, le [README](README.md) l'utilisation du module.
 
@@ -175,6 +175,10 @@ Décision MJ : pour toute défense commune, absorber d'abord les dégâts létau
 
 Convention MJ : chaque instance est arrondie vers le bas avant regroupement. Demi-dégâts, réduction de moitié aux objets et vulnérabilité fractionnaire sans report entre instances. NL12 devient 2 létaux + 1 non létal ; priorité létale des défenses communes conservée. Le bouton natif peut afficher un total différent. Validation réelle requise ; exceptions génériques en 1.53.12.
 
+### Sous-jalon 1.53.12 — Exceptions génériques
+
+API MJ élu, registre de monde limité et explicite, identité de carte/attaque/cible/source et jets vérifiés. Exceptions par ID de type pour immunités, vulnérabilités, résistances ; RD et solidité globales ou typées, immunité critique des créatures. Pas de mutation Actor, pas de logique d'aptitude. Validation réelle requise. Prochain chantier : types personnalisés.
+
 ### Périmètre
 
 - [x] Dégâts physiques et énergétiques de base.
@@ -192,7 +196,7 @@ Convention MJ : chaque instance est arrondie vers le bas avant regroupement. Dem
 - [ ] Dégâts et diminutions de caractéristiques — API génériques implémentées en 1.52, validation reportée ; scripts de capacités hors périmètre du cœur.
 - [ ] Niveaux négatifs temporaires et permanents.
 - [ ] Régénération et guérison accélérée.
-- [ ] Exceptions configurables aux défenses, y compris ignorer une défense pour une attaque précise sans modifier la cible.
+- [ ] Exceptions configurables aux défenses — API générique et liaison carte/attaque/cible implémentées en 1.53.12 ; validation réelle requise.
 - [ ] Dégâts aux objets d'inventaire.
 - [ ] Dégâts massifs et règles optionnelles.
 - [ ] Compatibilité complète avec le dialogue natif (fonctionnement de base déjà validé).

@@ -3,7 +3,7 @@ const assert=require('node:assert/strict'),fs=require('node:fs'),path=require('n
 const ns='pf1-automation-engine',mod={active:true,api:{}},ad={active:false},hooks=new Map(),settings=new Map([['genericEnabled',true]]);
 const warnings=[],game={release:{generation:13},system:{id:'pf1',version:'11.11'},i18n:{lang:'fr'},
  modules:new Map([[ns,mod],['pf1-automate-damage',ad]]),
- settings:{register(_n,k,o){if(!settings.has(k))settings.set(k,o.default)},get(_n,k){return settings.get(k)}}};
+ settings:{register(_n,k,o){if(!settings.has(k))settings.set(k,o.default)},get(_n,k){return settings.get(k)},async set(_n,k,v){settings.set(k,JSON.parse(JSON.stringify(v)));return v;}}};
 const ctx={game,console,setTimeout,ui:{notifications:{warn:m=>warnings.push(m)}},Hooks:{once:(n,fn)=>hooks.set(n,fn),on:(n,fn)=>hooks.set(n,fn)}};
 ctx.globalThis=ctx;vm.runInNewContext(fs.readFileSync(path.resolve(__dirname,'../scripts/damage-resolution.js'),'utf8'),ctx);
 hooks.get('init')();hooks.get('ready')();
@@ -358,6 +358,36 @@ t.di.standard.add('nonlethal');assert.equal(preview([c(7,'slashing')],{asNonleth
  assert.equal(bypass.supported,true);assert.equal(bypass.lethal,8);assert.equal(bypass.nonlethal,1);
  t.hardness=0;
  assert.equal(mixed(parts,{asNonlethal:true}).reason,'mixed-global-nonlethal-override');
+}
+// Defense exceptions are explicit native IDs; never modify actor traits.
+{
+ const before=JSON.stringify(t);
+ t.di.standard.add('fire');t.di.standard.add('precision');
+ let q=preview([c(8,'fire'),c(6,'piercing','precision')],{exceptions:{ignoreImmunity:['fire']}});
+ assert.equal(q.total,8);assert.equal(q.precisionIgnoredRaw,6);
+ q=preview([c(8,'fire'),c(6,'piercing','precision')],{exceptions:{ignoreImmunity:['precision']}});
+ assert.equal(q.total,6);assert.equal(t.di.standard.has('fire'),true);
+ t.di.standard.clear();
+ t.eres.value=[{amount:5,types:['fire']},{amount:3,types:['cold']}];
+ q=preview([c(8,'fire'),c(8,'cold')],{exceptions:{ignoreResistance:['fire']}});
+ assert.equal(q.total,13);
+ assert.equal(preview([c(8,'fire')]).total,3);
+ t.eres.value=[];t.dv.standard.add('fire');
+ assert.equal(preview([c(8,'fire')],{exceptions:{ignoreVulnerability:['fire']}}).total,8);
+ assert.equal(preview([c(8,'fire')]).total,12);t.dv.standard.clear();
+ t.dr.value=[{amount:5,types:[]}];
+ assert.equal(preview([c(8,'piercing')],{exceptions:{ignoreDamageReduction:true}}).total,8);
+ assert.equal(preview([c(8,'piercing'),c(8,'slashing')],{exceptions:{ignoreDamageReduction:['piercing']}}).total,11);
+ assert.equal(preview([c(8,'piercing','slashing')],{exceptions:{ignoreDamageReduction:['piercing']}}).total,8);
+ t.dr.value=[];t.hardness=5;
+ assert.equal(preview([c(8,'piercing')],{exceptions:{ignoreHardness:true}}).total,8);
+ assert.equal(preview([c(8,'piercing'),c(6,'fire')],{exceptions:{ignoreHardness:['piercing']}}).total,9);
+ t.hardness=0;
+ assert.equal(preview([c(8,'fire')],{exceptions:{ignoreImmunity:['not-a-type']}}).reason,'invalid-defense-exceptions');
+ assert.equal(preview([c(8,'fire')],{exceptions:{ignoreResistance:true}}).reason,'invalid-defense-exceptions');
+ assert.equal(preview([c(8,'fire')],{exceptions:{typo:true}}).reason,'invalid-defense-exceptions');
+ t.di.custom=['custom defense'];assert.equal(preview([c(8,'fire')],{exceptions:{ignoreImmunity:['fire']}}).reason,'custom-damage-trait');t.di.custom=[];
+ assert.equal(JSON.stringify(t),before,'traits unchanged after restoring fixture');
 }
 // Native precision modifier: exclude only independently tagged rolls,
 // before half rounding, grouping, DR, energy resistance or hardness.
@@ -946,6 +976,48 @@ const abp=(a,operations,extra={})=>ab.preview({actor:a,operations,...extra});
   await listeners.click(shifted);assert.equal(dialogs,2);
   ctx.canvas.tokens.controlled=[];await listeners.click(click);assert.equal(calls.length,4);
   ctx.canvas=savedCanvas;ctx.foundry=savedFoundry;
+  // Exact card/target/attack binding, elected-GM writes, no player flags.
+  const savedUsers=game.users,savedGM=game.user;
+  game.user={isGM:true,id:'gm1',active:true};game.users=[game.user];
+  target.system.traits.di.standard=['fire'];
+  assert.equal(api.previewCard(args).nonlethal,0);
+  const exception={ignoreImmunity:['fire']};
+  const exResult=await api.setExceptions({...args,exceptions:exception});
+  assert.equal(exResult.supported,true);
+  assert.equal(api.previewCard(args).nonlethal,6);
+  assert.equal(api.listExceptions().entries.length,1);
+  assert.equal(api.previewCard({...args,actor:{...target,uuid:'Actor.other'}}).nonlethal,0);
+  assert.deepEqual(target.system.traits.di.standard,['fire']);
+  game.user={isGM:false,id:'player'};
+  assert.equal((await api.setExceptions({...args,exceptions:{}})).reason,'defense-exception-gm-required');
+  assert.equal(api.listExceptions().supported,false);
+  assert.equal(api.previewCard(args).nonlethal,6,'approved exception readable by clients');
+  game.user=savedGM;game.user={isGM:true,id:'gm1',active:true};game.users=[game.user];
+  // Modifying evaluated rolls must not silently reuse the exception.
+  message.systemRolls.attacks[0].damage[0].total=9;
+  assert.equal(api.previewCard(args).reason,'stale-defense-exception-binding');
+  message.systemRolls.attacks[0].damage[0].total=8;
+  assert.equal((await api.clearExceptions({actorUuid:target.uuid,messageUuid:message.uuid,index:0})).removed,1);
+  assert.equal(api.previewCard(args).nonlethal,0);
+  target.system.traits.di.standard=[];
+  // Critical exception uses the full evaluated native critical column.
+  const crit=opts([c(8,'piercing')],{critical:[c(8,'piercing')],action:melee()}).message;
+  crit.id='m';game.messages.set('m',crit);
+  target.flags={[ns]:{criticalDamageImmunity:true}};
+  const critArgs={...args,message:crit,critical:true};
+  assert.equal(api.previewCard(critArgs).total,8);
+  assert.equal((await api.setExceptions({...critArgs,exceptions:{ignoreCriticalImmunity:true}})).supported,true);
+  assert.equal(api.previewCard(critArgs).total,16);
+  // Actual native hook uses the same authorized exception; not just a
+  // hypothetical preview. Other attack/target identities stay isolated.
+  const actualCritical=opts([c(8,'piercing')],{critical:[c(8,'piercing')],action:melee()});
+  actualCritical.message=crit;
+  hooks.get('pf1ApplyDamage')(target,actualCritical);
+  assert.equal(actualCritical.value,16);
+  assert.equal(api.criticalImmunity(target),true);
+  assert.equal((await api.clearExceptions({messageUuid:crit.uuid})).removed,1);
+  delete target.flags;game.messages.set('m',message);
+  game.user=savedGM;game.users=savedUsers;
   const halfPlan=api.previewMixedCard({...args,ratio:.5});
   assert.equal(halfPlan.lethal,4);assert.equal(halfPlan.nonlethal,3);
   const odd=opts([c(5,'piercing'),c(3,'fire','nonlethal')],{action:melee()}).message;

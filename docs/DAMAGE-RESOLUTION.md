@@ -233,3 +233,20 @@ GM policy, not an asserted PF1 RAW tie-break: group damage by type and health tr
 ## v1.53.11 — Per-instance flooring
 
 GM policy replaces cumulative rounding: each evaluated native instance is floored independently after fractional scaling, before grouping by type/track. This also applies to the standard object halving and energy vulnerability's fractional bonus. Shared DR, ER and hardness budgets remain once per hit/type as appropriate and lethal-first. NL12 half of 5 + 3 is now 2 + 1 = 3, not 4. Native card integrity still uses the native aggregate button value, not the adjusted result. Diagnostics expose rounding: per-instance-floor. Live validation required.
+
+
+## v1.53.12 — Generic defense exceptions
+
+Script API (elected active GM writes, no Actor trait mutation):
+
+```js
+await api.setExceptions({actor, message, index:0, exceptions:{
+  ignoreImmunity:["fire","precision"], ignoreResistance:["fire"],
+  ignoreVulnerability:["cold"], ignoreDamageReduction:["piercing"],
+  ignoreHardness:true, ignoreCriticalImmunity:true
+}});
+const plan=api.previewCard({actor,message,index:0,critical:false,ratio:1});
+await api.clearExceptions({actorUuid:actor.uuid,messageUuid:message.uuid,index:0});
+```
+
+Only supported native IDs are accepted; omitted fields mean no exception. The setter replaces the entire exception for the exact target and attack; an empty object removes it. Resistance accepts energy IDs only. RD/hardness accept true (all applicable components) or an explicit list of base damage types (any matching type on an indivisible hybrid part); false or [] means no exception. Crit immunity bypass is creature-only, not an object-rule override. A nonlethal or precision modifier immunity can be skipped via ignoreImmunity. No actor, buff or Item field is changed. The read-only preview APIs accept an explicit exceptions object for hypothetical calculations; actual native card application reads only the GM-authorized world registry. It stores at most 200 exact bindings, keyed to native card UUID, attack index and actor UUID (including synthetic token actors), validated source identity and a deterministic fingerprint of all evaluated rolls and source snapshot. It is not a player-writable message flag. Changes in card rolls or provenance fail closed; no automatic retries or stale wildcard matching. Clear explicitly by actor UUID and/or card UUID with optional index, including stale/deleted cards. listExceptions is GM-only and omits the fingerprint. No auto expiration; clear obsolete entries when no longer needed. Manual Apply Damage dialog, intrinsically immune objects, unknown/custom traits and unsupported combinations remain outside this mechanism. Full and half, normal and critical buttons for the same attack share the binding. Mixed and ordinary card paths use the same exception filters. Native tests still required.

@@ -17,6 +17,36 @@ const DR_ALIGNMENTS=new Set(["lawful","chaotic","good","evil"]);
 const DR_KNOWN_MATERIALS=new Set(["steel","iron","wood","stone","bone","bronze","leather","obsidian","gold","cloth","glass","silver","alchemicalSilver","mithral","coldIron","adamantine","natural","ordinaryAmmo"]);
 const DR_TAGS=new Set(["precision","nonlethal","areaOfEffect"]);
 const DR_SEEN=new WeakSet(),DR_LAST=new Map();
+const DR_EXCEPTION_SETTING="damageDefenseExceptions",DR_EXCEPTION_LIMIT=200;
+let DR_EXCEPTION_WRITING=false;
+const DR_EXCEPTION_IDS=new Set([...DR_PHYSICAL,...DR_ENERGY,...DR_OTHER,...DR_TAGS]);
+const DR_EXCEPTION_BASE=new Set([...DR_PHYSICAL,...DR_ENERGY,...DR_OTHER]);
+function drNormalizeExceptions(input={}){
+ if(!input||typeof input!=="object"||Array.isArray(input))throw Error("invalid-defense-exceptions");
+ const allowed=["ignoreImmunity","ignoreVulnerability","ignoreResistance","ignoreDamageReduction","ignoreHardness","ignoreCriticalImmunity"];
+ if(Object.keys(input).some(k=>!allowed.includes(k)))throw Error("invalid-defense-exceptions");
+ const list=(key,ids)=>{
+  if(!Object.hasOwn(input,key))return [];
+  const value=input[key];
+  if(!Array.isArray(value)||value.length>ids.size||value.some(id=>!ids.has(id)))throw Error("invalid-defense-exceptions");
+  return [...new Set(value)].sort();
+ };
+ const bypass=(key,ids)=>{
+  if(!Object.hasOwn(input,key)||input[key]===false)return [];
+  if(input[key]===true)return true;
+  return list(key,ids);
+ };
+ if(Object.hasOwn(input,"ignoreCriticalImmunity")&&typeof input.ignoreCriticalImmunity!=="boolean")
+  throw Error("invalid-defense-exceptions");
+ return {ignoreImmunity:list("ignoreImmunity",DR_EXCEPTION_IDS),
+  ignoreVulnerability:list("ignoreVulnerability",DR_EXCEPTION_IDS),
+  ignoreResistance:list("ignoreResistance",DR_ENERGY),
+  ignoreDamageReduction:bypass("ignoreDamageReduction",DR_EXCEPTION_BASE),
+  ignoreHardness:bypass("ignoreHardness",DR_EXCEPTION_BASE),
+  ignoreCriticalImmunity:input.ignoreCriticalImmunity===true};
+}
+const drExMatches=(rule,row)=>rule===true||row.types.some(id=>rule.includes(id));
+const drExEmpty=ex=>!Object.values(ex).some(value=>value===true||Array.isArray(value)&&value.length);
 const drText=(fr,en)=>String(game.i18n?.lang??"").startsWith("fr")?fr:en;
 // PF1's documented native damage/condition immunity catalog has no
 // critical-hit immunity ID. Keep the explicit defense separate from
@@ -321,7 +351,7 @@ function drMixedPreview(args){return drResolvePreview(args,true);}
 // One calculation per hit, with independent health tracks only for
 // mixed damage. Shared defenses always protect lethal HP first.
 function drResolvePreview({actor,components,ratio=1,sourceKind=null,magic=null,material=null,alignment=null,epic=null,
- delivery=null,targetKind=drTargetKind(actor),asNonlethal=false}={},mixed=false){
+ delivery=null,targetKind=drTargetKind(actor),asNonlethal=false,exceptions={}}={},mixed=false){
  try{
   if(!actor?.system?.traits)return drFail("missing-native-traits");
   if(ratio!==1&&ratio!==0.5)return drFail("unsupported-ratio");
@@ -333,7 +363,9 @@ function drResolvePreview({actor,components,ratio=1,sourceKind=null,magic=null,m
   // this defense; never infer it from creature names, critical immunity,
   // or localized/custom text. Exclude before grouping and rounding so a
   // discarded odd precision roll cannot contribute a surviving half point.
-  const immunity=new Set(drIds(traits.di)),vulnerability=new Set(drIds(traits.dv));
+  const ex=drNormalizeExceptions(exceptions);
+  const immunity=new Set(drIds(traits.di).filter(id=>!ex.ignoreImmunity.includes(id))),
+   vulnerability=new Set(drIds(traits.dv).filter(id=>!ex.ignoreVulnerability.includes(id)));
   let rows=immunity.has("precision")?rolled.filter(r=>!r.tags.includes("precision")):rolled;
   const precisionIgnoredRaw=rawTotal-rows.reduce((sum,row)=>sum+row.amount,0);
   // Floor every evaluated native instance independently, before
@@ -370,7 +402,7 @@ function drResolvePreview({actor,components,ratio=1,sourceKind=null,magic=null,m
   if(!immuneNonlethal&&rows.some(r=>r.amount>0&&r.tags.some(t=>t!=="nonlethal"&&(immunity.has(t)||vulnerability.has(t)))))
    return drFail("modifier-tag-defense");
   if(!immuneNonlethal&&asNonlethal&&vulnerability.has("nonlethal"))return drFail("non-energy-vulnerability");
-  if(!immuneNonlethal&&sourceKind!=="other"&&rows.some(r=>r.type==="untyped"&&r.amount>0)&&
+  if(!immuneNonlethal&&sourceKind!=="other"&&rows.some(r=>r.type==="untyped"&&r.amount>0&&!drExMatches(ex.ignoreDamageReduction,r))&&
    drEntries(traits.dr).some(r=>r.amount>0))return drFail("untyped-with-damage-reduction");
   const hasEnergy=rows.some(r=>DR_ENERGY.has(r.type));
   const energy=hasEnergy&&!immuneNonlethal?drEntries(traits.eres):[];
@@ -402,7 +434,7 @@ function drResolvePreview({actor,components,ratio=1,sourceKind=null,magic=null,m
    let amount=immune?0:adjusted,resistance=0,extra=0;
    if(!immune&&DR_ENERGY.has(type)){
     const spent=energySpent.get(type)??0;
-    const budget=Math.max(0,...energy.filter(r=>r.types[0]===type).map(r=>r.amount));
+    const budget=ex.ignoreResistance.includes(type)?0:Math.max(0,...energy.filter(r=>r.types[0]===type).map(r=>r.amount));
     resistance=Math.min(amount,Math.max(0,budget-spent));
     // No blanket ordering invented for combined vulnerability + resistance:
     // different PF1 effects explicitly define different orders.
@@ -415,7 +447,7 @@ function drResolvePreview({actor,components,ratio=1,sourceKind=null,magic=null,m
   }
   // Highest applicable weapon DR, once per hit. No DR on spell damage.
   let dr=0;
-  const physical=result.filter(r=>r.physical&&r.final>0);
+  const physical=result.filter(r=>r.physical&&r.final>0&&!drExMatches(ex.ignoreDamageReduction,r));
   if(physical.length&&sourceKind!=="other"){
    const reductions=drEntries(traits.dr).filter(r=>r.amount>0);
    if(reductions.length&&sourceKind!=="weapon")return drFail("unknown-physical-source");
@@ -454,8 +486,9 @@ function drResolvePreview({actor,components,ratio=1,sourceKind=null,magic=null,m
   // still face hardness. Ambiguous source is blocked only if consequential.
   let hardnessReduction=0;
   if(hardness>0){
-   const physicalLeft=result.filter(r=>r.physical&&r.final>0);
-   const otherLeft=result.filter(r=>!r.physical&&r.final>0);
+   const eligible=result.filter(r=>r.final>0&&!drExMatches(ex.ignoreHardness,r));
+   const physicalLeft=eligible.filter(r=>r.physical);
+   const otherLeft=eligible.filter(r=>!r.physical);
    const physicalTotal=physicalLeft.reduce((n,r)=>n+r.final,0);
    const otherTotal=otherLeft.reduce((n,r)=>n+r.final,0);
    const adamantine=hardness<20&&sourceKind==="weapon"?drActualAdamantine(material):
@@ -471,10 +504,10 @@ function drResolvePreview({actor,components,ratio=1,sourceKind=null,magic=null,m
    }
    // DR and energy resistance have already been applied. Do not guess
    // a special ordering if vulnerability and hardness coexist.
-   if(result.some(r=>r.vulnerabilityBonus>0)&&physicalTotal+otherTotal>0&&
+   if(eligible.some(r=>r.vulnerabilityBonus>0)&&physicalTotal+otherTotal>0&&
       (adamantine!==true||otherTotal>0))return drFail("combined-vulnerability-hardness");
    let remaining=hardness;
-   for(const row of result){
+   for(const row of eligible){
     if(adamantine===true&&row.physical)continue;
     const applied=Math.min(row.final,remaining);
     row.final-=applied;row.hardnessReduction=applied;remaining-=applied;hardnessReduction+=applied;
@@ -483,7 +516,8 @@ function drResolvePreview({actor,components,ratio=1,sourceKind=null,magic=null,m
   const resolved={supported:true,raw:rawTotal,ratio,incoming:incomingTotal,eligibleIncoming:rounded,
    precisionIgnoredRaw,precisionReduction,
    total:result.reduce((a,r)=>a+r.final,0),damageReduction:dr,hardness,hardnessReduction,
-   targetKind,asNonlethal,rounding:"per-instance-floor",objectAdjusted:objectRounded,components:result};
+   targetKind,asNonlethal,rounding:"per-instance-floor",objectAdjusted:objectRounded,components:result,
+   ...(!drExEmpty(ex)?{exceptions:ex}:{})};
   if(!mixed)return resolved;
   const channel=nonlethal=>{
    const components=result.filter(row=>row.nonlethal===nonlethal);
@@ -863,6 +897,96 @@ function drSnapshotForCard(options){
  return {state:"captured",profile:{sourceKind:p.sourceKind,magic:p.magic,epic:p.epic,delivery:p.delivery,
   material:p.material,alignment:p.alignment,criticalExtrasReview:snapshot.criticalExtrasReview}};
 }
+// Authoritative exceptions are stored in a GM-writable world setting,
+// never in player-owned ChatMessage flags. The binding includes exact
+// native evaluated rolls and normalized source snapshot, not mutable
+// Item data, a name, or the user's last attack.
+function drExceptionBinding({actor,message,index}={}){
+ if(actor?.documentName!=="Actor"||!drShortId(actor.uuid)||!drShortId(message?.id)||
+    message.uuid!=="ChatMessage."+message.id||game.messages?.get?.(message.id)!==message||
+    message.isContentVisible===false||!Number.isSafeInteger(index)||index<0)
+  throw Error("invalid-defense-exception-binding");
+ const verified=drSnapshotForCard({message,attackIndex:index});
+ if(verified.state!=="captured")throw Error("damage-source-snapshot-"+verified.state);
+ const snapshot=drNormalizeSnapshot(message.getFlag?.(DR_NS,DR_SOURCE_FLAG)??message.flags?.[DR_NS]?.[DR_SOURCE_FLAG]);
+ const attack=message.systemRolls?.attacks?.[index];
+ if(!Array.isArray(attack?.damage)||!attack.damage.length||!Array.isArray(attack.critDamage)||
+    attack.damage.length+attack.critDamage.length>500)throw Error("missing-native-card-rolls");
+ const rolls=parts=>parts.map(roll=>{
+  const types=drArray(roll?.damageType?.types),value=roll?.total;
+  if(!Number.isSafeInteger(value)||value<0||!types||!types.every(t=>typeof t==="string"))
+   throw Error("native-card-instance-mismatch");
+  return {value,types:[...new Set(types)].sort()};
+ });
+ return {messageUuid:message.uuid,index,actorUuid:actor.uuid,source:snapshot.source,
+  fingerprint:JSON.stringify({snapshot,normal:rolls(attack.damage),critical:rolls(attack.critDamage)})};
+}
+function drExceptionEntries(){
+ const data=game.settings.get(DR_NS,DR_EXCEPTION_SETTING);
+ if(!data||data.schema!==1||!Array.isArray(data.entries)||data.entries.length>DR_EXCEPTION_LIMIT)
+  throw Error("invalid-defense-exception-registry");
+ return data.entries;
+}
+function drExceptionKey(entry,actor,message,index){
+ return entry?.actorUuid===actor?.uuid&&entry?.messageUuid===message?.uuid&&entry?.index===index;
+}
+function drCardExceptions(actor,options){
+ const entries=drExceptionEntries().filter(entry=>drExceptionKey(entry,actor,options.message,options.attackIndex));
+ if(!entries.length)return drNormalizeExceptions();
+ if(entries.length!==1)throw Error("invalid-defense-exception-registry");
+ const bound=drExceptionBinding({actor,message:options.message,index:options.attackIndex});
+ const entry=entries[0];
+ if(entry.fingerprint!==bound.fingerprint||JSON.stringify(entry.source)!==JSON.stringify(bound.source))
+  throw Error("stale-defense-exception-binding");
+ return drNormalizeExceptions(entry.exceptions);
+}
+async function drSetExceptions({actor,message,index,exceptions}={}){
+ if(!drAvailable())return drFail("defense-exception-engine-disabled");
+ if(!drLeader())return drFail("defense-exception-gm-required");
+ if(DR_EXCEPTION_WRITING)return drFail("defense-exception-write-busy");
+ DR_EXCEPTION_WRITING=true;
+ try{
+  const bound=drExceptionBinding({actor,message,index});
+  const normalized=drNormalizeExceptions(exceptions);
+  const entries=drExceptionEntries().filter(entry=>!drExceptionKey(entry,actor,message,index));
+  if(!drExEmpty(normalized)){
+   if(entries.length>=DR_EXCEPTION_LIMIT)return drFail("defense-exception-registry-full");
+   entries.push({...bound,exceptions:normalized});
+  }
+  await game.settings.set(DR_NS,DR_EXCEPTION_SETTING,{schema:1,entries});
+  const stored=drExceptionEntries().filter(entry=>drExceptionKey(entry,actor,message,index));
+  if(drExEmpty(normalized)?stored.length!==0:
+     stored.length!==1||stored[0].fingerprint!==bound.fingerprint||
+     JSON.stringify(drNormalizeExceptions(stored[0].exceptions))!==JSON.stringify(normalized))
+   return drFail("defense-exception-write-unconfirmed");
+  return {supported:true,actorUuid:actor.uuid,messageUuid:message.uuid,index,exceptions:normalized};
+ }catch(error){return drFail(String(error?.message??error));}
+ finally{DR_EXCEPTION_WRITING=false;}
+}
+async function drClearExceptions({actorUuid,messageUuid,index}={}){
+ // Can clear stale/deleted card bindings without reconstructing the
+ // card. At least one exact scope is mandatory; no wildcard clear.
+ if(!drLeader())return drFail("defense-exception-gm-required");
+ if(DR_EXCEPTION_WRITING)return drFail("defense-exception-write-busy");
+ if((actorUuid!=null&&!drShortId(actorUuid))||(messageUuid!=null&&(!drShortId(messageUuid)||!messageUuid.startsWith("ChatMessage.")))||
+    (index!=null&&(!Number.isSafeInteger(index)||index<0))||(!actorUuid&&!messageUuid))
+  return drFail("invalid-defense-exception-binding");
+ DR_EXCEPTION_WRITING=true;
+ try{
+  const previous=drExceptionEntries();
+  const matches=e=>(actorUuid==null||e.actorUuid===actorUuid)&&(messageUuid==null||e.messageUuid===messageUuid)&&(index==null||e.index===index);
+  const entries=previous.filter(e=>!matches(e));
+  if(entries.length!==previous.length)await game.settings.set(DR_NS,DR_EXCEPTION_SETTING,{schema:1,entries});
+  if(drExceptionEntries().some(matches))return drFail("defense-exception-write-unconfirmed");
+  return {supported:true,removed:previous.length-entries.length};
+ }catch(error){return drFail(String(error?.message??error));}
+ finally{DR_EXCEPTION_WRITING=false;}
+}
+function drListExceptions(){
+ if(!game.user?.isGM)return drFail("defense-exception-gm-required");
+ try{return {supported:true,entries:drExceptionEntries().map(({fingerprint,...entry})=>JSON.parse(JSON.stringify(entry)))};}
+ catch(error){return drFail(String(error?.message??error));}
+}
 function drRemember(actor,result){
  if(!actor?.uuid)return;
  DR_LAST.set(actor.uuid,result);if(DR_LAST.size>200)DR_LAST.delete(DR_LAST.keys().next().value);
@@ -895,6 +1019,10 @@ const DR_REASONS={
  "native-card-attack-mismatch":["attaque de la carte incohérente","inconsistent attack index"],
  "native-card-instance-mismatch":["composantes de dégâts incohérentes","inconsistent damage components"],
  "modifier-tag-defense":["immunité ou vulnérabilité à un modificateur de dégâts","damage modifier immunity or vulnerability"],
+ "invalid-defense-exceptions":["exception de défense invalide","invalid defense exception"],
+ "invalid-defense-exception-binding":["liaison carte/cible invalide","invalid card/target binding"],
+ "stale-defense-exception-binding":["carte modifiée depuis la définition de l'exception","card changed after the exception was defined"],
+ "invalid-defense-exception-registry":["registre des exceptions invalide","invalid defense exception registry"],
  "mixed-nonlethal":["dégâts létaux et non létaux : application séparée requise","mixed lethal and nonlethal damage requires separate application"],
  "mixed-global-nonlethal-override":["conversion globale non létale à arbitrer","global nonlethal override requires adjudication"],
  "mixed-gm-confirmation-required":["confirmation du MJ nécessaire","GM confirmation required"],
@@ -971,11 +1099,14 @@ function drCardPlan(actor,options){
  const profile=saved.profile??{sourceKind:saved.state==="missing"?drSourceKind(options):null,
   magic:null,material:null,alignment:null};
  const targetKind=drTargetKind(actor);
+ let exceptions;
+ try{exceptions=drCardExceptions(actor,options);}
+ catch(error){return drFail(String(error?.message??error));}
  // Validate the full native critical button and its rolls first.
  // Objects retain their existing policy. Explicit creature immunity
  // removes only the critical column's extra damage, without modifying
  // the roll, critical confirmation, or native critical multiplier.
- const criticalImmune=targetKind==="object"||drCriticalImmune(actor);
+ const criticalImmune=targetKind==="object"||drCriticalImmune(actor)&&!exceptions.ignoreCriticalImmunity;
  let criticalIgnored=0;
  if(criticalImmune&&options.isCritical===true){
   if(targetKind!=="object"&&(saved.state!=="captured"||profile.criticalExtrasReview!==false))
@@ -984,8 +1115,8 @@ function drCardPlan(actor,options){
   criticalIgnored=components.slice(count).reduce((n,r)=>n+r.value,0);
   components=components.slice(0,count);
  }
- const result=originalMixed?drMixedPreview({actor,components,ratio,...profile,asNonlethal:options.asNonlethal===true}):
-  drPreview({actor,components,ratio,...profile,targetKind,asNonlethal:options.asNonlethal===true});
+ const result=originalMixed?drMixedPreview({actor,components,ratio,...profile,exceptions,asNonlethal:options.asNonlethal===true}):
+  drPreview({actor,components,ratio,...profile,targetKind,exceptions,asNonlethal:options.asNonlethal===true});
  result.sourceSnapshot=saved.state;
  result.criticalIgnored=criticalIgnored;
  result.criticalImmune=criticalImmune;
@@ -1019,9 +1150,10 @@ function drOnApply(actor,options){
 // native applyDamage method. A verified card and explicit GM choice
 // authorize two sequential native calls, never direct HP field writes.
 const DR_MIXED_BUSY=new Set(),DR_MIXED_BUTTONS=new WeakSet();
-function drMixedCardPlan({actor,message,index,critical=false,ratio=1}={}){
+function drMixedCardPlan(args){return drPreviewCard(args,true);}
+function drPreviewCard({actor,message,index,critical=false,ratio=1}={},requireMixed=false){
  if(!drAvailable())return drFail("mixed-engine-disabled");
- if(actor?.documentName!=="Actor"||!actor.uuid||typeof actor.applyDamage!=="function"||
+ if(actor?.documentName!=="Actor"||!actor.uuid||(requireMixed&&typeof actor.applyDamage!=="function")||
     !Number.isSafeInteger(index)||index<0||typeof critical!=="boolean"||
     ![1,0.5].includes(ratio)||typeof message?.id!=="string"||
     message.uuid!=="ChatMessage."+message.id||message.isContentVisible===false||
@@ -1033,7 +1165,7 @@ function drMixedCardPlan({actor,message,index,critical=false,ratio=1}={}){
     critical&&(!Array.isArray(attack.critDamage)||!attack.critDamage.length))return drFail("missing-native-card-rolls");
  const rolls=[...attack.damage,...(critical?attack.critDamage:[])];
  const rows=rolls.map(x=>({value:x?.total,types:drArray(x?.damageType?.types)}));
- if(!drIsMixed(rows))return drFail("not-mixed-card");
+ if(requireMixed&&!drIsMixed(rows))return drFail("not-mixed-card");
  const raw=rows.reduce((n,x)=>n+x.value,0);
  if(!Number.isSafeInteger(raw)||raw<0)return drFail("invalid-native-total");
  const value=drFloor(raw*ratio);
@@ -1670,6 +1802,7 @@ Hooks.once("init",()=>{
      game.modules.get(DR_NS)?.active&&game.settings.get(DR_NS,"genericEnabled")===true)drWrapProjectile(use);
  });
  Hooks.on("pf1PreDisplayActionUse",drCapture);
+ game.settings.register(DR_NS,DR_EXCEPTION_SETTING,{scope:"world",config:false,restricted:true,type:Object,default:{schema:1,entries:[]}});
  Hooks.on("pf1ApplyDamage",drOnApply);
  Hooks.on("renderChatMessageHTML",drRenderMixedCard);
  Hooks.on("renderChatMessage",drRenderMixedCard);
@@ -1706,7 +1839,8 @@ Hooks.once("ready",()=>{
  });
  mod.api.damageResolution=Object.freeze({
   isAvailable:drAvailable,preview:drPreview,previewObject:drPreviewObject,
-  previewMixed:drMixedPreview,previewMixedCard:drMixedCardPlan,applyMixedCard:drApplyMixedCard,
+  previewMixed:drMixedPreview,previewCard:args=>drPreviewCard(args),previewMixedCard:drMixedCardPlan,applyMixedCard:drApplyMixedCard,
+  setExceptions:drSetExceptions,clearExceptions:drClearExceptions,listExceptions:drListExceptions,
   criticalImmunity:drCriticalImmune,setCriticalImmunity:drSetCriticalImmunity,
   criticalImmunitySheetDiagnostic:()=>DR_CRIT_SHEET_LAST?{...DR_CRIT_SHEET_LAST}:null,
   sourceSnapshot:message=>drNormalizeSnapshot(message?.getFlag?.(DR_NS,DR_SOURCE_FLAG)??message?.flags?.[DR_NS]?.[DR_SOURCE_FLAG]),
