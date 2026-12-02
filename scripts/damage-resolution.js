@@ -316,8 +316,12 @@ function drActualAdamantine(material){
  if(!drArray(material.addons)||ids.some(id=>!DR_KNOWN_MATERIALS.has(id)))return null;
  return false;
 }
-function drPreview({actor,components,ratio=1,sourceKind=null,magic=null,material=null,alignment=null,epic=null,
- delivery=null,targetKind=drTargetKind(actor),asNonlethal=false}={}){
+function drPreview(args){return drResolvePreview(args,false);}
+function drMixedPreview(args){return drResolvePreview(args,true);}
+// One calculation per hit, with independent health tracks only for
+// mixed damage. Shared defenses always protect lethal HP first.
+function drResolvePreview({actor,components,ratio=1,sourceKind=null,magic=null,material=null,alignment=null,epic=null,
+ delivery=null,targetKind=drTargetKind(actor),asNonlethal=false}={},mixed=false){
  try{
   if(!actor?.system?.traits)return drFail("missing-native-traits");
   if(ratio!==1&&ratio!==0.5)return drFail("unsupported-ratio");
@@ -330,16 +334,27 @@ function drPreview({actor,components,ratio=1,sourceKind=null,magic=null,material
   // or localized/custom text. Exclude before grouping and rounding so a
   // discarded odd precision roll cannot contribute a surviving half point.
   const immunity=new Set(drIds(traits.di)),vulnerability=new Set(drIds(traits.dv));
-  const rows=immunity.has("precision")?rolled.filter(r=>!r.tags.includes("precision")):rolled;
+  let rows=immunity.has("precision")?rolled.filter(r=>!r.tags.includes("precision")):rolled;
   const precisionIgnoredRaw=rawTotal-rows.reduce((sum,row)=>sum+row.amount,0);
   const incomingTotal=drFloor(rawTotal*ratio);
   const precisionReduction=incomingTotal-drFloor((rawTotal-precisionIgnoredRaw)*ratio);
-  // A homogeneous tagged attack can be routed to the native nonlethal
-  // track. Mixed evaluated parts require a separate, verified plan.
-  const positive=rows.filter(r=>r.amount>0);
-  const tagged=positive.some(r=>r.tags.includes("nonlethal"));
-  if(tagged&&positive.some(r=>!r.tags.includes("nonlethal")))return drFail("mixed-nonlethal");
-  asNonlethal=asNonlethal||tagged;
+  let nonlethalIgnoredRaw=0;
+  if(mixed){
+   targetKind=drTargetKind(actor);
+   if(!["creature","object"].includes(targetKind))return drFail("unknown-mixed-target");
+   if(asNonlethal)return drFail("mixed-global-nonlethal-override");
+   if(targetKind==="object"||immunity.has("nonlethal")){
+    nonlethalIgnoredRaw=rows.filter(r=>r.tags.includes("nonlethal")).reduce((n,r)=>n+r.amount,0);
+    rows=rows.filter(r=>!r.tags.includes("nonlethal"));
+   }
+   rows=rows.filter(r=>r.amount>0);
+   if(vulnerability.has("nonlethal")&&rows.some(r=>r.tags.includes("nonlethal")))return drFail("non-energy-vulnerability");
+  }else{
+   const positive=rows.filter(r=>r.amount>0);
+   const tagged=positive.some(r=>r.tags.includes("nonlethal"));
+   if(tagged&&positive.some(r=>!r.tags.includes("nonlethal")))return drFail("mixed-nonlethal");
+   asNonlethal=asNonlethal||tagged;
+  }
   const hardness=Number(traits.hardness??0),object=targetKind==="object";
   if(!Number.isSafeInteger(hardness)||hardness<0)return drFail("invalid-hardness");
   if(hardness>0&&!["creature","object"].includes(targetKind))return drFail("unknown-hardness-target");
@@ -357,16 +372,22 @@ function drPreview({actor,components,ratio=1,sourceKind=null,magic=null,material
   const hasEnergy=rows.some(r=>DR_ENERGY.has(r.type));
   const energy=hasEnergy&&!immuneNonlethal?drEntries(traits.eres):[];
   if(energy.some(r=>r.types.length!==1||!DR_ENERGY.has(r.types[0])))return drFail("complex-energy-resistance");
-  // Group same energy type before applying the highest resistance ONCE.
+  // Preserve type groups per track, but share the resistance budget
+  // for each energy type. Process every lethal group before nonlethal,
+  // so a shared reduction cannot be spent on nonlethal first.
   const groups=new Map();
   for(const r of rows){
-   const group=groups.get(r.type);
+   const nonlethal=mixed&&r.tags.includes("nonlethal"),key=nonlethal?"nl:"+r.type:r.type;
+   const group=groups.get(key);
    if(group)group.raw+=r.amount;
-   else groups.set(r.type,{type:r.type,types:r.types,physical:r.physical,raw:r.amount});
+   else groups.set(key,{type:r.type,types:r.types,physical:r.physical,raw:r.amount,nonlethal});
   }
-  const result=[];
+  const ordered=[...groups.values()].sort((a,b)=>Number(a.nonlethal)-Number(b.nonlethal));
+  const result=[],energySpent=new Map(),vulnerableBase=new Map();
   let exact=0,rounded=0,objectExact=0,objectRounded=0;
-  for(const {type,types,physical,raw} of groups.values()){
+  // Cumulative flooring preserves the hit total. With lethal first,
+  // its track receives floor(lethal * ratio) and nonlethal the remainder.
+  for(const {type,types,physical,raw,nonlethal} of ordered){
    exact+=raw*ratio;
    const next=drFloor(exact),incoming=next-rounded;rounded=next;
    // Standard object rules: halve energy or physical ranged weapon damage
@@ -379,14 +400,21 @@ function drPreview({actor,components,ratio=1,sourceKind=null,magic=null,material
    const immune=immuneNonlethal||types.every(t=>immunity.has(t));
    let amount=immune?0:adjusted,resistance=0,extra=0;
    if(!immune&&DR_ENERGY.has(type)){
-    resistance=Math.min(amount,Math.max(0,...energy.filter(r=>r.types[0]===type).map(r=>r.amount)));
+    const spent=energySpent.get(type)??0;
+    const budget=Math.max(0,...energy.filter(r=>r.types[0]===type).map(r=>r.amount));
+    resistance=Math.min(amount,Math.max(0,budget-spent));
     // No blanket ordering invented for combined vulnerability + resistance:
     // different PF1 effects explicitly define different orders.
     if(vulnerability.has(type)&&resistance>0&&amount>0)return drFail("combined-vulnerability-resistance");
+    energySpent.set(type,spent+resistance);
     amount-=resistance;
-    if(vulnerability.has(type)){extra=drFloor(amount*1.5)-amount;amount+=extra}
+    if(vulnerability.has(type)){
+     const prior=vulnerableBase.get(type)??0;
+     extra=drFloor((prior+amount)*1.5)-drFloor(prior*1.5)-amount;
+     vulnerableBase.set(type,prior+amount);amount+=extra;
+    }
    }else if(!immune&&types.some(t=>vulnerability.has(t))&&incoming>0)return drFail("non-energy-vulnerability");
-   result.push({type,types:[...types],physical,raw,incoming,objectAdjustment:incoming-adjusted,immune,resistance,vulnerabilityBonus:extra,damageReduction:0,hardnessReduction:0,final:amount});
+   result.push({type,types:[...types],physical,raw,incoming,objectAdjustment:incoming-adjusted,immune,resistance,vulnerabilityBonus:extra,damageReduction:0,hardnessReduction:0,final:amount,...(mixed?{nonlethal}: {})});
   }
   // Highest applicable weapon DR, once per hit. No DR on spell damage.
   let dr=0;
@@ -435,8 +463,15 @@ function drPreview({actor,components,ratio=1,sourceKind=null,magic=null,material
    const otherTotal=otherLeft.reduce((n,r)=>n+r.final,0);
    const adamantine=hardness<20&&sourceKind==="weapon"?drActualAdamantine(material):
      hardness<20&&sourceKind===null?null:false;
-   if(adamantine===null&&physicalTotal&&Math.min(hardness,physicalTotal+otherTotal)>Math.min(hardness,otherTotal))
-    return drFail("unknown-hardness-bypass");
+   if(adamantine===null&&physicalTotal){
+    const changesTotal=Math.min(hardness,physicalTotal+otherTotal)>Math.min(hardness,otherTotal);
+    // In a mixed hit an unknown bypass can also change the health-track
+    // allocation even if the aggregate reduction is identical.
+    const lethalPhysical=physicalLeft.filter(r=>!r.nonlethal).reduce((n,r)=>n+r.final,0);
+    const lethalOther=otherLeft.filter(r=>!r.nonlethal).reduce((n,r)=>n+r.final,0);
+    const changesTrack=mixed&&Math.min(hardness,lethalPhysical+lethalOther)>Math.min(hardness,lethalOther);
+    if(changesTotal||changesTrack)return drFail("unknown-hardness-bypass");
+   }
    // DR and energy resistance have already been applied. Do not guess
    // a special ordering if vulnerability and hardness coexist.
    if(result.some(r=>r.vulnerabilityBonus>0)&&physicalTotal+otherTotal>0&&
@@ -448,71 +483,21 @@ function drPreview({actor,components,ratio=1,sourceKind=null,magic=null,material
     row.final-=applied;row.hardnessReduction=applied;remaining-=applied;hardnessReduction+=applied;
    }
   }
-  return {supported:true,raw:rawTotal,ratio,incoming:incomingTotal,eligibleIncoming:rounded,
+  const resolved={supported:true,raw:rawTotal,ratio,incoming:incomingTotal,eligibleIncoming:rounded,
    precisionIgnoredRaw,precisionReduction,
    total:result.reduce((a,r)=>a+r.final,0),damageReduction:dr,hardness,hardnessReduction,
    targetKind,asNonlethal,objectAdjusted:objectRounded,components:result};
+  if(!mixed)return resolved;
+  const channel=nonlethal=>{
+   const components=result.filter(row=>row.nonlethal===nonlethal);
+   const sum=field=>components.reduce((n,row)=>n+row[field],0);
+   return {supported:true,asNonlethal:nonlethal,ratio,targetKind,raw:sum("raw"),incoming:sum("incoming"),
+    total:sum("final"),damageReduction:sum("damageReduction"),hardnessReduction:sum("hardnessReduction"),components};
+  };
+  const lethal=channel(false),nonlethal=channel(true);
+  return {...resolved,mixed:true,nonlethalIgnoredRaw,lethal:lethal.total,nonlethal:nonlethal.total,
+   allocation:"lethal-first",channels:{lethal,nonlethal}};
  }catch(e){return drFail(String(e?.message??e))}
-}
-// Mixed typed damage is planned in memory only. Do not deduct shared
-// DR/ER/hardness twice or silently choose which health track receives a
-// remaining point. Reuse the same single-hit engine for both channels
-// and for the combined hit; refuse when the separate plans disagree.
-function drMixedPreview({actor,components,ratio=1,...profile}={}){
- try{
-  if(!actor?.system?.traits)return drFail("missing-native-traits");
-  if(ratio!==1&&ratio!==0.5)return drFail("unsupported-ratio");
-  const typed=drComponents(components);
-  const raw=typed.reduce((n,r)=>n+r.amount,0);
-  if(!Number.isSafeInteger(raw))return drFail("invalid-native-total");
-  const immunity=new Set(drIds(actor.system.traits.di)),vulnerability=new Set(drIds(actor.system.traits.dv));
-  const targetKind=drTargetKind(actor);
-  if(!["creature","object"].includes(targetKind))return drFail("unknown-mixed-target");
-  if(profile.asNonlethal===true)return drFail("mixed-global-nonlethal-override");
-  const immuneNonlethal=targetKind==="object"||immunity.has("nonlethal");
-  const lanes=[[],[]];let precisionIgnoredRaw=0,nonlethalIgnoredRaw=0;
-  for(const row of typed){
-   if(row.amount===0)continue;
-   if(immunity.has("precision")&&row.tags.includes("precision")){precisionIgnoredRaw+=row.amount;continue;}
-   const nl=row.tags.includes("nonlethal");
-   if(nl&&immuneNonlethal){nonlethalIgnoredRaw+=row.amount;continue;}
-   if(nl&&vulnerability.has("nonlethal"))return drFail("non-energy-vulnerability");
-   lanes[nl?1:0].push({value:row.amount,types:[...row.types,...row.tags.filter(t=>t!=="nonlethal")]});
-  }
-  const eligible=lanes.flat().reduce((n,r)=>n+r.value,0);
-  const common={...profile,actor,ratio,targetKind};
-  // Separate halves must not allocate a fractional point across tracks.
-  // Even per-type groups in either channel make rounding independent.
-  if(ratio===0.5&&lanes.every(l=>l.length)){
-   const hasOddGroup=lane=>{
-    const groups=new Map();
-    for(const row of drComponents(lane))groups.set(row.type,(groups.get(row.type)??0)+row.amount);
-    return [...groups.values()].some(n=>n%2!==0);
-   };
-   if(lanes.every(hasOddGroup))return drFail("mixed-nonlethal-rounding");
-  }
-  const empty=()=>({supported:true,total:0,components:[],damageReduction:0,hardnessReduction:0});
-  const parts=lanes.map((rows,i)=>rows.length?drPreview({...common,components:rows,asNonlethal:i===1}):empty());
-  const failed=parts.find(x=>!x.supported);if(failed)return failed;
-  const combined=eligible?drPreview({...common,components:lanes.flat(),asNonlethal:false}):empty();
-  if(!combined.supported)return combined;
-  const total=parts[0].total+parts[1].total;
-  if(total!==combined.total||
-     parts[0].damageReduction+parts[1].damageReduction!==combined.damageReduction||
-     parts[0].hardnessReduction+parts[1].hardnessReduction!==combined.hardnessReduction)
-   return drFail("mixed-nonlethal-shared-defense");
-  // ER and vulnerability grouping must also agree with the single hit.
-  for(const field of ["resistance","vulnerabilityBonus","final"]){
-   const sum=(rows,type)=>rows.filter(x=>x.type===type).reduce((n,x)=>n+x[field],0);
-   const all=parts.flatMap(x=>x.components);
-   if([...new Set([...all,...combined.components].map(x=>x.type))].some(type=>
-      sum(all,type)!==sum(combined.components,type)))return drFail("mixed-nonlethal-shared-defense");
-  }
-  return {...combined,mixed:true,raw,ratio,incoming:drFloor(raw*ratio),eligibleIncoming:drFloor(eligible*ratio),
-   precisionIgnoredRaw,nonlethalIgnoredRaw,precisionReduction:drFloor(raw*ratio)-drFloor((raw-precisionIgnoredRaw)*ratio),
-   lethal:parts[0].total,nonlethal:parts[1].total,
-   channels:{lethal:parts[0],nonlethal:parts[1]}};
- }catch(error){return drFail(String(error?.message??error));}
 }
 function drIsMixed(components){
  const rows=components.filter(r=>r.value>0);
@@ -914,8 +899,6 @@ const DR_REASONS={
  "native-card-instance-mismatch":["composantes de dégâts incohérentes","inconsistent damage components"],
  "modifier-tag-defense":["immunité ou vulnérabilité à un modificateur de dégâts","damage modifier immunity or vulnerability"],
  "mixed-nonlethal":["dégâts létaux et non létaux : application séparée requise","mixed lethal and nonlethal damage requires separate application"],
- "mixed-nonlethal-rounding":["arrondi entre les deux catégories à arbitrer","rounding between damage tracks requires adjudication"],
- "mixed-nonlethal-shared-defense":["défense commune aux deux catégories à répartir","shared defense across damage tracks requires adjudication"],
  "mixed-global-nonlethal-override":["conversion globale non létale à arbitrer","global nonlethal override requires adjudication"],
  "mixed-gm-confirmation-required":["confirmation du MJ nécessaire","GM confirmation required"],
  "mixed-select-one-target":["sélectionne un seul token cible","select exactly one target token"],

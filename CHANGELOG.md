@@ -1,3 +1,10 @@
+# 1.53.10 — Priorité aux dégâts létaux dans les défenses communes
+
+- Convention MJ : RD, résistance énergétique du même type et solidité communes sont appliquées une seule fois, d'abord aux dégâts létaux éligibles, puis aux non létaux avec le reliquat. Les immunités, contournements et types restent respectés. Aucun double calcul des défenses.
+- Arrondi des demi-dégâts sur le total conservé : plancher de la part létale, reliquat non létal. NL11 donne 5 létaux + 6 non létaux ; NL12 donne 2 + 2. Aucun avertissement pour ces deux répartitions. Les vulnérabilités énergétiques groupées conservent leur total, avec arrondi cumulatif.
+- Un seul moteur de calcul pour les deux canaux, sans modifier l'application native, ni ajouter de réglage ou logique d'aptitude spécifique. Les cas de RD à contournements différents, types inconnus, défense personnalisée ou combinaison non vérifiée restent bloqués.
+- NL01–NL12 de la 1.53.9 validés en jeu, y compris les blocages NL11 et NL12 ; nouveaux résultats de ces deux tests à valider. Exceptions génériques décalées à 1.53.11.
+
 # 1.53.9 — Dégâts létaux et non létaux mixtes
 
 - PF1 11.11 utilise un seul booléen `asNonlethal` par application et ne répartit pas les instances. Une attaque entièrement marquée `nonlethal` utilise désormais le canal natif non létal même si le booléen n'était pas renseigné.

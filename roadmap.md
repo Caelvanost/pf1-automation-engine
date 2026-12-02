@@ -1,6 +1,6 @@
 # Roadmap — PF1 Automation Engine
 
-**Révision : 2 décembre 2026 — référence v1.53.9 (publication à vérifier)**
+**Révision : 2 décembre 2026 — référence v1.53.10 (publication à vérifier)**
 
 Ce document est la référence de planification du projet. Les numéros de versions à venir sont prévisionnels ; les correctifs peuvent les décaler. Le [CHANGELOG](CHANGELOG.md) décrit les changements effectivement livrés, le [README](README.md) l'utilisation du module.
 
@@ -167,6 +167,10 @@ Affichage de la case confirmé par le MJ sous Alt Character Sheet en 1.53.7. Cor
 
 Plan de calcul des deux canaux sur les jets évalués, application native séparée après confirmation MJ pour un token contrôlé. Les défenses partagées et arrondis dont l'allocation est ambiguë restent à arbitrer ; pas de double RD ou résistance. Aucun remplacement du mécanisme natif de santé, ni double événement d'attaque confirmé. Tests simulés ajoutés ; validation native requise.
 
+### Sous-jalon 1.53.10 — Priorité de réduction létale
+
+Décision MJ : pour toute défense commune, absorber d'abord les dégâts létaux admissibles, puis les non létaux. Demi-dégâts : arrondir la part létale vers le bas et affecter le reste à la part non létale. NL11 et NL12 ne nécessitent plus d'arbitrage dans ces conditions. NL01–NL12 de la 1.53.9 validés par le MJ le 2 décembre 2026 ; nouvelles répartitions et cas de débordement à vérifier. Les exceptions génériques passent à 1.53.11.
+
 ### Périmètre
 
 - [x] Dégâts physiques et énergétiques de base.
@@ -179,7 +183,7 @@ Plan de calcul des deux canaux sur les jets évalués, application native sépar
 - [ ] Dégâts mixtes et types multiples — physiques simultanés implémentés en 1.53.0, validation réelle et cas ambigus restants.
 - [x] Dégâts de précision — immunité explicite validée sur les trois cas directs ; exceptions conditionnelles et dialogue manuel hors validation.
 - [x] Immunités aux coups critiques — défense explicite et supplément standard validés C01–C07 (7/7) ; suppléments indépendants hors validation.
-- [ ] Dégâts létaux et non létaux mixtes — plan et application des cas non ambigus implémentés en 1.53.9 ; validation réelle, répartition ambiguë et dialogue manuel restants.
+- [x] Dégâts létaux et non létaux mixtes — NL01–NL12 validés en 1.53.9 (NL11–12 : blocages attendus). Convention de priorité létale implémentée en 1.53.10 ; nouveau résultat des deux cas à valider. Dialogue manuel et variantes hors périmètre.
 - [ ] Types de dégâts personnalisés.
 - [ ] Dégâts et diminutions de caractéristiques — API génériques implémentées en 1.52, validation reportée ; scripts de capacités hors périmètre du cœur.
 - [ ] Niveaux négatifs temporaires et permanents.
