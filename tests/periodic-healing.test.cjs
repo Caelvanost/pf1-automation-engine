@@ -7,7 +7,7 @@ const game={release:{generation:13},system:{id:'pf1',version:'11.11'},user:{isGM
  settings:{register(_n,k,d){settings.set(k,d.default);},get(n,k){if(n==='pf1'&&k==='healthConfig')return {getActorConfig:()=>({rules:{useWoundsAndVigor:variant}})};return settings.get(k);},
  async set(_n,k,v){settings.set(k,JSON.parse(JSON.stringify(v)));return v;}}};
 const ctx={game,Hooks:{once:(k,v)=>hooks.set(k,v),on:(k,v)=>hooks.set(k,v)},fromUuid:async id=>actors.get(id),console:{warn:()=>{}}};
-const load=()=>{vm.runInNewContext(fs.readFileSync(path.resolve(__dirname,'../scripts/periodic-healing.js'),'utf8'),ctx);};
+const load=()=>{vm.runInNewContext(fs.readFileSync(path.resolve(__dirname,'../scripts/periodic-healing.js'),'utf8'),{...ctx});};
 load();hooks.get('init')();hooks.get('ready')();
 const api=mod.api.periodicHealing;
 function actor(uuid,hp=10,nl=0,mode='fastHealing'){
