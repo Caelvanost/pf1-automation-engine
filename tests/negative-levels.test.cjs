@@ -9,7 +9,7 @@ const game={release:{generation:13},system:{id:'pf1',version:'11.11'},user:{isGM
  async set(_n,k,v){if(failSet||(failFinal&&v.some(x=>x.actorUuid===a.uuid&&x.pending===null))){throw Error('setting unavailable');}
  settings.set(k,JSON.parse(JSON.stringify(v)));return v;}}};
 const actors=new Map(),warnings=[];
-const ctx={game,Hooks:{once:(k,v)=>hooks.set(k,v)},console:{warn:()=>{}},
+const ctx={game,pf1:{registry:{conditions:{get:id=>id==='dead'?{id}:null}}},Hooks:{once:(k,v)=>hooks.set(k,v),on:(k,v)=>hooks.set(k,v)},console:{warn:()=>{}},
  ui:{notifications:{warn:m=>warnings.push(m)}},fromUuid:async id=>actors.get(id)};
 vm.runInNewContext(fs.readFileSync(path.resolve(__dirname,'../scripts/negative-levels.js'),'utf8'),ctx);
 hooks.get('init')();hooks.get('ready')();
@@ -27,6 +27,7 @@ function actor(uuid,total=0,hd=12){
   this.setNative(d['system.attributes.energyDrain']);
   if(this.fail==='after')throw Error('native result uncertain');
  },
+ async setCondition(id,data){assert.equal(id,'dead');assert.equal(data.overlay,true);this.deathWrites=(this.deathWrites??0)+1;this.statuses.add(id);},
  setNative(n){this.native=n;this.system.attributes.energyDrain=n;this.system.attributes.hp={value:40-n*5,max:50-n*5};}
  };
  actors.set(uuid,a);return a;
@@ -115,6 +116,52 @@ const result=async(p,reason)=>assert.equal((await p).reason,reason);
  a.statuses.add('dead');
  assert.equal((await change('restore','lethal','rest-lethal',{permanent:4})).dead,true);
  assert.equal(a.statuses.has('dead'),true);
+ // Opt-in automation: expiration first, one native Vigueur roll per level,
+ // same aggregate during a source batch; natural 1/20 override totals.
+ assert.equal(api.automationEnabled(),false);
+ await result(api.reconcile(),'negative-levels-automation-disabled');
+ const b=actor('Actor.automatic',0,20),bad=actor('Actor.interrupted',0,20),dead=actor('Actor.lethal',0,2);
+ const start=game.time.worldTime;
+ const add=(target,id,amount,mode,extra={})=>api.apply({actor:target,id,source:'Test',amount,mode,adjudicated:true,...extra});
+ await add(b,'fixed',2,'expire',{durationSeconds:5});
+ await add(b,'save',3,'save-permanent',{dc:17,durationSeconds:5});
+ await add(b,'repeat',1,'save-repeat',{dc:17,durationSeconds:5});
+ await add(bad,'bad',2,'save-permanent',{dc:17,durationSeconds:5});
+ await add(dead,'fatal',2,'permanent');
+ let seq=0,rolls=[];
+ function installRoll(target,outcomes){
+  target.rollSavingThrow=async(type,options)=>{
+   assert.equal(type,'fort');assert.equal(options.dc,17);assert.equal(options.skipDialog,true);assert.equal(options.rollMode,'gmroll');
+   const [natural,total]=outcomes.shift()??[null,null];
+   rolls.push({actor:target.uuid,native:target.native,natural,total});
+   if(natural===null)throw Error('interrupted native roll');
+   return {documentName:'ChatMessage',uuid:'ChatMessage.auto'+(++seq),system:{subject:{save:'fort'}},rolls:[{natural,total}]};
+  };
+ }
+ installRoll(b,[[1,99],[20,0],[12,17],[2,4]]);
+ installRoll(bad,[[20,0],[null,null]]);
+ settings.set('automaticNegativeLevels',true);
+ await api.reconcile();
+ assert.equal(rolls.length,0,'no early rolls');
+ assert.equal(dead.statuses.has('dead'),true);assert.equal(dead.deathWrites,1);
+ game.time.worldTime=start+5;
+ const run=await api.reconcile();assert.equal(run.supported,true);
+ assert.equal(b.native,2); // one permanent, one failed repeat
+ assert.deepEqual(rolls.filter(x=>x.actor===b.uuid).map(x=>x.native),[4,4,4,2]);
+ assert.equal(api.inspect(b).entries.find(e=>e.id==='save').permanent,1);
+ assert.equal(api.inspect(b).entries.find(e=>e.id==='repeat').dueAt,start+5+86400);
+ assert.equal(bad.native,2);assert.equal(api.inspect(bad).autoSave.rolls.length,1);
+ const count=rolls.length;await api.reconcile();assert.equal(rolls.length,count,'no second batch after uncertain roll');
+ assert.equal(dead.deathWrites,1);
+ await result(add(bad,'other',1,'permanent'),'negative-levels-save-review');
+ const manual=await api.resolveSave({actor:bad,id:'bad',operationId:'manual-review',dueAt:start+5,results:[true,false],adjudicated:true});
+ assert.equal(manual.total,1);assert.equal(api.inspect(bad).autoSave,null);
+ const d=await api.restore({actor:dead,id:'fatal',operationId:'manual-death-restore',permanent:2,adjudicated:true});
+ assert.equal(d.dead,true);await api.reconcile();assert.equal(dead.statuses.has('dead'),true);
+ // Disabled automation preserves fixed durations for later review.
+ settings.set('automaticNegativeLevels',false);
+ await add(b,'disabled',1,'expire',{durationSeconds:1});game.time.worldTime++;
+ await result(api.reconcile(),'negative-levels-automation-disabled');assert.equal(b.native,3);
  // Reload uses the world setting, not a local flag or memory.
  const before=api.inspect(a);
  vm.runInNewContext(fs.readFileSync(path.resolve(__dirname,'../scripts/negative-levels.js'),'utf8'),{...ctx});
