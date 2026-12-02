@@ -138,9 +138,13 @@ async function phProcess(combat,t){
  if(!t||!phCurrent(combat,t))return {supported:true,skip:"stale-turn"};
  const p=phProfiles().find(x=>x.actorUuid===t.actorUuid);
  if(!p)return {supported:true,skip:"unconfigured"};
- const existing=phReceipts().find(r=>r.key===t.key);
+ const receipts=phReceipts();
+ const existing=receipts.find(r=>r.key===t.key);
  if(existing)return existing.state==="applied"||existing.state==="skipped"?
   {supported:true,duplicate:true,receipt:existing}:phFail("periodic-healing-pending-review");
+ if(receipts.some(r=>r.actorUuid===t.actorUuid&&r.state==="pending"))return phFail("periodic-healing-pending-review");
+ if(receipts.some(r=>r.actorUuid===t.actorUuid&&r.combatId===t.combatId&&r.round===t.round&&r.state==="applied"))
+  return {supported:true,skip:"actor-already-healed-this-round"};
  // Bleeding and healing both use native updates. Join the existing
  // persistent bleed receipt before healing; never race two HP writes.
  const a=await phActor(t.actorUuid),bleed=phMod()?.api?.bleed;
@@ -174,6 +178,16 @@ async function phProcess(combat,t){
   return {supported:true,plan,after:expected};
  }catch(error){console.warn("[PF1AE][PeriodicHealing] Pending turn requires GM review",t,error);return phFail("periodic-healing-pending-review");}
 }
+function phReview(d={}){
+ return phQueue(async()=>{
+  if(d.adjudicated!==true||!phText(d.key))throw Error("periodic-healing-invalid-review");
+  const actor=await phActor(d.actor),rows=phReceipts(),r=rows.find(x=>x.key===d.key&&x.actorUuid===actor.uuid);
+  if(r?.state!=="pending")throw Error("periodic-healing-no-pending-review");
+  // Acknowledge only; never retry the uncertain native call or repair HP.
+  r.state="skipped";r.reason="gm-acknowledged-uncertain-write";r.reviewSnapshot=phSnapshot(actor);
+  await phSave(PH_RECEIPTS,rows);return {supported:true,receipt:r};
+ });
+}
 function phRun(combat){const t=phTurn(combat);return phQueue(()=>phProcess(combat,t));}
 function phSchedule(combat){
  if(!phEnabled()||!phTurn(combat))return;
@@ -187,7 +201,7 @@ Hooks.once("init",()=>{
 Hooks.once("ready",()=>{
  const mod=phMod();if(!mod)return;mod.api??={};
  mod.api.periodicHealing=Object.freeze({isAvailable:phAvailable,isEnabled:phEnabled,configure:phConfigure,inspect:phInspect,
-  pause:d=>phState(d,"paused"),suppress:d=>phState(d,"suppressed"),process:phRun,
+  pause:d=>phState(d,"paused"),suppress:d=>phState(d,"suppressed"),process:phRun,review:phReview,
   receipts:()=>phAvailable()?phReceipts():[]});
  Hooks.on("updateCombat",(c,ch)=>{if(Object.hasOwn(ch??{},"round")||Object.hasOwn(ch??{},"turn"))phSchedule(c);});
  Hooks.on("combatTurnChange",(c,prev,next)=>{if(prev?.round!==next?.round||prev?.combatantId!==next?.combatantId)phSchedule(c);});
