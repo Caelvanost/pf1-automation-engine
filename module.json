@@ -1,7 +1,7 @@
 {
   "id": "pf1-automation-engine",
   "title": "PF1 Automation Engine",
-  "description": "Pathfinder 1e automation engine for Foundry v13: attacks, cover including PF1 Waters aquatic immersion, defenses (including precision and critical hit immunities), mixed lethal/nonlethal damage, saves, rests and native item scripts.",
+  "description": "Pathfinder 1e automation engine for Foundry v13: attacks, cover including PF1 Waters aquatic immersion, defenses (including precision and critical hit immunities), mixed lethal/nonlethal damage, native custom damage types, saves, rests and native item scripts.",
   "version": "1.53.13",
   "authors": [
     {
