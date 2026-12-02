@@ -1,6 +1,6 @@
 # Roadmap — PF1 Automation Engine
 
-**Révision : 2 décembre 2026 — référence v1.53.15 publiée ; v1.53.16 en développement**
+**Révision : 2 décembre 2026 — référence v1.53.16 intégrée ; v1.53.17 en développement**
 
 Ce document est la référence de planification du projet. Les numéros de versions à venir sont prévisionnels ; les correctifs peuvent les décaler. Le [CHANGELOG](CHANGELOG.md) décrit les changements effectivement livrés, le [README](README.md) l'utilisation du module.
 
@@ -195,6 +195,10 @@ Automatisation opt-in des échéances du registre, jets de Vigueur natifs sépar
 
 Audit PF1 11.11 : propriétés textuelles et API native de soins. Guérison accélérée et régénération configurées explicitement par le MJ, soins au début du tour, budget commun létal/non létal, suspension manuelle, reçus persistants et coordination saignement/agonie. Aucun parsing de texte ni automatisation de la mort des régénérants. Validation réelle requise. Prochain sous-jalon : preuve de dégâts typés après défenses, suppression de la régénération sur le round suivant et intégration des états de santé. Voir [PERIODIC-HEALING](docs/PERIODIC-HEALING.md).
 
+### Sous-jalon 1.53.17 — Régénération et dégâts neutralisants
+
+Profil opt-in avec types exacts, application contrôlée de cartes vérifiées après défenses, fenêtre de suspension persistante et protection contre la mort par seuil de PV dans le moteur de santé. Les cas non vérifiables restent manuels, sans résurrection. Les événements d'attaque associés au chemin de carte contrôlé, les autres causes de mort et la validation réelle demeurent à examiner. Voir [PERIODIC-HEALING](docs/PERIODIC-HEALING.md).
+
 ### Périmètre
 
 - [x] Dégâts physiques et énergétiques de base.
@@ -211,7 +215,7 @@ Audit PF1 11.11 : propriétés textuelles et API native de soins. Guérison acc�
 - [ ] Types de dégâts personnalisés natifs — registre et immunité libre exacte pris en charge en 1.53.13 ; validation réelle et catégories non déterminées à arbitrer.
 - [ ] Dégâts et diminutions de caractéristiques — API génériques implémentées en 1.52, validation reportée ; scripts de capacités hors périmètre du cœur.
 - [ ] Niveaux négatifs temporaires et permanents — API et suivi explicite en 1.53.14, récupération/seuil létal opt-in en 1.53.15 ; validation réelle et protections conditionnelles restantes.
-- [ ] Régénération et guérison accélérée — socle de soins en 1.53.16, neutralisation et protection létale intégrées à développer ; validation réelle requise.
+- [ ] Régénération et guérison accélérée — socle de soins en 1.53.16, neutralisation vérifiée et protection HP opt-in en 1.53.17 ; validation réelle et chemins externes à examiner.
 - [ ] Exceptions configurables aux défenses — API générique et liaison carte/attaque/cible implémentées en 1.53.12 ; EX01–EX10 reportés à un besoin réel par décision du MJ, non validés.
 - [ ] Dégâts aux objets d'inventaire.
 - [ ] Dégâts massifs et règles optionnelles.

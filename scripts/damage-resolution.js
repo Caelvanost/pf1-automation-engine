@@ -1258,7 +1258,7 @@ async function drApplyMixedCard(args={}){
   drRemember(actor,result);return result;
  }finally{DR_MIXED_BUSY.delete(actor.uuid);}
 }
-function drMixedButtonArgs(message,button){
+function drMixedButtonArgs(message,button,requireMixed=true){
  const data=button?.dataset;
  if(data?.action!=="applyDamage"||!["normal","critical","",undefined].includes(data.type))return null;
  const attacks=message?.systemRolls?.attacks;
@@ -1270,7 +1270,7 @@ function drMixedButtonArgs(message,button){
     !Array.isArray(attack?.damage)||!attack.damage.length||
     critical&&(!Array.isArray(attack.critDamage)||!attack.critDamage.length))return null;
  const rows=[...attack.damage,...(critical?attack.critDamage:[])].map(x=>({value:x?.total,types:drArray(x?.damageType?.types)}));
- if(!drIsMixed(rows))return null;
+ if(requireMixed&&!drIsMixed(rows))return null;
  const raw=rows.reduce((n,x)=>n+x.value,0);
  if(!Number.isSafeInteger(raw)||raw<0||Number(data.value)!==drFloor(raw*ratio))return null;
  return {message,index,critical,ratio};
@@ -1284,18 +1284,22 @@ function drRenderMixedCard(message,html){
  const root=html?.querySelectorAll?html:html?.[0];
  if(!root?.querySelectorAll)return;
  for(const button of root.querySelectorAll('[data-action="applyDamage"]')){
-  if(DR_MIXED_BUTTONS.has(button)||!drMixedButtonArgs(message,button))continue;
+  if(DR_MIXED_BUTTONS.has(button)||!drMixedButtonArgs(message,button,false))continue;
   DR_MIXED_BUTTONS.add(button);
   button.addEventListener("click",async event=>{
    if(!drAvailable()||event.shiftKey||event.ctrlKey||event.altKey||event.metaKey||
       (event.button!=null&&event.button!==0))return;
-   const args=drMixedButtonArgs(message,button);if(!args)return;
+   const args=drMixedButtonArgs(message,button,false);if(!args)return;
+   const mixed=!!drMixedButtonArgs(message,button);
+   const tokens=globalThis.canvas?.tokens?.controlled??[];
+   const healing=game.modules.get(DR_NS)?.api?.periodicHealing;
+   const actor=tokens.length===1?tokens[0].actor:null;
+   const regeneration=game.user?.isGM===true&&actor&&healing?.handlesDamage?.(actor)===true;
+   if(!mixed&&!regeneration)return;
    event.preventDefault();event.stopImmediatePropagation();
    if(game.user?.isGM!==true)return drMixedWarn("mixed-gm-confirmation-required");
-   const tokens=globalThis.canvas?.tokens?.controlled??[];
-   if(tokens.length!==1||!tokens[0].actor)return drMixedWarn("mixed-select-one-target");
-   const actor=tokens[0].actor;
-   const plan=drMixedCardPlan({...args,actor});
+   if(!actor)return drMixedWarn("mixed-select-one-target");
+   const plan=regeneration?drPreviewCard({...args,actor}):drMixedCardPlan({...args,actor});
    if(!plan.supported)return drMixedWarn(plan.reason);
    const dialog=globalThis.foundry?.applications?.api?.DialogV2;
    if(typeof dialog?.confirm!=="function")return drMixedWarn("mixed-confirmation-unavailable");
@@ -1303,13 +1307,15 @@ function drRenderMixedCard(message,html){
    if(button.disabled)return;
    button.disabled=true;
    try{
-    const ok=await dialog.confirm({window:{title:drText("Dégâts mixtes","Mixed damage")},
-     content:"<p>"+escape(actor.name??actor.uuid)+" — "+plan.lethal+" "+drText("létaux","lethal")+" + "+plan.nonlethal+" "+drText("non létaux","nonlethal")+".</p><p>"+drText("Deux applications natives successives, létaux en premier.","Two sequential native applications, lethal first.")+"</p>",rejectClose:false});
+    const lethal=plan.mixed?plan.lethal:plan.asNonlethal?0:plan.total;
+    const nonlethal=plan.mixed?plan.nonlethal:plan.asNonlethal?plan.total:0;
+    const ok=await dialog.confirm({window:{title:regeneration?drText("Dégâts et régénération","Damage and regeneration"):drText("Dégâts mixtes","Mixed damage")},
+     content:"<p>"+escape(actor.name??actor.uuid)+" — "+lethal+" "+drText("létaux","lethal")+" + "+nonlethal+" "+drText("non létaux","nonlethal")+".</p><p>"+(regeneration?drText("Vérification des dégâts réellement subis et de la neutralisation.","Verify actual damage and regeneration suppression."):drText("Deux applications natives successives, létaux en premier.","Two sequential native applications, lethal first."))+"</p>",rejectClose:false});
     if(ok!==true)return;
-    const refreshed=drMixedCardPlan({...args,actor});
-    if(!refreshed.supported||refreshed.lethal!==plan.lethal||refreshed.nonlethal!==plan.nonlethal)
+    const refreshed=regeneration?drPreviewCard({...args,actor}):drMixedCardPlan({...args,actor});
+    if(!refreshed.supported||JSON.stringify(refreshed)!==JSON.stringify(plan))
      return drMixedWarn("mixed-plan-changed");
-    const result=await drApplyMixedCard({...args,actor,adjudicated:true});
+    const result=regeneration?await healing.applyDamageCard({...args,actor,adjudicated:true}):await drApplyMixedCard({...args,actor,adjudicated:true});
     if(!result.supported)drMixedWarn(result.reason);
    }catch(error){drMixedWarn("mixed-native-application-unconfirmed");}
    finally{button.disabled=false;}
