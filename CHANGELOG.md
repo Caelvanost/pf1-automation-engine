@@ -1,3 +1,10 @@
+# 1.53.17 — Régénération : neutralisation vérifiée et protection de santé opt-in
+
+- Profil MJ : `suppressTypes` (IDs exacts des types de dégâts) et `integrateHealth` (opt-in séparé). Pas d'interprétation du texte du monstre. Les profils 1.53.16 restent compatibles, sans nouvelle automatisation par défaut.
+- Carte de dégâts native, cible unique sélectionnée par le MJ élu, confirmation explicite, plan de défenses recalculé ; application native séquentielle des canaux et vérification des ressources finales. Neutralisation uniquement si un type configuré atteint avec certitude les PV réels ; immunité/résistance, absorption temporaire, non-létal et allocation partagée traités prudemment. Les écritures non vérifiées et échecs imposent arbitrage ; aucun rejeu automatique.
+- Fenêtre persistante dès le coup, jusqu'à la fin du prochain tour de la cible (convention de résolution du round suivant) ; reprise à une transition vérifiée, sans résurrection. Combats interrompus, cible absente/dupliquée et seuil létal non arbitré à revoir. Une suppression manuelle reste disponible.
+- Le moteur de santé existant ne déclenche pas Mort par seuil de PV lorsque la régénération approuvée est active ; seuil normal si neutralisée, Constitution et Mort déjà appliqué conservés. Les autres causes de mort ne sont pas modifiées. Les chemins externes de dégâts/soins, cartes non vérifiables et écritures directes exigent arbitrage. Le chemin contrôlé ne déclenche pas les événements d'attaque associés à une application native issue de carte. Validation réelle nécessaire.
+
 # 1.53.16 — Soins périodiques natifs : socle opt-in
 
 - Audit du tag PF1 11.11 `ActorPF` : `traits.fastHealing` et `traits.regen` sont utilisés comme textes ; `applyDamage(-n,{asNonlethal,dualHeal:false})` permet les soins séparés. Pas de registre natif de suspension ni de déduction des types de dégâts depuis un texte.
