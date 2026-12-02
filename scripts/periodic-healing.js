@@ -114,8 +114,10 @@ function phState(d={},field){
   const a=await phActor(d.actor),rows=phProfiles(),p=rows.find(x=>x.actorUuid===a.uuid);
   if(!p||field==="suppressed"&&p.mode!=="regeneration")throw Error("periodic-healing-no-profile");
   p[field]=d.value;
-  if(field==="suppressed"){delete p.window;delete p.damageReview;PH_UNCERTAIN.delete(a.uuid);}
-  await phSave(PH_PROFILES,rows);return {supported:true,profile:p};
+  if(field==="suppressed"){delete p.window;delete p.damageReview;}
+  await phSave(PH_PROFILES,rows);
+  if(field==="suppressed"){PH_UNCERTAIN.delete(a.uuid);phHealthReconcile(a);}
+  return {supported:true,profile:p};
  });
 }
 function phPlan(s,p){
@@ -164,7 +166,12 @@ function phWindowElapsed(combat,w){
 async function phExpireWindows(combat){
  const rows=phProfiles();let changed=false;
  for(const p of rows)if(p.window&&!p.damageReview&&!PH_UNCERTAIN.has(p.actorUuid)&&phWindowElapsed(combat,p.window)){
-  delete p.window;changed=true;
+  // Never silently restore the protection if the suppressed actor is
+  // already at the normal death threshold but death was not adjudicated.
+  try{const a=await phActor(p.actorUuid),s=phSnapshot(a);if(!s.dead&&s.hp<=-s.con)p.damageReview=true;}
+  catch(_){p.damageReview=true;}
+  if(!p.damageReview)delete p.window;
+  changed=true;
  }
  if(changed)await phSave(PH_PROFILES,rows);
 }
@@ -172,7 +179,7 @@ function phHealthReconcile(actor){
  // Do not await from inside a turn queue: the health service may itself
  // be joining the periodic healing turn receipt.
  const api=phMod()?.api?.healthConditions;
- if(api?.isAvailable?.())void Promise.resolve(api.reconcile(actor)).catch(e=>console.warn("[PF1AE][PeriodicHealing] Health review",e));
+ if(api?.isAvailable?.()&&typeof api.reconcile==="function")void Promise.resolve().then(()=>api.reconcile(actor)).catch(e=>console.warn("[PF1AE][PeriodicHealing] Health review",e));
 }
 function phResource(s){return [s.hp,s.nonlethal,s.temp,s.max];}
 function phExpected(s,amount,asNonlethal){
@@ -214,8 +221,10 @@ function phDamageCard(d={}){
   for(const ch of channels){
    if(!ch.total)continue;
    const next=phExpected(expected,ch.total,ch.asNonlethal===true);
-   const bypass=ch.components.filter(matches).reduce((n,r)=>n+r.final,0);
-   if(bypass>0){
+   const shared=r=>(r.damageReduction??0)+(r.hardnessReduction??0);
+   const possible=ch.components.filter(matches).reduce((n,r)=>n+r.final+shared(r),0);
+   const bypass=Math.max(0,possible-ch.components.reduce((n,r)=>n+shared(r),0));
+   if(possible>0){
     const realLoss=expected.hp-next.hp,absorbed=expected.temp-next.temp,nonlethal=next.nonlethal-expected.nonlethal;
     // A matched component is proven to reach real HP only when it exceeds
     // all absorption/nonlethal allocation, regardless of component order.
