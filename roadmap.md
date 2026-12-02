@@ -1,6 +1,6 @@
 # Roadmap — PF1 Automation Engine
 
-**Révision : 2 décembre 2026 — référence v1.53.13 (publication à vérifier)**
+**Révision : 2 décembre 2026 — référence v1.53.13 publiée ; v1.53.14 en développement**
 
 Ce document est la référence de planification du projet. Les numéros de versions à venir sont prévisionnels ; les correctifs peuvent les décaler. Le [CHANGELOG](CHANGELOG.md) décrit les changements effectivement livrés, le [README](README.md) l'utilisation du module.
 
@@ -183,6 +183,10 @@ API MJ élu, registre de monde limité et explicite, identité de carte/attaque/
 
 Audit du ZIP PF1 11.11 fourni (sources de pf1.js.map). Utilisation exclusive du registre natif et des catégories déclarées ; types libres sans catégorie reconnus par chaîne exacte, immunité libre explicite, pas de déduction de catégorie ou de parsing des défenses textuelles. Les résistances nécessitent une catégorie énergie enregistrée ; polarité positive/négative et vulnérabilités non énergétiques à arbitrer. Les exceptions de la 1.53.12 utilisent les mêmes identifiants. Tests simulés ajoutés ; validation native requise. Prochain chantier : niveaux négatifs (audit natif préalable).
 
+### Sous-jalon 1.53.14 — Niveaux négatifs : socle générique
+
+Audit du tag PF1 11.11 : conservation exclusive de `system.attributes.energyDrain` pour les malus et la santé. API MJ élu, registre de monde par Actor exact, sources temporaires et permanentes, échéances et résultats de sauvegarde individuels explicitement arbitrés, rapprochement des écritures incertaines. Aucun nouveau type de dégâts, aucune application directe de PV, aucun jet autonome. Tests simulés ; la validation en jeu doit confirmer le compteur natif, les immunités, les permissions et le seuil des DV. Automatisation des échéances/sauvegardes et synchronisation de la mort à traiter ensuite ; ne pas passer à la régénération avant cet audit. Voir [NEGATIVE-LEVELS](docs/NEGATIVE-LEVELS.md).
+
 ### Périmètre
 
 - [x] Dégâts physiques et énergétiques de base.
@@ -198,7 +202,7 @@ Audit du ZIP PF1 11.11 fourni (sources de pf1.js.map). Utilisation exclusive du 
 - [x] Dégâts létaux et non létaux mixtes — NL01–NL12 validés en 1.53.9 (NL11–12 : blocages attendus). Convention de priorité létale implémentée en 1.53.10 ; nouveau résultat des deux cas à valider. Dialogue manuel et variantes hors périmètre.
 - [ ] Types de dégâts personnalisés natifs — registre et immunité libre exacte pris en charge en 1.53.13 ; validation réelle et catégories non déterminées à arbitrer.
 - [ ] Dégâts et diminutions de caractéristiques — API génériques implémentées en 1.52, validation reportée ; scripts de capacités hors périmètre du cœur.
-- [ ] Niveaux négatifs temporaires et permanents.
+- [ ] Niveaux négatifs temporaires et permanents — API et suivi explicite en 1.53.14, automatisation et validation réelle restantes.
 - [ ] Régénération et guérison accélérée.
 - [ ] Exceptions configurables aux défenses — API générique et liaison carte/attaque/cible implémentées en 1.53.12 ; EX01–EX10 reportés à un besoin réel par décision du MJ, non validés.
 - [ ] Dégâts aux objets d'inventaire.
