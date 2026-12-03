@@ -1,6 +1,6 @@
 # Roadmap — PF1 Automation Engine
 
-**Révision : 2 décembre 2026 — référence v1.53.16 intégrée ; v1.53.17 en développement**
+**Révision : 2 décembre 2026 — référence v1.53.17 publiée ; v1.53.18 en développement**
 
 Ce document est la référence de planification du projet. Les numéros de versions à venir sont prévisionnels ; les correctifs peuvent les décaler. Le [CHANGELOG](CHANGELOG.md) décrit les changements effectivement livrés, le [README](README.md) l'utilisation du module.
 
@@ -199,6 +199,10 @@ Audit PF1 11.11 : propriétés textuelles et API native de soins. Guérison acc�
 
 Profil opt-in avec types exacts, application contrôlée de cartes vérifiées après défenses, fenêtre de suspension persistante et protection contre la mort par seuil de PV dans le moteur de santé. Les cas non vérifiables restent manuels, sans résurrection. Les événements d'attaque associés au chemin de carte contrôlé, les autres causes de mort et la validation réelle demeurent à examiner. Voir [PERIODIC-HEALING](docs/PERIODIC-HEALING.md).
 
+### Sous-jalon 1.53.18 — Ciblage d'équipements depuis le token
+
+Priorité demandée par le MJ : HUD contextuel, cible exacte token/Actor/Item et application des dégâts de carte aux PV natifs de l'objet, aperçu de solidité et choix de destruction. Les piles, artefacts, cas ambigus et cartes non vérifiées restent manuels. Les interactions de régénération restantes (événements, soins externes, dégâts périodiques et interruptions) sont maintenues dans la roadmap ; validation réelle du ciblage requise. Voir [EQUIPPED-OBJECTS](docs/EQUIPPED-OBJECTS.md).
+
 ### Périmètre
 
 - [x] Dégâts physiques et énergétiques de base.
@@ -217,7 +221,7 @@ Profil opt-in avec types exacts, application contrôlée de cartes vérifiées a
 - [ ] Niveaux négatifs temporaires et permanents — API et suivi explicite en 1.53.14, récupération/seuil létal opt-in en 1.53.15 ; validation réelle et protections conditionnelles restantes.
 - [ ] Régénération et guérison accélérée — socle de soins en 1.53.16, neutralisation vérifiée et protection HP opt-in en 1.53.17 ; validation réelle et chemins externes à examiner.
 - [ ] Exceptions configurables aux défenses — API générique et liaison carte/attaque/cible implémentées en 1.53.12 ; EX01–EX10 reportés à un besoin réel par décision du MJ, non validés.
-- [ ] Dégâts aux objets d'inventaire.
+- [ ] Dégâts aux objets d'inventaire — ciblage HUD et application native de carte en 1.53.18 ; validation réelle, cas particuliers et dialogue manuel restants.
 - [ ] Dégâts massifs et règles optionnelles.
 - [ ] Compatibilité complète avec le dialogue natif (fonctionnement de base déjà validé).
 - [ ] Migration des anciennes configurations.
