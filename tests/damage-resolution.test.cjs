@@ -1096,6 +1096,26 @@ const abp=(a,operations,extra={})=>ab.preview({actor:a,operations,...extra});
   assert.equal((await api.setExceptions({...freeArgs,exceptions:{ignoreImmunity:['absent']}})).reason,'invalid-defense-exceptions');
   assert.equal((await api.clearExceptions({messageUuid:freeCard.uuid})).removed,1);
   target.system.traits.di.custom=[];game.messages.set('m',message);
+  // Inventory object preview ignores the wearer's defenses and nonlethal.
+  const objectArgs={message,index:0,hardness:5,hp:20,maxHp:20};
+  let object=api.previewObjectCard(objectArgs);
+  assert.equal(object.supported,true);assert.equal(object.total,3);assert.equal(object.objectHealth.remaining,17);
+  assert.equal(object.objectIgnored,6);
+  game.messages.set('m',crit);
+  object=api.previewObjectCard({...objectArgs,message:crit,critical:true});
+  assert.equal(object.total,3);assert.equal(object.objectIgnored,8);
+  const objectCard=opts([c(10,'piercing'),c(10,'fire'),c(6,'precision','piercing')],{action:melee()}).message;
+  objectCard.id='m';game.messages.set('m',objectCard);
+  object=api.previewObjectCard({...objectArgs,message:objectCard});
+  assert.equal(object.total,10);assert.equal(object.objectIgnored,6);
+  assert.equal(api.previewObjectCard({...objectArgs,message:{...objectCard}}).reason,'invalid-object-card');
+  // The same native chat listener gives a selected object priority over mixed
+  // or regeneration handling, including modified clicks (no wearer fallback).
+  let routed=0;
+  mod.api.equippedObjects={hasTarget:()=>true,routeCard:async d=>{routed++;assert.equal(d.args.message,message);}};
+  await listeners.click(click);assert.equal(routed,1);assert.equal(calls.length,4);
+  delete mod.api.equippedObjects;
+  game.messages.set('m',message);
   game.user=savedGM;game.users=savedUsers;
   const halfPlan=api.previewMixedCard({...args,ratio:.5});
   assert.equal(halfPlan.lethal,4);assert.equal(halfPlan.nonlethal,3);

@@ -1,3 +1,10 @@
+# 1.53.18 — Ciblage d'un objet équipé depuis le HUD du token
+
+- Bouton « Cibler un objet équipé » (FR/EN) dans le HUD contextuel Foundry 13, visible pour le MJ élu avec le moteur de défenses actif. Liste des objets physiques équipés à l'unité avec PV natifs et solidité effective. Ciblage local à la session, exact token/Actor/Item, maintenu jusqu'à annulation ; changement de token, objet déséquipé/détruit ou donnée invalide bloque la redirection. Aucun retour silencieux vers la créature.
+- Routage prioritaire des boutons de dégâts natifs des cartes de chat, confirmation et aperçu, source de dégâts historique vérifiée. Le calcul d'objet exclut non-létal, précision et multiplication critique standard ; réduit les dégâts d'énergie et les armes à distance selon les règles standard déjà intégrées, applique la solidité native une seule fois et tient compte du matériau de l'arme. Suppléments critiques indépendants/anciens snapshots/cas ambigus refusés. Pas de RD ou résistance du porteur. Aucun jet de manœuvre automatique.
+- Mise à jour du seul `system.hp.offset` natif, avec relation PV/max/offset et solidité effective vérifiées avant/après ; choix 1 PV ou 0 PV pour un résultat destructeur, lecture de l'état Brisé natif. Aucun objet supprimé, aucun PV du porteur modifié, aucun événement de dégâts à la créature. Les piles et artefacts restent manuels. Les tests simulent le schéma documenté et les hooks ; accès au fichier exact du tag PF1 11.11 non obtenu lors de ce chantier, garde de schéma à l'exécution et validation Foundry requises.
+- Priorisation de ce sous-jalon à la demande du MJ ; les interactions restantes du moteur de régénération restent ouvertes. Voir [EQUIPPED-OBJECTS](docs/EQUIPPED-OBJECTS.md).
+
 # 1.53.17 — Régénération : neutralisation vérifiée et protection de santé opt-in
 
 - Profil MJ : `suppressTypes` (IDs exacts des types de dégâts) et `integrateHealth` (opt-in séparé). Pas d'interprétation du texte du monstre. Les profils 1.53.16 restent compatibles, sans nouvelle automatisation par défaut.

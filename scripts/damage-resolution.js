@@ -1284,9 +1284,18 @@ function drRenderMixedCard(message,html){
  const root=html?.querySelectorAll?html:html?.[0];
  if(!root?.querySelectorAll)return;
  for(const button of root.querySelectorAll('[data-action="applyDamage"]')){
-  if(DR_MIXED_BUTTONS.has(button)||!drMixedButtonArgs(message,button,false))continue;
+  if(DR_MIXED_BUTTONS.has(button))continue;
   DR_MIXED_BUTTONS.add(button);
   button.addEventListener("click",async event=>{
+   // Object targeting owns the card click before creature/mixed/regeneration routing.
+   const objects=game.modules.get(DR_NS)?.api?.equippedObjects;
+   if(objects?.hasTarget?.()===true){
+    if(event.button!=null&&event.button!==0)return;
+    event.preventDefault();event.stopImmediatePropagation();
+    try{await objects.routeCard({message,args:drMixedButtonArgs(message,button,false),button,event});}
+    catch(error){drMixedWarn(error?.message??"object-application-unconfirmed");}
+    return;
+   }
    if(!drAvailable()||event.shiftKey||event.ctrlKey||event.altKey||event.metaKey||
       (event.button!=null&&event.button!==0))return;
    const args=drMixedButtonArgs(message,button,false);if(!args)return;
@@ -1334,6 +1343,34 @@ function drPreviewObject({hardness,hp,maxHp,components,ratio=1,sourceKind=null,d
  const remaining=Math.max(0,hp-result.total);
  return {...result,objectHealth:{before:hp,max:maxHp,remaining,
   destroyed:remaining===0,broken:remaining>0&&remaining*2<=maxHp}};
+}
+// Inventory object card preview is intentionally independent of wearer
+// traits, critical immunity flags, and creature-scoped exceptions.
+function drPreviewObjectCard({message,index,critical=false,ratio=1,hardness,hp,maxHp}={}){
+ if(!drAvailable()||!drLeader())return drFail("object-gm-required");
+ if(typeof message?.id!=="string"||message.uuid!=="ChatMessage."+message.id||
+  game.messages?.get?.(message.id)!==message||message.isContentVisible===false||
+  !Number.isSafeInteger(index)||index<0||typeof critical!=="boolean"||![1,0.5].includes(ratio))
+  return drFail("invalid-object-card");
+ const saved=drSnapshotForCard({message,attackIndex:index});
+ if(saved.state!=="captured")return drFail("damage-source-snapshot-"+saved.state);
+ const a=message.systemRolls?.attacks?.[index];
+ if(!Array.isArray(a?.damage)||!a.damage.length||!Array.isArray(a.critDamage)||
+   a.damage.length+a.critDamage.length>500||critical&&!a.critDamage.length)
+  return drFail("missing-native-card-rolls");
+ const read=rolls=>rolls.map(x=>({value:x?.total,types:drArray(x?.damageType?.types)}));
+ let rolled,normal;
+ try{normal=drComponents(read(a.damage));rolled=drComponents(read([...a.damage,...(critical?a.critDamage:[])]));}
+ catch(e){return drFail(e.message);}
+ if(critical&&saved.profile.criticalExtrasReview!==false)return drFail("critical-extras-require-review");
+ const eligible=normal.filter(r=>!r.tags.includes("precision")&&!r.tags.includes("nonlethal"));
+ const ignored=rolled.reduce((n,r)=>n+drFloor(r.amount*ratio),0)-eligible.reduce((n,r)=>n+drFloor(r.amount*ratio),0);
+ // A zero-only component preserves the standard object preview even when
+ // all precision/nonlethal rows were discarded. No extra damage invented.
+ const components=eligible.length?eligible.map(r=>({value:r.amount,types:[...r.types,...r.tags]})):[{value:0,types:["bludgeoning"]}];
+ const result=drPreviewObject({hardness,hp,maxHp,components,ratio,...saved.profile});
+ return result.supported?{...result,objectIgnored:ignored,criticalIgnored:critical,sourceSnapshot:saved.state,
+  card:{messageId:message.id,index,critical,ratio}}:result;
 }
 // Ability score operations use only PF1's stored fields. They never enter
 // HP application, damage reduction, energy resistance or hardness.
@@ -1897,7 +1934,7 @@ Hooks.once("ready",()=>{
   }
  });
  mod.api.damageResolution=Object.freeze({
-  isAvailable:drAvailable,preview:drPreview,previewObject:drPreviewObject,
+  isAvailable:drAvailable,preview:drPreview,previewObject:drPreviewObject,previewObjectCard:drPreviewObjectCard,
   previewMixed:drMixedPreview,previewCard:args=>drPreviewCard(args),previewMixedCard:drMixedCardPlan,applyMixedCard:drApplyMixedCard,
   setExceptions:drSetExceptions,clearExceptions:drClearExceptions,listExceptions:drListExceptions,
   criticalImmunity:drCriticalImmune,setCriticalImmunity:drSetCriticalImmunity,
