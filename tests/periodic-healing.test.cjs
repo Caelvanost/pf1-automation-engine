@@ -83,11 +83,14 @@ const turn=(actor,id,round)=>{combat.combatant={id,actor};combat.round=round;};
  let rows=[{types:['fire'],final:0},{types:['slashing'],final:5}];
  mod.api.damageResolution={previewCard:()=>({supported:true,targetKind:'creature',total:rows.reduce((n,r)=>n+r.final,0),components:rows,asNonlethal:false})};
  const hit=()=>api.applyDamageCard({actor:g,combat:cb,message:{id:'m'},index:0,adjudicated:true});
+ let reported=[];
+ mod.api.attackOutcomes={_reportControlledDamage:async x=>{reported.push(x);return {processed:true};}};
  assert.equal(api.regenerationState(g),'active');
  assert.equal((await hit()).suppressed,false);assert.equal(g.system.attributes.hp.value,8);
  rows=[{types:['fire'],final:4}];
  assert.equal((await hit()).suppressed,true);
  assert.equal(g.system.attributes.hp.value,4);
+ assert.equal(reported.length,2);assert.equal(reported[1].before.hp,8);assert.equal(reported[1].after.hp,4);
  assert.equal(api.regenerationState(g),'suppressed');
  select(1,1);assert.equal((await api.process(cb)).skip,'suppressed');
  select(2,0);await api.process(cb);
@@ -110,5 +113,39 @@ const turn=(actor,id,round)=>{combat.combatant={id,actor};combat.round=round;};
  g.system.attributes.hp.temp=0;
  const shared=await mod.api.periodicHealing.applyDamageCard({actor:g,combat:cb,message:{id:'m'},index:0,adjudicated:true});
  assert.equal(shared.review,true);
+ await api.suppress({actor:g,value:false,adjudicated:true});
+ // A local pure healing update with correlated before/after is safe.
+ const healOptions={},healthChange={'system.attributes.hp.value':8};
+ hooks.get('preUpdateActor')(g,healthChange,healOptions,'gm');
+ g.system.attributes.hp.value=8;
+ hooks.get('updateActor')(g,healthChange,healOptions,'gm');
+ assert.equal(api.regenerationState(g),'active');
+ // A loss with identical local provenance is still an untyped hit.
+ const lossOptions={},lossChange={'system.attributes.hp.value':7};
+ hooks.get('preUpdateActor')(g,lossChange,lossOptions,'gm');
+ g.system.attributes.hp.value=7;
+ hooks.get('updateActor')(g,lossChange,lossOptions,'gm');
+ assert.equal(api.regenerationState(g),'review');
+ await api.suppress({actor:g,value:false,adjudicated:true});
+ // Explicitly adjudicated bleed policy uses the original pending receipt.
+ await configure(g,'regeneration',{bleedDoesNotSuppress:true});
+ select(3,1);
+ let bleedReceipt={key:'bleed-3',actorUuid:g.uuid,combatId:cb.id,combatantId:'g',round:3,status:'pending'};
+ mod.api.bleed={list:()=>[{}],receipts:()=>[bleedReceipt],process:async()=>{
+  const result=await api._applyBleedDamage({actor:g,amount:2,key:'bleed-3'});
+  assert.equal(result.handled,true);bleedReceipt.status='applied';
+ }};
+ assert.equal(api.regenerationState(g),'review','pending bleed holds health classification');
+ const healed=await api.process(cb);
+ assert.equal(healed.supported,true);assert.equal(healed.after.hp,10);
+ assert.equal(api.regenerationState(g),'active');
+ mod.api.bleed=null;
+ // Deleted combat cannot silently resume a suppressed profile.
+ rows=[{types:['fire'],final:1}];
+ assert.equal((await hit()).suppressed,true);
+ hooks.get('deleteCombat')(cb);
+ assert.equal(api.regenerationState(g),'review');
+ await api.suppress({actor:g,value:false,adjudicated:true});
+ assert.equal(api.regenerationState(g),'active');
  console.log('PASS periodic healing: native calls, typed suppression, proof, review, linked actor, bleed, pending and permission guards');
 })().catch(e=>{console.error(e);process.exitCode=1;});
