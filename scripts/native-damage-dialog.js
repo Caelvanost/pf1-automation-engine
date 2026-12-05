@@ -17,6 +17,10 @@ const ndAvailable=()=>game.release?.generation===13&&game.system?.id==="pf1"&&ga
  game.user?.isGM===true&&ndMod()?.active===true&&ndApi()?.generic?.isLeader?.()===true&&ndDamage()?.isAvailable?.()===true&&
  !game.modules.get("pf1-automate-damage")?.active&&!game.modules.get("pf1-improved-conditions")?.active;
 const ndEnabled=()=>ndAvailable()&&game.settings.get(ND_NS,ND_SETTING)===true;
+function ndBridgeReady(){
+ const cls=globalThis.pf1?.applications?.ApplyDamage;
+ return cls?._onApply?.pf1aeAttackDialogWrapped===true||cls?.prototype?._onApply?.pf1aeAttackDialogWrapped===true;
+}
 const ND_BUSY=new WeakSet(),ND_CONSUMED=new WeakSet();
 let ND_WRITE=false;
 function ndWarn(reason){globalThis.ui?.notifications?.warn?.("PF1AE — "+reason);}
@@ -27,14 +31,16 @@ function ndNative(app){
 function ndGuardNativeApply(app){
  // Object mode must never silently become creature damage, even if a
  // native dialog was opened before the HUD selection. Healing is native.
- if(!ndNative(app)||ndApi()?.equippedObjects?.hasTarget?.()!==true)return true;
+ if(!ndNative(app))return true;
+ if(ND_BUSY.has(app)||ND_CONSUMED.has(app)){ndWarn("native-preview-application-in-progress");return false;}
+ if(ndApi()?.equippedObjects?.hasTarget?.()!==true)return true;
  if(app.isHealing===true||typeof app.value==="number"&&app.value<0)return true;
  ndWarn(ndText("Un équipement est ciblé. Utilise le bouton PF1AE ou annule le ciblage.","An equipped item is targeted. Use the PF1AE button or clear the target."));
  return false;
 }
 function ndContext(app){
  if(!ndNative(app)||!ndEnabled())throw Error("native-preview-unavailable");
- if(app.isHealing===true||app.asWounds===true||app.value<=0)throw Error("native-preview-not-standard-damage");
+ if(app.isHealing===true||app.asWounds===true||!Number.isFinite(app.value)||app.value<=0)throw Error("native-preview-not-standard-damage");
  const extra=app.extraOptions;
  const message=extra?.message,element=extra?.element;
  const args=ndDamage()?.cardButtonArgs?.(message,element);
@@ -182,7 +188,7 @@ async function ndApplyStandard(actor,args,plan,before){
  finally{ND_WRITE=false;}
 }
 async function ndApply(app,{adjudicated=false}={}){
- if(adjudicated!==true||!ndEnabled()||ND_BUSY.has(app)||ND_CONSUMED.has(app))return ndFail("native-preview-confirmation-required");
+ if(adjudicated!==true||!ndEnabled()||!ndBridgeReady()||ND_BUSY.has(app)||ND_CONSUMED.has(app))return ndFail("native-preview-confirmation-required");
  ND_BUSY.add(app);
  try{
   const preview=ndPreview(app);
@@ -268,17 +274,17 @@ async function ndExceptions(app,actor){
  const prior=saved?.exceptions??{};
  const names=["ignoreImmunity","ignoreVulnerability","ignoreResistance","ignoreDamageReduction","ignoreHardness","ignoreCriticalImmunity"];
  const attack=args.message.systemRolls.attacks[args.index];
- const ids=[...new Set([...attack.damage,...attack.critDamage].flatMap(r=>ndArray(r.damageType?.types)??[]))].filter(x=>typeof x==="string").sort();
+ const ids=[...new Set([...attack.damage,...(attack.critDamage??[])].flatMap(r=>ndArray(r.damageType?.types)??[]))].filter(x=>typeof x==="string").sort();
  const esc=s=>String(s).replace(/[&<>"']/g,ch=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[ch]));
  const labels=[ndText("Ignorer immunités","Ignore immunities"),ndText("Ignorer vulnérabilités","Ignore vulnerabilities"),ndText("Ignorer résistances","Ignore resistances"),ndText("Ignorer RD","Ignore DR"),ndText("Ignorer solidité","Ignore hardness"),ndText("Ignorer immunité aux critiques","Ignore critical immunity")];
  const html=names.map((k,i)=>i===5?'<label><input type="checkbox" name="'+k+'" '+(prior[k]===true?"checked":"")+'> '+labels[i]+"</label>":
   '<label>'+labels[i]+'<select multiple name="'+k+'">'+(i===3||i===4?'<option value="__all__" '+(prior[k]===true?"selected":"")+'>'+ndText("Toutes","All")+'</option>':"")+
-  ids.map(id=>'<option value="'+esc(id)+'" '+(Array.isArray(prior[k])&&prior[k].includes(id)?"selected":"")+'>'+esc(id)+'</option>').join("")+'</select></label>').join("<br>");
+  ids.map((id,j)=>'<option value="id-'+j+'" '+(Array.isArray(prior[k])&&prior[k].includes(id)?"selected":"")+'>'+esc(id)+'</option>').join("")+'</select></label>').join("<br>");
  const result=await dialog.prompt({window:{title:ndText("Exceptions de défense — carte et cible","Defense exceptions — card and target")},
   content:"<p>"+ndText("Exceptions persistantes pour cette carte, cet index et cette cible. Désélectionner toutes les options pour les supprimer. Les réglages natifs ne sont pas modifiés.","Persistent exceptions for this card, index and target. Deselect every option to remove them. Native settings are unchanged.")+"</p>"+html,
   ok:{label:ndText("Enregistrer","Save"),callback:(_ev,b)=>Object.fromEntries(names.map((k,i)=>{
    const el=b.form.elements.namedItem(k);if(i===5)return [k,el.checked===true];
-   const vals=[...el.selectedOptions].map(o=>o.value);return [k,vals.includes("__all__")?true:vals];
+   const vals=[...el.selectedOptions].map(o=>o.value);return [k,vals.includes("__all__")?true:vals.map(v=>ids[Number(v.slice(3))])];
   }))},rejectClose:false,modal:true});
  if(!result||typeof result!=="object")return {supported:true,cancelled:true};
  const fresh=ndContext(app);
@@ -328,7 +334,8 @@ function ndRender(app,html){
      }));
     }
    }
-   if(row.plan?.supported&&row.mode!=="manual")panel.append(ndButton(ndText("Appliquer avec PF1AE","Apply with PF1AE"),()=>ndApply(app,{adjudicated:true})));
+   if(!ndBridgeReady())panel.append(ndElement("p",ndText("Pont natif non vérifié : aperçu seulement.","Native bridge unverified: preview only.")));
+   if(row.plan?.supported&&row.mode!=="manual"&&ndBridgeReady())panel.append(ndButton(ndText("Appliquer avec PF1AE","Apply with PF1AE"),()=>ndApply(app,{adjudicated:true})));
   }else panel.append(ndElement("p",ndText("Application PF1AE : une seule cible à la fois.","PF1AE apply: one target at a time.")));
  }
  const form=root.matches?.("form")?root:root.querySelector("form")??root;
