@@ -28,9 +28,9 @@ function fixture(tokenId,actorId){
 }
 function item(actor,id,extra={}){
  const x={documentName:'Item',id,uuid:actor.uuid+'.Item.'+id,name:id,actor,isPhysical:true,inContainer:false,
- system:{equipped:true,quantity:1,hp:{value:20,max:20,offset:0},hardness:{total:5}},
+ system:{equipped:true,quantity:1,hp:{base:20,value:20,max:20,offset:0},hardness:{total:5}},
  get isBroken(){return this.system.hp.value*2<=this.system.hp.max;},
- toObject(){return {system:{hp:{offset:this.system.hp.offset}}};},
+ toObject(){const h=this.system.hp;return {system:{hp:h.offset===0?{base:h.base}:{base:h.base,offset:h.offset},hardness:this.system.hardness.total}};},
  async update(d){
   assert.deepEqual(Object.keys(d),['system.hp.offset']);updates++;
   this.system.hp.offset=d['system.hp.offset'];this.system.hp.value=this.system.hp.max+this.system.hp.offset;
@@ -43,6 +43,14 @@ const sword=item(a.actor,'sword'),shield=item(a.actor,'shield'),other=item(b.act
 item(a.actor,'stack',{system:{equipped:true,quantity:2,hp:{value:10,max:10,offset:0},hardness:{total:5}}});
 item(a.actor,'unequipped',{system:{equipped:false,quantity:1,hp:{value:10,max:10,offset:0},hardness:{total:5}}});
 item(a.actor,'bad',{system:{equipped:true,quantity:1,hp:{value:10,max:10,offset:1},hardness:{total:5}}});
+const invalid=fixture('Scene.s.Token.invalid','Actor.invalid');
+item(invalid.actor,'missing-negative',{system:{equipped:true,quantity:1,hp:{base:20,max:20,value:19,offset:-1},hardness:{total:5}},toObject(){return {system:{hp:{base:20}}};}});
+item(invalid.actor,'null-offset',{toObject(){return {system:{hp:{base:20,offset:null}}};}});
+item(invalid.actor,'missing-source',{toObject(){return {system:{}};}});
+item(invalid.actor,'base-mismatch',{toObject(){return {system:{hp:{base:35}}};}});
+item(invalid.actor,'explicit-zero',{toObject(){return {system:{hp:{offset:0}}};}});
+const observed=fixture('Scene.s.Token.observed','Actor.observed');
+const armor=item(observed.actor,'armor',{system:{equipped:true,quantity:1,hp:{base:35,max:35,value:35,offset:0},hardness:{base:10,total:10}}});
 const attackActor={uuid:source.actorUuid,documentName:'Actor',items:new Map(),testUserPermission:()=>playerOwned};
 const attackItem={uuid:source.itemUuid,documentName:'Item',actor:attackActor,actions:new Map([['attack',{id:'attack'}]]),testUserPermission:()=>playerOwned,scriptCalls:[]};
 for(const name of ['applied','broken','destroyed'])attackItem.scriptCalls.push({id:name,name:'PF1AE:objectDamage:'+name,category:'postUse',execute:async(_s,{event})=>scripts.push(event)});
@@ -54,6 +62,11 @@ const select=(token,id)=>api.select({token,itemId:id,adjudicated:true});
 const control=token=>canvas.tokens.controlled=[{document:token}];
 (async()=>{
  assert.equal(api.isAvailable(),true);
+ assert.equal(JSON.stringify(api.list(invalid.actor).map(s=>s.itemId)),JSON.stringify(['explicit-zero']));
+ assert.equal(api.inspect(invalid.actor).filter(e=>e.reason==='object-native-durability-unverified').length,4);
+ assert.equal(api.inspect(a.actor).find(e=>e.itemId==='stack').reason,'object-not-single-equipped-item');
+ assert.equal(api.list(observed.actor)[0].hp,35);assert.equal(api.list(observed.actor)[0].hardness,10);
+ assert.equal(armor.toObject().system.hp.offset,undefined);
  assert.equal(JSON.stringify(api.list(a.actor).map(s=>s.itemId)),JSON.stringify(['sword','shield']));
  assert.equal(select(a.token,'stack').supported,false);
  control(a.token);assert.equal(select(a.token,'sword').supported,true);
@@ -94,6 +107,10 @@ const control=token=>canvas.tokens.controlled=[{document:token}];
  assert.equal((await route()).remaining,20);assert.equal(updates,count,'immune material produces no write');
  previewTotal=25;choice='spare';assert.equal((await route()).cancelled,true);assert.ok(!dialogButtons.includes('spare'),'exact zero cannot be spared');
  choice='destroy';assert.equal((await route()).event.excessDamage,0);api.clear();
+ control(observed.token);assert.equal(select(observed.token,'armor').supported,true);
+ previewTotal=15;choice='apply';const armorHit=await route();assert.equal(armorHit.remaining,30);
+ assert.equal(armor.toObject().system.hp.offset,-5);assert.equal(observed.actor.system.attributes.hp.value,40);
+ assert.equal(api.list(observed.actor)[0].hp,30);api.clear();
  leader=false;assert.equal(select(a.token,'shield').supported,false);leader=true;
  enabled=false;assert.equal(select(a.token,'shield').supported,false);
  assert.equal(button.disabled,false);assert.ok(warnings.length);assert.ok(notices.length);
