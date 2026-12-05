@@ -214,7 +214,11 @@ async function blProcess(combat){
   if(!blConfig(winner.effect))throw Error('Bleed source removed while processing.');
   const original=winner.amount,remaining=controller.amount;
   const hpBefore=blHealth(actor);
-  if(remaining>0)await blDamage(actor,remaining);
+  if(remaining>0){
+   const controlled=game.modules.get(BL_NS)?.api?.periodicHealing?._applyBleedDamage;
+   const result=typeof controlled==='function'?await controlled({actor,amount:remaining,key}):null;
+   if(result?.handled!==true)await blDamage(actor,remaining);
+  }
   // Document was mutated: persist applied status before any optional
   // after-application notifications.
   await blUpdateReceipt(key,'applied',{
