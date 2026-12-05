@@ -1,6 +1,6 @@
 # Roadmap — PF1 Automation Engine
 
-**Révision : 2 décembre 2026 — référence v1.53.17 publiée ; v1.53.18 en développement**
+**Révision : 2 décembre 2026 — référence v1.53.18 publiée ; v1.53.19 en développement**
 
 Ce document est la référence de planification du projet. Les numéros de versions à venir sont prévisionnels ; les correctifs peuvent les décaler. Le [CHANGELOG](CHANGELOG.md) décrit les changements effectivement livrés, le [README](README.md) l'utilisation du module.
 
@@ -203,6 +203,10 @@ Profil opt-in avec types exacts, application contrôlée de cartes vérifiées a
 
 Priorité demandée par le MJ : HUD contextuel, cible exacte token/Actor/Item et application des dégâts de carte aux PV natifs de l'objet, aperçu de solidité et choix de destruction. Les piles, artefacts, cas ambigus et cartes non vérifiées restent manuels. Les interactions de régénération restantes (événements, soins externes, dégâts périodiques et interruptions) sont maintenues dans la roadmap ; validation réelle du ciblage requise. Voir [EQUIPPED-OBJECTS](docs/EQUIPPED-OBJECTS.md).
 
+### Sous-jalon 1.53.19 — Intégrations restantes de la régénération
+
+Corrélation des soins locaux du MJ sans baisse de ressources, chemin contrôlé du saignement avec politique explicite, acquittement des reçus incertains, pont d'événements d'attaque après dégâts contrôlés, revue des fenêtres interrompues. Les autres dégâts périodiques, écritures distantes/ambiguës et critiques sans multiplicateur vérifié restent manuels. Validation réelle requise. Prochain chantier : règles d'objets particulières, événements spécifiques aux objets, puis dégâts massifs et dialogue natif.
+
 ### Périmètre
 
 - [x] Dégâts physiques et énergétiques de base.
@@ -219,7 +223,7 @@ Priorité demandée par le MJ : HUD contextuel, cible exacte token/Actor/Item et
 - [ ] Types de dégâts personnalisés natifs — registre et immunité libre exacte pris en charge en 1.53.13 ; validation réelle et catégories non déterminées à arbitrer.
 - [ ] Dégâts et diminutions de caractéristiques — API génériques implémentées en 1.52, validation reportée ; scripts de capacités hors périmètre du cœur.
 - [ ] Niveaux négatifs temporaires et permanents — API et suivi explicite en 1.53.14, récupération/seuil létal opt-in en 1.53.15 ; validation réelle et protections conditionnelles restantes.
-- [ ] Régénération et guérison accélérée — socle de soins en 1.53.16, neutralisation vérifiée et protection HP opt-in en 1.53.17 ; validation réelle et chemins externes à examiner.
+- [ ] Régénération et guérison accélérée — socle de soins en 1.53.16, neutralisation vérifiée et protection HP opt-in en 1.53.17, interactions locales/saignement/événements en 1.53.19 ; validation réelle et autres chemins externes à examiner.
 - [ ] Exceptions configurables aux défenses — API générique et liaison carte/attaque/cible implémentées en 1.53.12 ; EX01–EX10 reportés à un besoin réel par décision du MJ, non validés.
 - [ ] Dégâts aux objets d'inventaire — ciblage HUD et application native de carte en 1.53.18 ; validation réelle, cas particuliers et dialogue manuel restants.
 - [ ] Dégâts massifs et règles optionnelles.
