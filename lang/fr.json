@@ -1,6 +1,18 @@
 {
   "PF1AE": {
+    "AbilityResultTypes": {
+      "str": "Affaiblissement de Force",
+      "dex": "Affaiblissement de Dextérité",
+      "con": "Affaiblissement de Constitution",
+      "int": "Affaiblissement d'Intelligence",
+      "wis": "Affaiblissement de Sagesse",
+      "cha": "Affaiblissement de Charisme"
+    },
     "Settings": {
+      "ActionResults": {
+        "Name": "Résultats d'action : effets, états et affaiblissements",
+        "Hint": "Ajoute les sections Effet et État préjudiciable aux résultats d'action, les six types d'affaiblissement et les boutons de carte séparés. Application manuelle par le MJ élu. Désactivé par défaut ; rechargement requis."
+      },
       "GenericEnabled": {
         "Name": "Activer les automatisations génériques",
         "Hint": "Active les événements persistants, les synchronisations et les minuteurs."
