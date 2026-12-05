@@ -1,6 +1,6 @@
 # Roadmap — PF1 Automation Engine
 
-**Révision : 2 décembre 2026 — référence v1.53.22 publiée ; v1.53.23 en développement**
+**Révision : 2 décembre 2026 — référence v1.53.23 publiée ; v1.53.24 en développement**
 
 Ce document est la référence de planification du projet. Les numéros de versions à venir sont prévisionnels ; les correctifs peuvent les décaler. Le [CHANGELOG](CHANGELOG.md) décrit les changements effectivement livrés, le [README](README.md) l'utilisation du module.
 
@@ -222,6 +222,10 @@ Aperçu opt-in par type/cible, exceptions persistantes de carte, ciblage d'équi
 ### Sous-jalon 1.53.23 — Consolidation et centre MJ
 
 Vue commune de sept registres, acquittements délégués et protection des reçus anciens, contrôle des états et de la migration, notifications massiveDamage:saved/death et catalogue des abonnements. Les schémas et historiques sont conservés. Index des API et scénarios de validation dans [REVIEW-CENTRE](docs/REVIEW-CENTRE.md). La consolidation ne vaut pas validation réelle exhaustive. Le passage au jalon 1.54 est préparé ; restent à tester les parcours natifs et les interactions manuelles reportées.
+
+### Sous-jalon 1.53.24 — Résultats natifs : Effet, État préjudiciable, affaiblissement
+
+Priorité demandée par le MJ avant 1.54 : deux sections sous les dégâts dans l'onglet Résultats, configuration par action, boutons manuels par cible dans la carte, six types d'affaiblissement restaurés dans les instances natives, applications PV/caractéristiques distinctes. Réutilisation des API de dégâts, conditions et modèles d'effets, reçus dans le centre MJ. Validation native requise ; pistes de conditions, sélection compendium plus ergonomique, durées formulées, résultats de sauvegarde vérifiés, multi-cibles et autres opérations restent à examiner. Voir [ACTION-RESULTS](docs/ACTION-RESULTS.md).
 
 ### Périmètre
 
