@@ -1073,7 +1073,7 @@ const abp=(a,operations,extra={})=>ab.preview({actor:a,operations,...extra});
   const hpOnly=api.previewCard({...abilityArgs,abilityHpOnly:true});assert.equal(hpOnly.supported,true,hpOnly.reason);assert.equal(hpOnly.total,8);
   assert.equal(apply(abilityOptions).value,0,'combined native total is blocked');
   assert.equal((await api.applyMixedCard({...abilityArgs,abilityHpOnly:true,adjudicated:true})).supported,true);
-  assert.deepEqual(calls.at(-1),[8,false,false]);
+  assert.deepEqual(calls.pop(),[8,false,false]); // isolate the new ability-only HP test from the legacy call counter
   const exception={ignoreImmunity:['fire']};
   const exResult=await api.setExceptions({...args,exceptions:exception});
   assert.equal(exResult.supported,true);
