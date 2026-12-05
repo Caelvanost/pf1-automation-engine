@@ -627,7 +627,8 @@ Hooks.once('ready',()=>{
    bindAttack:data=>aoRequest('bind',data),
    list:()=>aoClone(aoEntries()),
    _resolveDamage:aoResolveDamage, // Elected GM internal; never called from Script Calls
-   _reportControlledDamage:aoReportControlledDamage
+   _reportControlledDamage:aoReportControlledDamage,
+   _isNativeApplying:app=>AO_ACTIVE_DIALOGS.has(app)
  });
  game.socket.on(AO_SOCKET,data=>{
    if(data?.channel!==AO_CHANNEL)return;
