@@ -1,6 +1,18 @@
 {
   "PF1AE": {
+    "AbilityResultTypes": {
+      "str": "Strength damage",
+      "dex": "Dexterity damage",
+      "con": "Constitution damage",
+      "int": "Intelligence damage",
+      "wis": "Wisdom damage",
+      "cha": "Charisma damage"
+    },
     "Settings": {
+      "ActionResults": {
+        "Name": "Action results: effects, conditions and ability damage",
+        "Hint": "Adds Effect and Condition sections, six ability damage types and separate card buttons. Manual application by the elected GM. Disabled by default; reload required."
+      },
       "GenericEnabled": {
         "Name": "Enable generic automations",
         "Hint": "Enable persistent events, synchronization and timers."
