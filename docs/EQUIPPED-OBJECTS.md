@@ -79,3 +79,9 @@ Payload en lecture seule : `eventId`, `type`, `actorUuid`, `itemUuid` et `action
 | OM07 | Reçu pending après interruption et acquittement MJ après rechargement ; aucune réapplication. |
 
 Ces modifications ne constituent pas une validation réelle de Foundry 13/PF1 11.11.
+
+## Correctif 1.53.25 — BUG-001 (équipement intact non proposé)
+
+Le diagnostic en jeu PF1 11.11 a montré `item.toObject().system.hp = {base:35}` et `item.system.hp = {base:35,offset:0,max:35,value:35}`. Le champ source offset absent est désormais admis uniquement si la base source entière non négative correspond à la base préparée, offset préparé = 0 et PV au maximum. Un offset explicite reste vérifié strictement ; null, offset non nul absent, source manquante ou base discordante sont refusés. L'écriture continue de viser `system.hp.offset`, et un offset non nul doit être confirmé dans les données sources après mutation. Aucun changement de PV du porteur.
+
+Le menu HUD affiche les motifs d'exclusion des objets équipés et un message lorsque la liste est vide. API en lecture seule pour le MJ élu : `game.modules.get('pf1-automation-engine').api.equippedObjects.inspect(canvas.tokens.controlled[0]?.actor)` ; retourne identité, eligibility (`eligible`), `reason` et instantané si vérifié. Les reçus pending excluent l'objet de la liste jusqu'à arbitrage. Retest réel : armure intacte de 35 PV/solidité 10 visible ; 15 dégâts tranchants non adamantium → 30 PV, offset source -5 ; porteur inchangé ; recharger et vérifier persistance. Le test Node simule ce schéma ; la mutation réelle reste à vérifier.

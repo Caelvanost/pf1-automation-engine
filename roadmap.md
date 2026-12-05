@@ -1,6 +1,6 @@
 # Roadmap — PF1 Automation Engine
 
-**Révision : 2 décembre 2026 — référence v1.53.23 publiée ; v1.53.24 en développement**
+**Révision : 2 décembre 2026 — référence v1.53.24 publiée ; v1.53.25 correctif de validation**
 
 Ce document est la référence de planification du projet. Les numéros de versions à venir sont prévisionnels ; les correctifs peuvent les décaler. Le [CHANGELOG](CHANGELOG.md) décrit les changements effectivement livrés, le [README](README.md) l'utilisation du module.
 
@@ -226,6 +226,10 @@ Vue commune de sept registres, acquittements délégués et protection des reçu
 ### Sous-jalon 1.53.24 — Résultats natifs : Effet, État préjudiciable, affaiblissement
 
 Priorité demandée par le MJ avant 1.54 : deux sections sous les dégâts dans l'onglet Résultats, configuration par action, boutons manuels par cible dans la carte, six types d'affaiblissement restaurés dans les instances natives, applications PV/caractéristiques distinctes. Réutilisation des API de dégâts, conditions et modèles d'effets, reçus dans le centre MJ. Validation native requise ; pistes de conditions, sélection compendium plus ergonomique, durées formulées, résultats de sauvegarde vérifiés, multi-cibles et autres opérations restent à examiner. Voir [ACTION-RESULTS](docs/ACTION-RESULTS.md).
+
+### Sous-jalon 1.53.25 — Validation réelle : BUG-001
+
+Le filtre de durabilité excluait les équipements intacts dont PF1 11.11 omet l'offset source par défaut. Correction ciblée, diagnostics des exclusions et test de première application. Retester sélection, application et persistance après F5 ; les autres évolutions sont reportées jusqu'aux retours de validation.
 
 ### Périmètre
 
