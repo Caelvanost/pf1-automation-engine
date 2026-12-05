@@ -178,6 +178,7 @@ function mdReviewPending(d={}){
   if(d.adjudicated!==true||!mdText(d.id)||!mdText(d.actorUuid))throw Error("massive-damage-review-confirmation-required");
   const r=mdRows().find(x=>x.id===d.id&&x.actorUuid===d.actorUuid);
   if(!r||!["review","rolling","death-pending"].includes(r.state))throw Error("massive-damage-no-pending-review");
+  if(d.expectedRecord!==undefined&&!mdSame(r,d.expectedRecord))throw Error("review-record-changed");
   const receipt=await mdWrite({...r,state:"acknowledged",reason:"gm-acknowledged-no-replay"});
   return {supported:true,receipt};
  });
