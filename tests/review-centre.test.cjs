@@ -60,6 +60,6 @@ async function review(service,recordId,decision='acknowledge',override={}){
  game.user.isGM=false;assert.equal(api.snapshot().supported,false);assert.equal((await api.inspect({service:'bleed',recordId:'bleed'})).supported,false);
  assert.equal(writes,0,'centre delegates all writes');
  assert.ok(api.eventCatalog().some(x=>x.subscription==='PF1AE:objectDamage:destroyed'));
- assert.ok(api.eventCatalog().filter(x=>x.service==='massiveDamage').every(x=>x.subscription===null));
+ assert.ok(api.eventCatalog().some(x=>x.subscription==='PF1AE:massiveDamage:death'));assert.equal(api.eventCatalog().find(x=>x.type==='massiveDamage:required').subscription,null);
  console.log('PASS review centre: read-only legacy data, seven ledgers, exact delegates, stale/missing/disabled/authority guards and event catalogue');
 })().catch(e=>{console.error(e);process.exitCode=1;});
