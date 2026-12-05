@@ -2,18 +2,19 @@
 const assert=require('node:assert/strict'),fs=require('node:fs'),path=require('node:path'),vm=require('node:vm');
 const ns='pf1-automation-engine',hooks=new Map(),docs=new Map();
 let leader=true,enabled=true,choice='apply',previewTotal=12,changeOnDialog=null,updates=0,seq=0,approved=false,playerOwned=false;
+let choices=[],materialRules=[],dialogButtons=[];
 const settings=new Map(),events=[],scripts=[];
 const source={actorUuid:'Actor.attacker',itemUuid:'Actor.attacker.Item.weapon',actionId:'attack'};
 const warnings=[],notices=[];
 const mod={api:{generic:{isLeader:()=>leader},damageResolution:{
- isAvailable:()=>enabled,previewObjectCard:({hardness,hp,maxHp,message,index})=>{
-  const total=Math.max(0,previewTotal-hardness),remaining=Math.max(0,hp-total);
-  return {supported:true,total,source,card:{messageId:message.id,index},objectHealth:{before:hp,max:maxHp,remaining,destroyed:remaining===0,broken:remaining>0&&remaining*2<=maxHp}};
+ isAvailable:()=>enabled,previewObjectCard:({hardness,hp,maxHp,message,index,objectMultipliers})=>{
+  const total=Math.max(0,Math.floor(previewTotal*(objectMultipliers?.[0]?.multiplier??1))-hardness),remaining=Math.max(0,hp-total);
+  return {supported:true,total,components:[{raw:previewTotal,types:['slashing']}],source,card:{messageId:message.id,index},objectHealth:{before:hp,max:maxHp,remaining,destroyed:remaining===0,broken:remaining>0&&remaining*2<=maxHp}};
  }}}};
 const game={release:{generation:13},system:{id:'pf1',version:'11.11'},user:{isGM:true},users:[{isGM:true},{isGM:false}],messages:new Map(),i18n:{lang:'fr'},modules:{get:id=>id===ns?mod:null},settings:{register:(_n,k,d)=>settings.set(k,d.default),get:(_n,k)=>settings.get(k),set:async(_n,k,v)=>{settings.set(k,JSON.parse(JSON.stringify(v)));return v;}}};
 mod.api.scriptApprovals={check:()=>({approved})};
 const canvas={tokens:{controlled:[]}};
-const foundry={utils:{randomID:()=>String(++seq)},applications:{api:{DialogV2:{wait:async()=>{if(changeOnDialog)changeOnDialog();return choice;}}}}};
+const foundry={utils:{randomID:()=>String(++seq)},applications:{api:{DialogV2:{wait:async d=>{dialogButtons=d.buttons.map(b=>b.action);if(changeOnDialog)changeOnDialog();return choices.length?choices.shift():choice;},prompt:async()=>materialRules}}}};
 const ctx={game,canvas,foundry,ui:{notifications:{warn:x=>warnings.push(x),info:x=>notices.push(x)}},fromUuid:async id=>docs.get(id),
  Hooks:{once:(k,v)=>hooks.set(k,v),on:(k,v)=>hooks.set(k,v),callAll:(name,event)=>events.push({name,event})},console};
 vm.runInNewContext(fs.readFileSync(path.resolve(__dirname,'../scripts/equipped-objects.js'),'utf8'),ctx);
@@ -88,6 +89,11 @@ const control=token=>canvas.tokens.controlled=[{document:token}];
  assert.equal((await api.reviewPending({id:pending.id,itemUuid:'wrong',adjudicated:true})).supported,false);
  assert.equal((await api.reviewPending({id:pending.id,itemUuid:pending.itemUuid,adjudicated:true})).reviewed,true);
  assert.equal(select(b.token,'sword').supported,true);api.clear();
+ control(a.token);select(a.token,'shield');
+ const count=updates;previewTotal=12;choices=['material','apply'];materialRules=[{types:['slashing'],multiplier:0}];
+ assert.equal((await route()).remaining,20);assert.equal(updates,count,'immune material produces no write');
+ previewTotal=25;choice='spare';assert.equal((await route()).cancelled,true);assert.ok(!dialogButtons.includes('spare'),'exact zero cannot be spared');
+ choice='destroy';assert.equal((await route()).event.excessDamage,0);api.clear();
  leader=false;assert.equal(select(a.token,'shield').supported,false);leader=true;
  enabled=false;assert.equal(select(a.token,'shield').supported,false);
  assert.equal(button.disabled,false);assert.ok(warnings.length);assert.ok(notices.length);
