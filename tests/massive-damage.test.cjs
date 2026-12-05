@@ -1,11 +1,13 @@
 'use strict';
 const assert=require('node:assert/strict'),fs=require('node:fs'),path=require('node:path'),vm=require('node:vm');
 const ns='pf1-automation-engine',hooks=new Map(),settings=new Map([['genericEnabled',true],['automaticDamageDefenses',true]]),docs=new Map(),events=[];
-let leader=true,variant=false,other=false,seq=0;
+let leader=true,variant=false,other=false,seq=0,approved=false;
+const scriptEvents=[];
 const mod={active:true,api:{generic:{isLeader:()=>leader},periodicHealing:{regenerationState:a=>a.regeneration??'review'},deathDefeated:{reconcileActor:async a=>{a.synced=true;}}}};
-const game={release:{generation:13},system:{id:'pf1',version:'11.11'},user:{isGM:true,id:'gm'},messages:new Map(),modules:{get:id=>id===ns?mod:{active:other}},
+const game={release:{generation:13},system:{id:'pf1',version:'11.11'},user:{isGM:true,id:'gm'},users:[{isGM:true},{isGM:false}],messages:new Map(),modules:{get:id=>id===ns?mod:{active:other}},
  settings:{register:(_n,k,d)=>{if(!settings.has(k))settings.set(k,d.default);},get:(n,k)=>n==='pf1'?{getActorConfig:()=>({rules:{useWoundsAndVigor:variant}})}:settings.get(k),
  async set(_n,k,v){settings.set(k,JSON.parse(JSON.stringify(v)));return v;}}};
+mod.api.scriptApprovals={check:()=>({approved})};
 const ctx={game,pf1:{registry:{conditions:new Map([['dead',{}]])}},fromUuid:async id=>docs.get(id),console:{warn(){}},
  Hooks:{once:(k,v)=>hooks.set(k,v),on:(k,v)=>hooks.set(k,v),callAll:(k,e)=>events.push({k,e})}};
 function load(){
@@ -70,6 +72,16 @@ const row=a=>api.receipts().filter(x=>x.actorUuid===a.uuid).at(-1);
  const death=actor('Actor.death');death.total=1;death.deathInterrupted=true;const dp=payload(death);await hit(dp);assert.equal(row(death).state,'death-pending');
  await hit(dp);assert.equal(death.deaths,1);assert.equal(death.rolls,1);
  const changed=actor('Actor.changed');changed.total=1;changed.changed=true;await hit(payload(changed));assert.equal(row(changed).state,'death-pending');assert.equal(changed.deaths,0);
+ const scriptActor=actor('Actor.script');scriptActor.testUserPermission=()=>true;
+ const scriptItem={uuid:scriptActor.uuid+'.Item.notify',documentName:'Item',actor:scriptActor,testUserPermission:()=>true,scriptCalls:[]};
+ scriptActor.items=[scriptItem];
+ for(const suffix of ['saved','death','required'])scriptItem.scriptCalls.push({id:suffix,category:'postUse',name:'PF1AE:massiveDamage:'+suffix,execute:async(_s,{event})=>scriptEvents.push(event)});
+ await hit(payload(scriptActor));await new Promise(setImmediate);assert.equal(scriptEvents.length,0,'player-owned script needs approval');
+ approved=true;const scriptHit=payload(scriptActor);await hit(scriptHit);await new Promise(setImmediate);
+ assert.equal(scriptEvents.length,1);assert.equal(scriptEvents[0].type,'massiveDamage:saved');assert.equal(scriptEvents[0].targetActorUuid,scriptActor.uuid);
+ assert.equal(row(scriptActor).scriptDispatch.state,'claimed');await hit(scriptHit);await new Promise(setImmediate);assert.equal(scriptEvents.length,1);
+ scriptActor.total=1;await hit(payload(scriptActor));await new Promise(setImmediate);assert.equal(scriptEvents.length,2);assert.equal(scriptEvents[1].type,'massiveDamage:death');
+ assert.ok(api.subscriptionNames.includes('PF1AE:massiveDamage:death'));
  const manual=actor('Actor.manual',200,100);settings.set('massiveDamageMinimum',20);settings.set('massiveDamagePercent',25);settings.set('massiveDamageDC',18);
  assert.equal(api.threshold(200).threshold,50);
  assert.equal((await api.check({actor:manual,id:'m1',damage:50,adjudicated:true})).receipt.state,'dead');assert.equal(manual.lastDC,18);
