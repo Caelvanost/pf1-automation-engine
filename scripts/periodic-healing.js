@@ -336,10 +336,10 @@ async function phApplyBleed({actor,amount,key}={}){
  const p=phProfiles().find(x=>x.actorUuid===actor.uuid);
  if(p?.bleedDoesNotSuppress!==true)return {handled:false};
  const receipt=phMod()?.api?.bleed?.receipts?.().find(r=>r.key===key&&r.actorUuid===actor.uuid&&r.status==="pending");
- if(!receipt||!phInt(amount)||amount<=0||p.damageReview||PH_UNCERTAIN.has(actor.uuid)||PH_OWNED.has(actor.uuid))
-  throw Error("periodic-healing-bleed-review");
+ if(!receipt||!phInt(amount)||amount<=0||PH_OWNED.has(actor.uuid))throw Error("periodic-healing-bleed-review");
+ if(p.damageReview||PH_UNCERTAIN.has(actor.uuid))return {handled:false};
  const s=phSnapshot(actor);
- if(s.dead||JSON.stringify(s.traits)!==JSON.stringify(p.traits))throw Error("periodic-healing-bleed-review");
+ if(s.dead||JSON.stringify(s.traits)!==JSON.stringify(p.traits))return {handled:false};
  try{
   const expected=phExpected(s,amount,false);
   await phNative(actor,s,expected,amount,{interactive:false,ratio:1,reduction:0});
@@ -442,7 +442,7 @@ function phSchedule(combat){
 }
 Hooks.once("init",()=>{
  game.settings.register(PH_NS,PH_ENABLE,{scope:"world",config:true,type:Boolean,default:false,
-  name:"PF1AE.Settings.AutomaticPeriodicHealing.Name",hint:"PF1AE.Settings.AutomaticPeriodicHealing.Hint"});
+  name:"PF1AE.Settings.AutomaticPeriodicHealing.Name",hint:"PF1AE.Settings.AutomaticPeriodicHealing.Hint",onChange:value=>{if(value)phAuthorityReview();}});
  for(const k of [PH_PROFILES,PH_RECEIPTS])game.settings.register(PH_NS,k,{scope:"world",config:false,type:Array,default:[]});
 });
 Hooks.once("ready",()=>{
