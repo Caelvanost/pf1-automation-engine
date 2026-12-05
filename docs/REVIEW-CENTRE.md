@@ -4,7 +4,7 @@
 
 Dans Configuration des paramètres > Paramètres de module > PF1 Automation Engine > Centre d'arbitrage MJ. Menu réservé au MJ, aucune option d'activation nécessaire. Le centre n'active ni les défenses ni les services optionnels. Il affiche la capacité, la disponibilité des API et une vérification structurelle minimale de chaque registre. Ce n'est pas un validateur exhaustif de toutes les règles PF1, des documents ou des schémas internes.
 
-Les sept registres restent dans leur format historique : aucun transfert vers une nouvelle collection, aucune réécriture automatique, aucune purge à l'ouverture. Une erreur de structure dans un registre n'empêche pas la consultation des autres. Une valeur « OK » signifie que le registre a franchi la vérification structurelle du centre et que le service expose l'autorité requise ; pas qu'un test Foundry réel a été effectué.
+Les sept registres historiques, plus le registre des résultats d'action en 1.53.24, restent dans leur format historique : aucun transfert vers une nouvelle collection, aucune réécriture automatique, aucune purge à l'ouverture. Une erreur de structure dans un registre n'empêche pas la consultation des autres. Une valeur « OK » signifie que le registre a franchi la vérification structurelle du centre et que le service expose l'autorité requise ; pas qu'un test Foundry réel a été effectué.
 
 | Service | État consultable | Décision proposée |
 |---|---|---|
@@ -15,6 +15,7 @@ Les sept registres restent dans leur format historique : aucun transfert vers un
 | Équipement | pending | Acquitter sans rejeu |
 | Dégâts massifs | review, rolling, death-pending | Acquitter sans rejeu |
 | Dialogue natif | pending | Acquitter sans rejeu |
+| Résultats d'action | pending | Acquitter sans rejeu |
 
 Une fenêtre de suppression active ou un deathClaim n'est pas nécessairement une erreur : le centre les présente pour inspection. Les divergences non encore enregistrées et les documents supprimés ne font pas l'objet d'une réparation automatique. Les validations de chaque service restent déterminantes.
 
@@ -87,6 +88,7 @@ Les API ci-dessous sont celles du moteur existant ; consulter leur contrat déta
 | Équipement | equippedObjects | [EQUIPPED-OBJECTS](EQUIPPED-OBJECTS.md) |
 | Dégâts massifs | massiveDamage | [MASSIVE-DAMAGE](MASSIVE-DAMAGE.md) |
 | Dialogue natif | nativeDamageDialog | [NATIVE-DAMAGE-DIALOG](NATIVE-DAMAGE-DIALOG.md) |
+| Résultats d'action | actionResults | [ACTION-RESULTS](ACTION-RESULTS.md) |
 | Attaques et événements | attackEvents, attackOutcomes, damageEvents | [ATTACK-EVENTS](ATTACK-EVENTS.md), [ATTACK-OUTCOMES](ATTACK-OUTCOMES.md), [DAMAGE-EVENTS](DAMAGE-EVENTS.md) |
 | Sauvegardes et repos | saveOutcomes, restDaily | [SAVE-OUTCOMES](SAVE-OUTCOMES.md), [PF1-NATIVE-REST](PF1-NATIVE-REST.md) |
 | Approbations | scriptApprovals | [SCRIPT-FALLBACK-APPROVALS](SCRIPT-FALLBACK-APPROVALS.md) |
