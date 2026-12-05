@@ -24,6 +24,34 @@ function drType(id){
 const drPhysical=id=>{const entry=drType(id);return entry?.category==="physical"&&!entry.isModifier;};
 const drEnergy=id=>{const entry=drType(id);return entry?.category==="energy"&&!entry.isModifier;};
 const drModifier=id=>drType(id)?.isModifier===true;
+// Reserved destination IDs, including retired drain/restoration cards.
+// Free labels such as "abilityDamage" are NOT interpreted as operations.
+function drAbilityType(id){
+ if(typeof id!=="string")return null;
+ const raw=id.replace(/^pf1-automation-engine[.:/#]/,"");
+ const m=/^pf1ae-ability-(restore-)?(damage|drain)-(str|dex|con|int|wis|cha)$/.exec(raw);
+ return m?{ability:m[3],kind:m[2],operation:m[1]?"restore":"inflict"}:null;
+}
+function drAbilityPart(row){
+ return (drArray(row?.types??row?.damageType?.types??row?.damageType)??[]).some(id=>!!drAbilityType(id));
+}
+function drAbilityCard(message,index){
+ const attacks=drArray(message?.systemRolls?.attacks);
+ if(!attacks)return false;
+ const selected=Number.isSafeInteger(index)&&index>=0&&index<attacks.length?[attacks[index]]:attacks;
+ return selected.some(a=>[...(drArray(a?.damage)??[]),...(drArray(a?.critDamage)??[])].some(drAbilityPart));
+}
+function drGuardAbility(actor,options){
+ if(!options)return false;
+ const ref=options.reference;
+ let message=options.message;
+ if(typeof message==="string")message=game.messages?.get?.(message.replace(/^ChatMessage\./,""));
+ if(!message&&typeof ref==="string"&&ref.startsWith("ChatMessage."))message=game.messages?.get?.(ref.slice(12));
+ if(!(drArray(options.instances)??[]).some(drAbilityPart)&&!drAbilityPart(options)&&!drAbilityCard(message,options.attackIndex))return false;
+ options.value=0;options.ratio=1;options.reduction=0;
+ globalThis.ui?.notifications?.warn?.(drText("PF1AE : utilise les boutons séparés PV / Affaiblissement. Aucun total combiné ne doit être appliqué aux PV.","PF1AE: use separate HP / Ability damage buttons. Never apply the combined total to HP."));
+ return true;
+}
 // Native PF1 identifiers, not localized labels. Mithral counts as silver for DR.
 const DR_MATERIALS=new Map([["silver",3],["coldIron",3],["adamantine",4]]);
 const DR_SILVER=new Set(["silver","alchemicalSilver","mithral"]);
@@ -296,6 +324,7 @@ function drComponents(input){
  return input.map(x=>{
   const amount=x?.value??x?.amount,types=drArray(x?.types??x?.damageType);
   if(!Number.isSafeInteger(amount)||amount<0||!types||types.some(t=>!drTypeId(t)))throw Error("unverified-damage-component");
+  if(types.some(t=>drAbilityType(t)))throw Error("ability-damage-separate-application");
   if(types.some(t=>DR_POLARITY.has(t)))throw Error("positive-negative-damage-review");
   const tags=[...new Set(types.filter(drModifier))];
   const ids=[...new Set(types.filter(t=>!drModifier(t)))].sort();
@@ -1136,7 +1165,7 @@ function drCardComponents(options){
   return {value,types};
  });
 }
-function drCardPlan(actor,options){
+function drCardPlan(actor,options,{abilityHpOnly=false}={}){
  let components;
  try{components=drCardComponents(options)}
  catch(error){return drFail(String(error?.message??error))}
@@ -1147,7 +1176,7 @@ function drCardPlan(actor,options){
  if((ratio!==0.5&&ratio!==1)||!Number.isSafeInteger(buttonValue)||
     buttonValue!==options.value||Math.floor(raw*ratio)!==options.value)
   return drFail("native-card-total-mismatch");
- const originalMixed=drIsMixed(components);
+ let originalMixed=drIsMixed(components);
  const saved=drSnapshotForCard(options);
  // Older cards can still use ordinary physical DR and energy defenses.
  // Never infer historical weapon magic/material/alignment from today's item.
@@ -1171,6 +1200,16 @@ function drCardPlan(actor,options){
   criticalIgnored=components.slice(count).reduce((n,r)=>n+r.value,0);
   components=components.slice(0,count);
  }
+ if(abilityHpOnly){
+  if(!drAbilityCard(options.message,options.attackIndex))return drFail("missing-ability-components");
+  for(const row of components.filter(drAbilityPart)){
+   const types=[...new Set(row.types)],def=drAbilityType(types[0]);
+   if(types.length!==1||def?.kind!=="damage"||def.operation!=="inflict")return drFail("mixed-ability-damage-component");
+  }
+  components=components.filter(r=>!drAbilityPart(r));
+  if(!components.length)return drFail("missing-hp-components");
+  originalMixed=drIsMixed(components);
+ }
  // A verified exception can mention a free type present only in the
  // critical column. Its absence on the chosen button is not an error.
  // Scope is already authenticated against the complete attack.
@@ -1192,6 +1231,7 @@ function drCardPlan(actor,options){
  return result;
 }
 function drOnApply(actor,options){
+ if(drGuardAbility(actor,options))return false;
  if(!drAvailable()||!options||DR_SEEN.has(options))return;
  // Native dialog, explicit reductions, healing and direct health changes
  // stay native. The mixed card path below uses direct native child calls.
@@ -1215,7 +1255,7 @@ function drOnApply(actor,options){
 // authorize two sequential native calls, never direct HP field writes.
 const DR_MIXED_BUSY=new Set(),DR_MIXED_BUTTONS=new WeakSet();
 function drMixedCardPlan(args){return drPreviewCard(args,true);}
-function drPreviewCard({actor,message,index,critical=false,ratio=1}={},requireMixed=false){
+function drPreviewCard({actor,message,index,critical=false,ratio=1,abilityHpOnly=false}={},requireMixed=false){
  if(!drAvailable())return drFail("mixed-engine-disabled");
  if(actor?.documentName!=="Actor"||!actor.uuid||(requireMixed&&typeof actor.applyDamage!=="function")||
     !Number.isSafeInteger(index)||index<0||typeof critical!=="boolean"||
@@ -1236,22 +1276,24 @@ function drPreviewCard({actor,message,index,critical=false,ratio=1}={},requireMi
  const options={message,attackIndex:index,reference:message.uuid,isCritical:critical,
   instances:rolls.map(x=>x.damageType),value,
   element:{dataset:{action:"applyDamage",type:critical?"critical":"normal",ratio:String(ratio),value:String(value)}}};
- const result=drCardPlan(actor,options);
+ const result=drCardPlan(actor,options,{abilityHpOnly:abilityHpOnly===true});
  if(result.supported&&result.sourceSnapshot!=="captured")return drFail("damage-source-snapshot-"+result.sourceSnapshot);
  return result;
 }
 async function drApplyMixedCard(args={}){
  const {actor,adjudicated}=args;
  if(game.user?.isGM!==true||adjudicated!==true)return drFail("mixed-gm-confirmation-required");
+ if(args.abilityHpOnly===true&&(!drLeader()||game.modules.get(DR_NS)?.api?.equippedObjects?.hasTarget?.()===true||String(actor?.system?.traits?.regen??"").trim()))return drFail("ability-hp-requires-review");
  if(!actor?.uuid||DR_MIXED_BUSY.has(actor.uuid))return drFail("mixed-application-busy");
- const plan=drMixedCardPlan(args);
+ const plan=args.abilityHpOnly===true?drPreviewCard(args):drMixedCardPlan(args);
  if(!plan.supported)return plan;
  DR_MIXED_BUSY.add(actor.uuid);
  const applied=[];
  try{
   // Lethal first is an explicit application policy, not a claim that
   // PF1 defines a mandatory allocation order for mixed hits.
-  for(const [asNonlethal,value] of [[false,plan.lethal],[true,plan.nonlethal]]){
+  const channels=plan.mixed?[[false,plan.lethal],[true,plan.nonlethal]]:[[plan.asNonlethal===true,plan.total]];
+  for(const [asNonlethal,value] of channels){
    if(!value)continue;
    const channel=asNonlethal?"nonlethal":"lethal";
    // No card provenance is attached to either child: do not advertise
@@ -1298,6 +1340,11 @@ function drRenderMixedCard(message,html){
   if(DR_MIXED_BUTTONS.has(button))continue;
   DR_MIXED_BUTTONS.add(button);
   button.addEventListener("click",async event=>{
+   const i=button.closest?.("[data-index]")?.dataset?.index;
+   if(drAbilityCard(message,i!=null&&/^\d+$/.test(i)?Number(i):undefined)){
+    event.preventDefault();event.stopImmediatePropagation();
+    return drMixedWarn("ability-damage-separate-application");
+   }
    // Object targeting owns the card click before creature/mixed/regeneration routing.
    const objects=game.modules.get(DR_NS)?.api?.equippedObjects;
    if(objects?.hasTarget?.()===true){
@@ -1949,6 +1996,7 @@ Hooks.once("ready",()=>{
   isAvailable:drAvailable,preview:drPreview,previewObject:drPreviewObject,previewObjectCard:drPreviewObjectCard,
   previewMixed:drMixedPreview,previewCard:args=>drPreviewCard(args),previewMixedCard:drMixedCardPlan,applyMixedCard:drApplyMixedCard,
   cardButtonArgs:(message,element)=>drMixedButtonArgs(message,element,false),
+  hasAbilityCard:drAbilityCard,abilityType:drAbilityType,
   setExceptions:drSetExceptions,clearExceptions:drClearExceptions,listExceptions:drListExceptions,
   criticalImmunity:drCriticalImmune,setCriticalImmunity:drSetCriticalImmunity,
   criticalImmunitySheetDiagnostic:()=>DR_CRIT_SHEET_LAST?{...DR_CRIT_SHEET_LAST}:null,

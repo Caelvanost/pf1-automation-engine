@@ -488,6 +488,9 @@ t.di.standard.add('areaOfEffect');
 assert.equal(preview([c(7,'fire','areaOfEffect')]).reason,'modifier-tag-defense');
 t.di.standard.clear();
 t.dr.value=[{amount:5,types:[]}];assert.equal(preview([c(7,'untyped')]).reason,'untyped-with-damage-reduction');t.dr.value=[];
+// Explicitly reserved ability IDs never enter the ordinary HP engine.
+assert.equal(preview([c(3,'pf1ae-ability-damage-str')]).reason,'ability-damage-separate-application');
+assert.equal(preview([c(3,'pf1-automation-engine.pf1ae-ability-restore-damage-str')]).reason,'ability-damage-separate-application');
 // Legacy operation names are ordinary free HP labels in native damage rolls.
 for(const label of ['abilityDamage','abilityDrain','abilityPenalty']){
  const result=preview([c(3,label)]);
@@ -496,6 +499,7 @@ for(const label of ['abilityDamage','abilityDrain','abilityPenalty']){
 t.hardness=5;assert.equal(preview([c(8,'fire')]).total,3);t.hardness=0;
 t.eres.value=[{amount:5,types:['fire']}];
 assert.equal(apply(opts([c(8,'fire')])).value,8,'disabled by default');
+assert.equal(apply(opts([c(8,'fire'),c(3,'pf1ae-ability-damage-str')])).value,0,'ability guard independent of defenses setting');
 settings.set('automaticDamageDefenses',true);
 ad.active=true;assert.equal(api.isAvailable(),false);assert.equal(apply(opts([c(8,'fire')])).value,8);ad.active=false;
 assert.equal(api.isAvailable(),true);
@@ -1062,6 +1066,14 @@ const abp=(a,operations,extra={})=>ab.preview({actor:a,operations,...extra});
   game.user={isGM:true,id:'gm1',active:true};game.users=[game.user];
   target.system.traits.di.standard=['fire'];
   assert.equal(api.previewCard(args).nonlethal,0);
+  const abilityOptions=opts([c(8,'piercing'),c(3,'pf1ae-ability-damage-str')],{action:melee()});
+  const abilityMessage=abilityOptions.message;abilityMessage.id='ab-card';abilityMessage.uuid='ChatMessage.ab-card';game.messages.set('ab-card',abilityMessage);
+  const abilityArgs={actor:target,message:abilityMessage,index:0};
+  assert.equal(api.previewCard(abilityArgs).reason,'ability-damage-separate-application');
+  const hpOnly=api.previewCard({...abilityArgs,abilityHpOnly:true});assert.equal(hpOnly.supported,true,hpOnly.reason);assert.equal(hpOnly.total,8);
+  assert.equal(apply(abilityOptions).value,0,'combined native total is blocked');
+  assert.equal((await api.applyMixedCard({...abilityArgs,abilityHpOnly:true,adjudicated:true})).supported,true);
+  assert.deepEqual(calls.pop(),[8,false,false]); // isolate the new ability-only HP test from the legacy call counter
   const exception={ignoreImmunity:['fire']};
   const exResult=await api.setExceptions({...args,exceptions:exception});
   assert.equal(exResult.supported,true);

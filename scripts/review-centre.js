@@ -19,6 +19,7 @@ const rcDefs=[
  {id:"equippedObjects",setting:"equippedObjectDamageReceipts",limit:2000,key:"id",status:"state",states:["pending","applied","reviewed"],pending:["pending"],method:"reviewPending",label:["Dégâts aux objets","Object damage"]},
  {id:"massiveDamage",setting:"massiveDamageReceipts",limit:5000,key:"id",status:"state",states:["review","rolling","death-pending","saved","dead","protected","acknowledged"],pending:["review","rolling","death-pending"],method:"reviewPending",label:["Dégâts massifs","Massive damage"]},
  {id:"nativeDamageDialog",setting:"nativeDamagePreviewReceipts",limit:2000,key:"id",status:"state",states:["pending","applied","reviewed"],pending:["pending"],method:"reviewPending",label:["Dialogue de dégâts","Damage dialog"]},
+ {id:"actionResults",setting:"actionResultReceipts",limit:5000,key:"id",status:"state",states:["pending","applied","reviewed"],pending:["pending"],method:"reviewPending",label:["Résultats d’action","Action results"]},
  {id:"negativeLevels",setting:"negativeLevelLedger",limit:500,key:"actorUuid",label:["Niveaux négatifs","Negative levels"]},
  {id:"regeneration",api:"periodicHealing",setting:"periodicHealingProfiles",limit:500,key:"actorUuid",label:["Régénération","Regeneration"]}
 ];
