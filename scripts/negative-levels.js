@@ -247,6 +247,7 @@ function nlReview(d={}){
   if(d.adjudicated!==true||!["commit","abort","rebase"].includes(d.decision))
    throw Error("negative-levels-invalid-review");
   const a=await nlActor(d.actor),s=nlSnapshot(a),rows=nlRegistry(),r=nlState(rows,s);
+  if(d.expectedRecord!==undefined&&JSON.stringify(r)!==JSON.stringify(d.expectedRecord))throw Error("review-record-changed");
   let next;
   if(d.decision==="rebase"){
    if(r.pending)throw Error("negative-levels-pending-review");
