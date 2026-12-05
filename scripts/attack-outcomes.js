@@ -496,6 +496,8 @@ function aoInstallDamageBridge(){
  const wrapper=async function(...args){
    const app=this;
    if(!app||typeof app!=='object')return original.apply(this,args);
+   const guard=game.modules.get(AO_NS)?.api?.nativeDamageDialog?.guardNativeApply;
+   if(typeof guard==='function'&&guard(app)===false)return;
    AO_ACTIVE_DIALOGS.add(app);
    let completed=false;
    try{
