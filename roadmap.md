@@ -1,6 +1,6 @@
 # Roadmap — PF1 Automation Engine
 
-**Révision : 2 décembre 2026 — référence v1.53.18 publiée ; v1.53.19 en développement**
+**Révision : 2 décembre 2026 — référence v1.53.19 publiée ; v1.53.20 en développement**
 
 Ce document est la référence de planification du projet. Les numéros de versions à venir sont prévisionnels ; les correctifs peuvent les décaler. Le [CHANGELOG](CHANGELOG.md) décrit les changements effectivement livrés, le [README](README.md) l'utilisation du module.
 
@@ -207,6 +207,10 @@ Priorité demandée par le MJ : HUD contextuel, cible exacte token/Actor/Item et
 
 Corrélation des soins locaux du MJ sans baisse de ressources, chemin contrôlé du saignement avec politique explicite, acquittement des reçus incertains, pont d'événements d'attaque après dégâts contrôlés, revue des fenêtres interrompues. Les autres dégâts périodiques, écritures distantes/ambiguës et critiques sans multiplicateur vérifié restent manuels. Validation réelle requise. Prochain chantier : règles d'objets particulières, événements spécifiques aux objets, puis dégâts massifs et dialogue natif.
 
+### Sous-jalon 1.53.20 — Matériaux et événements des objets
+
+Durabilité préparée native, vérification adamantium/altération, exceptions de matériau par application, reçus persistants et événements de dégâts à l'objet distincts des dégâts corporels. État Brisé natif et choix de destruction selon le seuil de manœuvre ; excédent exposé, pas de transfert automatique ni de BMO. Validation en jeu et cas particuliers encore ouverts. Prochain chantier : dégâts massifs et règles optionnelles, puis dialogue natif.
+
 ### Périmètre
 
 - [x] Dégâts physiques et énergétiques de base.
@@ -225,7 +229,7 @@ Corrélation des soins locaux du MJ sans baisse de ressources, chemin contrôlé
 - [ ] Niveaux négatifs temporaires et permanents — API et suivi explicite en 1.53.14, récupération/seuil létal opt-in en 1.53.15 ; validation réelle et protections conditionnelles restantes.
 - [ ] Régénération et guérison accélérée — socle de soins en 1.53.16, neutralisation vérifiée et protection HP opt-in en 1.53.17, interactions locales/saignement/événements en 1.53.19 ; validation réelle et autres chemins externes à examiner.
 - [ ] Exceptions configurables aux défenses — API générique et liaison carte/attaque/cible implémentées en 1.53.12 ; EX01–EX10 reportés à un besoin réel par décision du MJ, non validés.
-- [ ] Dégâts aux objets d'inventaire — ciblage HUD et application native de carte en 1.53.18 ; validation réelle, cas particuliers et dialogue manuel restants.
+- [ ] Dégâts aux objets d'inventaire — ciblage HUD en 1.53.18, exceptions de matériau et événements/reçus en 1.53.20 ; validation réelle, cas particuliers et dialogue manuel restants.
 - [ ] Dégâts massifs et règles optionnelles.
 - [ ] Compatibilité complète avec le dialogue natif (fonctionnement de base déjà validé).
 - [ ] Migration des anciennes configurations.

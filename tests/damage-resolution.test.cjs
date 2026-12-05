@@ -980,6 +980,19 @@ projected=api.previewObject({...objectArgs,components:[c(30,'slashing')]});
 assert.equal(projected.objectHealth.remaining,0);assert.equal(projected.objectHealth.destroyed,true);
 assert.equal(api.previewObject({...objectArgs,hp:21}).reason,'invalid-object-health');
 assert.equal(api.previewObject({...objectArgs,components:[c(15,'slashing')]}).objectHealth.broken,true,'half HP threshold');
+const adamantine={normal:'adamantine',addons:[],enhancement:0};
+assert.equal(api.previewObject({...objectArgs,hardness:19,material:adamantine}).total,16);
+assert.equal(api.previewObject({...objectArgs,hardness:20,material:adamantine}).total,0);
+assert.equal(api.previewObject({...objectArgs,material:{...objectSteel,enhancement:4}}).total,11,'enhancement cannot bypass hardness');
+assert.equal(api.previewObject({...objectArgs,hardness:7,maxHp:30,hp:30}).total,9,'prepared magic hardness used exactly once');
+assert.equal(api.previewObject({...objectArgs,components:[c(10,'fire')]}).total,0);
+assert.equal(api.previewObject({...objectArgs,components:[c(10,'fire')],objectMultipliers:[{types:['fire'],multiplier:1}]}).total,5);
+assert.equal(api.previewObject({...objectArgs,components:[c(10,'fire')],objectMultipliers:[{types:['fire'],multiplier:2}]}).total,15);
+assert.equal(api.previewObject({...objectArgs,objectMultipliers:[{types:['slashing'],multiplier:0}]}).total,0);
+assert.equal(api.previewObject({...objectArgs,objectMultipliers:[{types:['fire'],multiplier:1}]}).reason,'invalid-object-multipliers');
+assert.equal(api.previewObject({...objectArgs,objectMultipliers:[{types:['slashing'],multiplier:9}]}).reason,'invalid-object-multipliers');
+assert.equal(api.previewObject({...objectArgs,hp:5,components:[c(15,'slashing')]}).objectHealth.excess,5);
+
 // Ability operations: native field updates, not HP or derived statistics.
 const ab=mod.api.abilityDamage;
 const mkAbility=(type='humanoid')=>{

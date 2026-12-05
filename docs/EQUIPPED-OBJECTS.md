@@ -45,3 +45,37 @@ Le bouton est ajouté via le hook `renderTokenHUD`, à la colonne droite ou gauc
 | EO10 | Deux MJ et un joueur : seule l'autorité élue dispose du ciblage ; aucune redirection de leurs clics à leur insu. |
 
 Tests simulés : calcul de carte/solidité, écritures natives simulées, blocages, priorité du routeur. Aucun test Foundry réel n'a encore été exécuté. Les interactions de régénération restant ouvertes sont conservées dans la roadmap.
+
+## 1.53.20 — Exceptions de matériau, état Brisé et événements
+
+Références : [règles de solidité](https://pathfinder.d20srd.org/coreRulebook/additionalRules.html), [matériaux spéciaux](https://pathfinder.d20srd.org/ultimateEquipment/armsAndArmor/materials.html), [manœuvre de destruction](https://pathfinder.d20srd.org/coreRulebook/combat.html). Chaque +1 d'altération d'une arme/armure/bouclier augmente sa solidité de 2 et ses PV de 10. PF1AE utilise les valeurs préparées `system.hp.max` et `system.hardness.total` et ne les augmente pas lui-même. Une arme réellement en adamantium ignore la solidité inférieure à 20, pas 20 ou plus ; le bonus +4 qui contourne certaines RD ne suffit pas pour la solidité. L'application aux parties physiques seulement reste la convention prudente existante ; les exceptions spécifiques sont arbitrées. Le code exact des modèles du tag PF1 11.11 reste inaccessible lors de l'audit : vérification réelle obligatoire des champs et effets natifs.
+
+Dans la confirmation des dégâts, le bouton « Adapter au matériau » permet au MJ de choisir le multiplicateur de chaque groupe de types exact : standard, 0, 0,5, 1 ou 2. Le multiplicateur remplace la réduction standard pour ce groupe (après le ratio de la carte, avant solidité), il n'est pas mémorisé et une nouvelle confirmation est demandée. Ne pas répéter une réduction déjà intégrée au jet. Cas non pris en charge par le calcul standard restent manuels. API : `previewObjectCard({...args,objectMultipliers:[{types:['fire'],multiplier:1}]})` ; `equippedObjects.routeCard({args,objectMultipliers:[{types:['fire'],multiplier:1}],adjudicated:true})` conserve les confirmations et la sélection exacte. Les effets magiques spéciaux, immunités et protections non décrites nativement ne sont pas déduits des textes.
+
+La manœuvre de destruction (BMO contre DMD) doit être résolue par le MJ avant la carte : aucune relance automatique. Correction du choix de destruction : si le résultat est exactement 0 PV, destruction ; si le résultat est inférieur à 0, possibilité de laisser 1 PV. Aucun effacement de l'objet. Le seuil de bris de la manœuvre est la moitié des PV max ou moins ; l'état natif `isBroken` est la seule source pour les conséquences mécaniques et pour l'événement de transition. Un désaccord au seuil génère un avertissement, sans modifier l'état ou ajouter un malus. Les pénalités d'armes/armures brisées restent à valider dans PF1 11.11. Le champ `excessDamage` est positif uniquement si destruction effective et dégâts résiduels supérieurs aux PV ; il n'est pas transféré automatiquement, même en présence du don Destruction supérieure. Le MJ peut exploiter cet événement pour son propre Script Call.
+
+### Abonnements aux événements
+
+Ajouter un Script Call natif dans **Après Utilisation** sur un objet de l'Actor attaquant, nommé exactement `PF1AE:objectDamage:applied`, `PF1AE:objectDamage:broken` ou `PF1AE:objectDamage:destroyed`. Les abonnements sont exécutés uniquement par le MJ élu ; sur un objet ou un attaquant possédé par un joueur, l'approbation du contenu exact par le service `scriptApprovals` est obligatoire, même si le joueur est connecté. Pas d'exécution de code reçu par socket. Les doublons de noms sur un même objet sont ignorés. Le même événement est disponible via `Hooks.on('pf1aeObjectDamage', event=>...)`. Un objet déjà brisé ne déclenche pas de nouveau `broken` ; destruction directe ne déclenche pas `broken`, mais `applied` puis `destroyed`. Si aucun PV n'est perdu, aucun événement. Aucun événement de dégâts corporels ou déclenchement de don implicite.
+
+Exemple de Script Call Après Utilisation, nom `PF1AE:objectDamage:destroyed` :
+
+```js
+if (event.type !== 'objectDamage:destroyed') return;
+console.log('Objet détruit', event.targetItemUuid, event.damageApplied,
+  'Excédent à arbitrer :', event.excessDamage);
+```
+
+Payload en lecture seule : `eventId`, `type`, `actorUuid`, `itemUuid` et `actionId` de la source, `sourceMessageId`, `attackIndex`, `targetActorUuid`, `targetItemUuid`, `targetTokenUuid`, `hpBefore`, `hpAfter`, `maxHp`, `hardness`, `hardnessReduction`, `damageApplied` (perte réelle), `resolvedDamage` (après défenses, avant limite de PV), `excessDamage`, `spared`, `brokenBefore`, `brokenAfter`, `thresholdBroken`, `newlyBroken`, `destroyed`, `brokenMismatch`. Les effets de suivi ne doivent pas réappliquer les dégâts à l'objet. Le reçu est enregistré `pending` avant écriture native, `applied` avant notification. Un échec de notification ne rejoue jamais les dégâts ; la livraison des scripts n'est pas garantie exactement une fois après crash. Une écriture incertaine bloque l'Item même après rechargement : vérifier la fiche, consulter `equippedObjects.receipts()`, puis `await equippedObjects.reviewPending({id,itemUuid,adjudicated:true})` et annuler/réarmer le ciblage. Aucun rejeu ni réparation. Registre borné à 2000, seuls les reçus non pending les plus anciens peuvent être évincés.
+
+| ID | Validation réelle complémentaire |
+|---|---|
+| OM01 | Arme +2 : vérifier les totaux natifs (+4 solidité, +20 PV), aucun double bonus. |
+| OM02 | Adamantium contre solidité 19/20 ; arme +4 non adamantium. |
+| OM03 | Feu plein/double ou attaque inefficace contre matériau, nouvelle confirmation, retour à standard au prochain coup. |
+| OM04 | Seuil de moitié, effets natifs sur attaque/dégâts et CA, objet déjà brisé. |
+| OM05 | Exactement 0 PV, excédent, choix 1 PV, destruction directe. |
+| OM06 | Script Calls approuvés/non approuvés, événements séparés des dégâts corporels, aucun événement si 0 dégât. |
+| OM07 | Reçu pending après interruption et acquittement MJ après rechargement ; aucune réapplication. |
+
+Ces modifications ne constituent pas une validation réelle de Foundry 13/PF1 11.11.

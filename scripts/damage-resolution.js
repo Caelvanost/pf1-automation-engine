@@ -378,7 +378,7 @@ function drMixedPreview(args){return drResolvePreview(args,true);}
 // One calculation per hit, with independent health tracks only for
 // mixed damage. Shared defenses always protect lethal HP first.
 function drResolvePreview({actor,components,ratio=1,sourceKind=null,magic=null,material=null,alignment=null,epic=null,
- delivery=null,targetKind=drTargetKind(actor),asNonlethal=false,exceptions={}}={},mixed=false){
+ delivery=null,targetKind=drTargetKind(actor),asNonlethal=false,exceptions={},objectMultipliers=null}={},mixed=false){
  try{
   if(!actor?.system?.traits)return drFail("missing-native-traits");
   if(ratio!==1&&ratio!==0.5)return drFail("unsupported-ratio");
@@ -448,13 +448,24 @@ function drResolvePreview({actor,components,ratio=1,sourceKind=null,magic=null,m
   // for each energy type. Process every lethal group before nonlethal,
   // so a shared reduction cannot be spent on nonlethal first.
   const groups=new Map();
+  const scales=new Map();
+  if(objectMultipliers!==null){
+   if(!object||!Array.isArray(objectMultipliers)||objectMultipliers.length>32)return drFail("invalid-object-multipliers");
+   for(const entry of objectMultipliers){
+    if(!Array.isArray(entry?.types)||!entry.types.length||entry.types.some(t=>!drTypeId(t))||
+     new Set(entry.types).size!==entry.types.length||![0,0.5,1,2].includes(entry.multiplier))return drFail("invalid-object-multipliers");
+    const key=JSON.stringify([...entry.types].sort());
+    if(scales.has(key)||!rows.some(r=>JSON.stringify(r.types)===key&&r.amount>0))return drFail("invalid-object-multipliers");
+    scales.set(key,entry.multiplier);
+   }
+  }
   for(const r of rows){
    const nonlethal=mixed&&r.tags.includes("nonlethal"),key=JSON.stringify([nonlethal,r.types]);
    // Object scaling and vulnerability rounding also stay on the
    // individual evaluated instance. Defense budgets remain shared.
    const incoming=drFloor(r.amount*ratio);
    const halve=object&&(r.energy||sourceKind==="weapon"&&delivery==="ranged"&&r.physical);
-   const adjusted=drFloor(incoming*(halve?0.5:1));
+   const adjusted=drFloor(incoming*(scales.get(JSON.stringify(r.types))??(halve?0.5:1)));
    const vulnerableExtra=drFloor(adjusted*1.5)-adjusted;
    const group=groups.get(key);
    if(group){group.raw+=r.amount;group.incoming+=incoming;group.adjusted+=adjusted;group.vulnerableExtra+=vulnerableExtra;}
@@ -1334,19 +1345,19 @@ function drRenderMixedCard(message,html){
 // Read-only item/object/sunder calculation. Caller supplies confirmed
 // hardness and current/max HP; no Item update or combat maneuver is rolled.
 function drPreviewObject({hardness,hp,maxHp,components,ratio=1,sourceKind=null,delivery=null,material=null,
- asNonlethal=false}={}){
+ asNonlethal=false,objectMultipliers=null}={}){
  if(!Number.isSafeInteger(hardness)||hardness<0||!Number.isSafeInteger(hp)||hp<0||
     !Number.isSafeInteger(maxHp)||maxHp<=0||hp>maxHp)return drFail("invalid-object-health");
  const actor={system:{traits:{hardness}}};
- const result=drPreview({actor,components,ratio,sourceKind,delivery,material,asNonlethal,targetKind:"object"});
+ const result=drPreview({actor,components,ratio,sourceKind,delivery,material,asNonlethal,targetKind:"object",objectMultipliers});
  if(!result.supported)return result;
  const remaining=Math.max(0,hp-result.total);
  return {...result,objectHealth:{before:hp,max:maxHp,remaining,
-  destroyed:remaining===0,broken:remaining>0&&remaining*2<=maxHp}};
+  destroyed:remaining===0,broken:remaining>0&&remaining*2<=maxHp,excess:Math.max(0,result.total-hp)}};
 }
 // Inventory object card preview is intentionally independent of wearer
 // traits, critical immunity flags, and creature-scoped exceptions.
-function drPreviewObjectCard({message,index,critical=false,ratio=1,hardness,hp,maxHp}={}){
+function drPreviewObjectCard({message,index,critical=false,ratio=1,hardness,hp,maxHp,objectMultipliers=null}={}){
  if(!drAvailable()||!drLeader())return drFail("object-gm-required");
  if(typeof message?.id!=="string"||message.uuid!=="ChatMessage."+message.id||
   game.messages?.get?.(message.id)!==message||message.isContentVisible===false||
@@ -1368,8 +1379,9 @@ function drPreviewObjectCard({message,index,critical=false,ratio=1,hardness,hp,m
  // A zero-only component preserves the standard object preview even when
  // all precision/nonlethal rows were discarded. No extra damage invented.
  const components=eligible.length?eligible.map(r=>({value:r.amount,types:[...r.types,...r.tags]})):[{value:0,types:["bludgeoning"]}];
- const result=drPreviewObject({hardness,hp,maxHp,components,ratio,...saved.profile});
+ const result=drPreviewObject({hardness,hp,maxHp,components,ratio,...saved.profile,objectMultipliers});
  return result.supported?{...result,objectIgnored:ignored,criticalIgnored:critical,sourceSnapshot:saved.state,
+  source:drNormalizeSnapshot(message.getFlag?.(DR_NS,DR_SOURCE_FLAG)??message.flags?.[DR_NS]?.[DR_SOURCE_FLAG]).source,
   card:{messageId:message.id,index,critical,ratio}}:result;
 }
 // Ability score operations use only PF1's stored fields. They never enter
