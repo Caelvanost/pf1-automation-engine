@@ -1,4 +1,4 @@
-# Soins périodiques — PF1AE 1.53.16–1.53.17
+# Soins périodiques — PF1AE 1.53.16–1.53.19
 
 ## Audit et périmètre
 
@@ -72,3 +72,22 @@ Convention de durée : suppression immédiate au coup, jusqu'à la fin du procha
 `regenerationState(actor)` donne `active`, `suppressed` ou `review` lorsque l'intégration de santé est explicitement autorisée. Le moteur de santé ignore uniquement le seuil de mort lié aux PV négatifs si active ; inconscience et autres règles natives conservées. Constitution nulle et autres causes de mort (notamment niveaux négatifs) ne sont pas remplacées. Aucun retrait de Mort, aucune résurrection. Sans intégration, la régénération demeure manuelle pour la santé. Une écriture externe dont le type n'est pas prouvé bloque l'intégration jusqu'à arbitrage. Une interruption brutale avant la persistance du signal d'écriture externe peut nécessiter un contrôle au rechargement.
 
 Validation réelle complémentaire : RG01 immunité feu + dégâts physiques : pas de suppression ; RG02 résistance partielle puis feu réellement subi : suppression ; RG03 PV temporaires ou allocation commune ambiguë : revue ; RG04 prochain tour sans soin, reprise au tour suivant ; RG05 nouveau coup repousse la reprise ; RG06 régénération active sous seuil de PV : inconscient, pas Mort ; RG07 coup neutralisant sous seuil : Mort, jamais retiré ; RG08 écritures externes et interrompues : arbitrage ; RG09 tokens synthétiques et MJ élu ; RG10 carte mixte, autres Script Calls et absence de double application. Aucun résultat de validation en jeu n'est présumé.
+
+## 1.53.19 — Intégrations et reprise prudente
+
+Cette section actualise les limites de 1.53.17 ci-dessus. [Foundry v13, hooks Document](https://foundryvtt.com/api/v13/modules/hookEvents.html) : preUpdate ne fournit pas une preuve globale pour les écritures distantes. PF1AE ne considère comme soin sûr qu'un changement local effectué par le MJ élu dont les deux hooks sont corrélés par l'identité des options, l'Actor et une fenêtre de cinq secondes, avec augmentation des PV et/ou diminution du non-létal et aucun changement de max, PV temporaires, Constitution, type, traits ou état Mort. Une suspension existante reste inchangée ; une revue existante n'est jamais effacée par un soin. Si Foundry clone les options ou ne permet pas la corrélation, le traitement reste manuel. Aucun prétendu soin magique n'est déduit de ces seuls champs.
+
+Saignement : le MJ peut ajouter `bleedDoesNotSuppress:true` au profil de régénération typée, après avoir vérifié que le saignement générique de cette créature ne neutralise pas sa régénération. Le reçu persistant `pending` de Bleed autorise l'application native et est conservé jusqu'à la confirmation existante. Pas de nouvelle file d'attente imbriquée (la guérison peut déjà attendre le saignement). La classification de santé et les soins sont bloqués si un reçu pending subsiste pour l'Actor typé. En cas d'incertitude, vérifier les ressources puis acquitter le reçu via `api.bleed.reviewPending({key,actorUuid,adjudicated:true})` et arbitrer le profil avec `periodicHealing.suppress`. Ne jamais rejouer le reçu. Les dégâts périodiques autres que ce saignement explicite restent manuels.
+
+Le chemin contrôlé des cartes appelle le service Attack Outcomes après confirmation des ressources et sortie de sa file de travail. La carte et l'index sont revérifiés, les pertes réelles transmises au pont existant. Les Script Calls génériques de dégâts corporels et les actions de suivi déjà enregistrées peuvent donc fonctionner. Le multiplicateur critique n'est pas inventé : pas d'événement spécifique `damage:critical` à partir de cette seule preuve. Les dégâts absorbés uniquement par les PV temporaires ne déclenchent pas le pont. Échec ou disparition de la cible/carte entre application et notification : revue, jamais rejeu des dégâts ; aucun engagement de livraison exactement une fois après crash. Ce pont n'est pas utilisé pour les objets équipés.
+
+En cas de fin, suppression, réorganisation ou recul du combat détecté, le moteur demande une revue des fenêtres concernées ; la prise d'autorité, le chargement et la réactivation ne déduisent pas rétroactivement les tours manqués. Le MJ décide de reprendre ou maintenir la suspension. Un changement de tour ordinaire permet toujours la reprise prévue en 1.53.17. Une interruption avant la persistance du signal externe reste possible : contrôler l'état réel au rechargement.
+
+| ID | Validation réelle complémentaire |
+|---|---|
+| RI01 | Soin natif local : PV augmentés, régénération active ; vérifier identité des options pre/post. |
+| RI02 | Soin pendant neutralisation : ne lève pas la suspension. Soin distant ou variation ambiguë : revue. |
+| RI03 | Saignement explicitement non neutralisant : perte native, reçu appliqué, soins après saignement. |
+| RI04 | Saignement interrompu : reçu pending, revue, acquittement MJ, aucun rejeu. |
+| RI05 | Carte vérifiée : événement générique et action de suivi, une application native ; pas d'événement sur PV temporaires seuls. |
+| RI06 | Combat supprimé/réorganisé/reculé ou reprise après rechargement : revue des fenêtres. |
