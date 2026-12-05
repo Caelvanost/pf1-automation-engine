@@ -94,19 +94,44 @@ function eoSnapshot(item,actor){
  if(item.system.artifact===true)throw Error("object-artifact-review");
  const h=item.system.hp,hardness=item.system.hardness?.total;
  const raw=item.toObject?.()?.system?.hp;
- // PF1 prepares current/max HP and effective hardness. Only the persisted
- // native offset is written, after verifying the live schema relation.
- if(![h?.value,h?.max,h?.offset,raw?.offset,hardness].every(eoInt)||h.max<=0||h.value<0||
-  h.value>h.max||hardness<0||raw.offset!==h.offset||h.value!==h.max+h.offset)
+ // PF1 11.11 may omit default-valued fields from the serialized source.
+ // Verified in-game: hp source {base:35}, prepared {base:35,offset:0,max:35,value:35}.
+ // Only treat an absent offset as zero when the prepared object is intact.
+ const sourceOffset=raw?.offset;
+ const defaultOffset=raw&&typeof raw==="object"&&!Array.isArray(raw)&&
+  !Object.hasOwn(raw,"offset")&&eoInt(raw.base)&&raw.base>=0&&raw.base===h?.base&&
+  h?.offset===0&&h.value===h.max;
+ if(![h?.value,h?.max,h?.offset,hardness].every(eoInt)||h.max<=0||h.value<0||
+  h.value>h.max||hardness<0||(!defaultOffset&&(!eoInt(sourceOffset)||sourceOffset!==h.offset))||h.value!==h.max+h.offset)
   throw Error("object-native-durability-unverified");
  if(typeof item.isBroken!=="boolean")throw Error("object-native-broken-unverified");
  return {itemUuid:item.uuid,actorUuid:actor.uuid,itemId:item.id,hp:h.value,maxHp:h.max,offset:h.offset,hardness,
   broken:item.isBroken,name:item.name};
 }
+function eoInspect(actor){
+ const entries=[];
+ for(const item of eoArray(actor?.items)){
+  try{
+   const snapshot=eoSnapshot(item,actor);
+   const reason=snapshot.hp===0?"object-destroyed":eoPending(snapshot.itemUuid)?"object-pending-review":null;
+   entries.push({itemId:item.id,name:item.name,eligible:!reason,reason,snapshot});
+  }catch(e){entries.push({itemId:item?.id,name:item?.name,eligible:false,reason:e.message});}
+ }
+ return entries;
+}
 function eoList(actor){
- return eoArray(actor?.items).flatMap(item=>{
-  try{const s=eoSnapshot(item,actor);return s.hp>0?[s]:[];}catch(_){return [];}
- });
+ return eoInspect(actor).filter(e=>e.eligible).map(e=>e.snapshot);
+}
+function eoReason(reason){
+ switch(reason){
+  case "object-not-single-equipped-item":return eoText("Objet non physique, non équipé, en pile ou identité non vérifiée","Not physical, equipped as a single item, or verified identity");
+  case "object-artifact-review":return eoText("Artefact : arbitrage MJ requis","Artifact: GM review required");
+  case "object-native-durability-unverified":return eoText("PV ou solidité natifs non vérifiés","Native HP or hardness not verified");
+  case "object-native-broken-unverified":return eoText("État Brisé natif non vérifié","Native Broken status not verified");
+  case "object-destroyed":return eoText("Objet détruit","Destroyed item");
+  case "object-pending-review":return eoText("Application antérieure à vérifier dans le centre MJ","Previous application requires GM review");
+  default:return reason;
+ }
 }
 function eoToken(token){
  const doc=token?.document??token;
@@ -274,7 +299,11 @@ async function eoRouteCard({args,button,event,objectMultipliers=null,adjudicated
 async function eoChoose(hud,token){
  if(!eoAvailable()||EO_BUSY)return;
  try{
-  const doc=eoToken(token),items=eoList(doc.actor);
+  const doc=eoToken(token),entries=eoInspect(doc.actor),items=entries.filter(e=>e.eligible).map(e=>e.snapshot);
+  const excluded=entries.filter(e=>!e.eligible&&doc.actor.items?.get?.(e.itemId)?.system?.equipped===true);
+  const diagnostics=(!items.length?"<p><strong>"+eoText("Aucun équipement éligible.","No eligible equipped item.")+"</strong></p>":"")+
+   (excluded.length?"<details"+(!items.length?" open":"")+"><summary>"+eoText("Équipements exclus","Excluded equipment")+"</summary><ul>"+
+    excluded.map(e=>"<li>"+eoEscape(e.name)+" — "+eoEscape(eoReason(e.reason))+"</li>").join("")+"</ul></details>":"");
   const dialog=globalThis.foundry?.applications?.api?.DialogV2;
   if(typeof dialog?.prompt!=="function")throw Error("object-dialog-unavailable");
   const active=EO_TARGET?.tokenUuid===doc.uuid;
@@ -284,7 +313,7 @@ async function eoChoose(hud,token){
   const pick=await dialog.prompt({window:{title:label},content:'<p>'+eoEscape(doc.name??doc.actor.name)+'</p><select name="item">'+
    '<option value="">'+eoText("Annuler le ciblage d'équipement","Clear equipped item targeting")+'</option>'+options+'</select><p>'+
    eoText("Le ciblage reste actif pour ce token jusqu’à annulation. Une confirmation est demandée pour chaque application.",
-   "Targeting remains active for this token until cleared. Each application is confirmed.")+'</p>',
+   "Targeting remains active for this token until cleared. Each application is confirmed.")+'</p>'+diagnostics,
    ok:{label:eoText("Valider","Confirm"),callback:(_event,button)=>button.form.elements.item.value},rejectClose:false,modal:true});
   if(pick===null||pick===undefined)return;
   const r=pick===""?eoClear():eoSelect({token:doc,itemId:pick,adjudicated:true});
@@ -316,6 +345,7 @@ Hooks.once("ready",()=>{
  const mod=eoMod();if(!mod)return;mod.api??={};
  mod.api.equippedObjects=Object.freeze({isAvailable:eoAvailable,hasTarget:()=>EO_TARGET!==null,
   target:()=>EO_TARGET?{...EO_TARGET}:null,list:actor=>eoAvailable()?eoList(actor):[],
+  inspect:actor=>eoAvailable()?eoInspect(actor):[],
   select:eoSelect,clear:eoClear,routeCard:eoRouteCard,receipts:()=>eoAvailable()?eoReceipts():[],reviewPending:eoReviewPending,
   subscriptionNames:EO_EVENTS.map(t=>"PF1AE:"+t),listSubscriptions:actor=>EO_EVENTS.flatMap(type=>eoSubscriptions(actor,type).map(({item,call})=>({type,itemUuid:item.uuid,scriptId:call.id??call._id??null})))});
  Hooks.on("renderTokenHUD",eoRenderHUD);
