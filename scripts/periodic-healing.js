@@ -18,7 +18,7 @@ const phClone=x=>JSON.parse(JSON.stringify(x));
 const phPolicy=new Set(["review","nonlethal-first","lethal-first"]);
 const phModes=new Set(["fastHealing","regeneration"]);
 let phTail=Promise.resolve();
-const PH_OWNED=new Map(),PH_UNCERTAIN=new Set();
+const PH_OWNED=new Map(),PH_UNCERTAIN=new Set(),PH_PRE_HP=new WeakMap();
 function phQueue(fn){
  const run=phTail.then(async()=>{try{if(!phAvailable())throw Error("periodic-healing-unavailable");return await fn();}
  catch(e){return phFail(e.message??"periodic-healing-failed");}});
@@ -57,6 +57,7 @@ function phProfileValid(p){
  (p.integrateHealth===undefined||typeof p.integrateHealth==="boolean"&&(!p.integrateHealth||p.mode==="regeneration"&&Array.isArray(p.suppressTypes)))&&
  (p.window==null||p.mode==="regeneration"&&phWindowValid(p.window))&&
  (p.damageReview===undefined||typeof p.damageReview==="boolean")&&
+ (p.bleedDoesNotSuppress===undefined||typeof p.bleedDoesNotSuppress==="boolean"&&p.mode==="regeneration"&&Array.isArray(p.suppressTypes))&&
  (p.mode==="regeneration"?p.traits.regen.trim():p.traits.fastHealing.trim());
 }
 function phProfiles(){
@@ -102,6 +103,11 @@ function phConfigure(d={}){
   }else if(d.mode==="regeneration"&&old?.suppressTypes!==undefined){
    p.suppressTypes=[...old.suppressTypes];p.integrateHealth=old.integrateHealth??false;
   }
+  if(d.bleedDoesNotSuppress!==undefined||d.mode==="regeneration"&&old?.bleedDoesNotSuppress!==undefined){
+   if(d.mode!=="regeneration"||!Array.isArray(p.suppressTypes)||
+    d.bleedDoesNotSuppress!==undefined&&typeof d.bleedDoesNotSuppress!=="boolean")throw Error("periodic-healing-invalid-bleed-policy");
+   p.bleedDoesNotSuppress=d.bleedDoesNotSuppress??old.bleedDoesNotSuppress;
+  }
   if(d.mode==="regeneration"&&old?.window)p.window=old.window;
   if(old?.damageReview||PH_UNCERTAIN.has(a.uuid))p.damageReview=true;
   if(!phProfileValid(p))throw Error("periodic-healing-missing-native-trait");
@@ -120,10 +126,14 @@ function phState(d={},field){
   return {supported:true,profile:p};
  });
 }
+function phPendingBleed(id){
+ try{return (phMod()?.api?.bleed?.receipts?.()??[]).some(r=>r.actorUuid===id&&r.status==="pending");}
+ catch(_){return true;}
+}
 function phPlan(s,p){
  if(!p)return {supported:true,skip:"unconfigured"};
  if(JSON.stringify(s.traits)!==JSON.stringify(p.traits))return phFail("periodic-healing-traits-changed");
- if(p.damageReview||PH_UNCERTAIN.has(s.actorUuid))return phFail("periodic-healing-damage-review");
+ if(p.damageReview||PH_UNCERTAIN.has(s.actorUuid)||Array.isArray(p.suppressTypes)&&phPendingBleed(s.actorUuid))return phFail("periodic-healing-damage-review");
  if(p.paused||p.suppressed||p.window||s.dead)return {supported:true,skip:p.paused?"paused":p.suppressed||p.window?"suppressed":"dead"};
  if(p.mode==="regeneration"&&(s.nonliving||s.con<=0||s.conDamage>=s.con))return phFail("periodic-healing-regeneration-no-con");
  if(p.mode==="fastHealing"&&((s.nonliving&&s.hp<=0)||(!s.nonliving&&(s.con<=0||s.conDamage>=s.con||s.hp<=-s.con))))
@@ -140,7 +150,7 @@ function phRegenerationState(a){
   if(!phEnabled())return "review";
   const s=phSnapshot(a),p=phProfiles().find(x=>x.actorUuid===a.uuid);
   if(p?.mode!=="regeneration"||p.integrateHealth!==true||p.paused||p.damageReview||PH_UNCERTAIN.has(a.uuid)||
-   JSON.stringify(s.traits)!==JSON.stringify(p.traits)||s.nonliving||s.con<=0||s.conDamage>=s.con)return "review";
+   JSON.stringify(s.traits)!==JSON.stringify(p.traits)||s.nonliving||s.con<=0||s.conDamage>=s.con||phPendingBleed(a.uuid))return "review";
   return p.suppressed||p.window?"suppressed":"active";
  }catch(_){return "review";}
 }
@@ -178,7 +188,7 @@ async function phExpireWindows(combat){
   if(!p.damageReview)delete p.window;
   changed=true;
  }
- if(changed)await phSave(PH_PROFILES,rows);
+ if(changed){await phSave(PH_PROFILES,rows);for(const p of rows)if(p.mode==="regeneration")try{phHealthReconcile(await phActor(p.actorUuid));}catch(_){}}
 }
 function phHealthReconcile(actor){
  // Do not await from inside a turn queue: the health service may itself
@@ -205,10 +215,10 @@ async function phNative(actor,s,expected,value,options){
  }finally{PH_OWNED.delete(actor.uuid);}
 }
 function phDamageCard(d={}){
- return phQueue(async()=>{
+ const run=phQueue(async()=>{
   if(!phEnabled()||d.adjudicated!==true)throw Error("periodic-healing-confirmation-required");
   const actor=await phActor(d.actor),s=phSnapshot(actor),rows=phProfiles(),p=rows.find(x=>x.actorUuid===actor.uuid);
-  if(!phHandlesDamage(actor)||p.paused||p.damageReview||PH_UNCERTAIN.has(actor.uuid)||
+  if(!phHandlesDamage(actor)||p.paused||p.damageReview||PH_UNCERTAIN.has(actor.uuid)||PH_OWNED.has(actor.uuid)||phPendingBleed(actor.uuid)||
    JSON.stringify(s.traits)!==JSON.stringify(p.traits))throw Error("periodic-healing-damage-review");
   if(s.dead)throw Error("periodic-healing-dead-review");
   const api=phMod()?.api?.damageResolution;
@@ -263,24 +273,92 @@ function phDamageCard(d={}){
    if(!uncertain||suppress)delete p.damageReview;
    await phSave(PH_PROFILES,rows);
    phHealthReconcile(actor);
-   return {supported:true,plan,after:current,suppressed:!!window,review:!!p.damageReview};
+   return {supported:true,plan,before:s,after:current,suppressed:!!window,review:!!p.damageReview};
   }catch(e){console.warn("[PF1AE][PeriodicHealing] Damage needs GM review",e);return phFail("periodic-healing-damage-review");}
  });
+ // Dispatch once after the healing queue releases; a follow-up action may
+ // itself request another operation. Never roll back or replay damage if
+ // a downstream subscriber fails.
+ return run.then(async result=>{
+  if(result.supported&&result.before&&result.after&&phLeader()){
+   const report=phMod()?.api?.attackOutcomes?._reportControlledDamage;
+   if(typeof report==="function"){
+    try{result.attackOutcome=await report({message:d.message,index:d.index,actorUuid:result.after.actorUuid,before:result.before,after:result.after});}
+    catch(e){result.attackOutcome={processed:false,reason:"controlled-damage-notification-failed"};console.warn("[PF1AE][PeriodicHealing] Attack outcome requires review",e);}
+   }
+  }
+  return result;
+ });
+}
+function phHPChanged(changes){
+ return ["value","offset","nonlethal","temp","max"].some(k=>changes?.system?.attributes?.hp?.[k]!==undefined||changes?.["system.attributes.hp."+k]!==undefined);
+}
+function phPreHP(actor,changes,options,userId){
+ if(!phHandlesDamage(actor)||!phHPChanged(changes)||userId!==game.user.id||!options||typeof options!=="object")return;
+ try{
+  let entries=PH_PRE_HP.get(options);if(!entries){entries=new Map();PH_PRE_HP.set(options,entries);}
+  if(entries.has(actor.uuid)){entries.set(actor.uuid,null);return;}
+  entries.set(actor.uuid,{snapshot:phSnapshot(actor),at:Date.now()});
+ }catch(_){}
+}
+function phPureHealing(actor,options,userId){
+ if(userId!==game.user.id||!options||typeof options!=="object"||PH_OWNED.has(actor.uuid))return false;
+ const entries=PH_PRE_HP.get(options),entry=entries?.get(actor.uuid);
+ entries?.delete(actor.uuid);
+ if(!entry||Date.now()-entry.at>5000)return false;
+ const before=entry.snapshot,after=phSnapshot(actor);
+ return !before.dead&&!after.dead&&after.hp>=before.hp&&after.nonlethal<=before.nonlethal&&
+  (after.hp>before.hp||after.nonlethal<before.nonlethal)&&
+  JSON.stringify({...before,hp:after.hp,nonlethal:after.nonlethal})===JSON.stringify(after);
+}
+function phMarkReview(id){
+ PH_UNCERTAIN.add(id);
+ return phQueue(async()=>{
+  const rows=phProfiles(),p=rows.find(x=>x.actorUuid===id);
+  if(p){p.damageReview=true;await phSave(PH_PROFILES,rows);try{phHealthReconcile(await phActor(id));}catch(_){}}
+  return {supported:true};
+ }).then(r=>{if(!r.supported)console.warn("[PF1AE][PeriodicHealing] Damage review could not be persisted",r);return r;});
 }
 function phObserveHP(actor,changes,options,userId){
  if(!phHandlesDamage(actor))return;
- const keys=["value","offset","nonlethal","temp","max"];
- if(!keys.some(k=>changes?.system?.attributes?.hp?.[k]!==undefined||changes?.["system.attributes.hp."+k]!==undefined))return;
+ if(!phHPChanged(changes))return;
  const expected=PH_OWNED.get(actor.uuid);
  try{if(expected&&userId===game.user.id&&JSON.stringify(phResource(phSnapshot(actor)))===JSON.stringify(expected))return;}catch(_){}
  // No provenance is carried by PF1 11.11's final Actor.update. An
  // outside write is never silently interpreted as a typed hit.
- PH_UNCERTAIN.add(actor.uuid);
- void phQueue(async()=>{
-  const rows=phProfiles(),p=rows.find(x=>x.actorUuid===actor.uuid);
-  if(p){p.damageReview=true;await phSave(PH_PROFILES,rows);}
-  return {supported:true};
- }).then(r=>{if(!r.supported)console.warn("[PF1AE][PeriodicHealing] Damage review could not be persisted",r);});
+ try{if(phPureHealing(actor,options,userId))return;}catch(_){}
+ void phMarkReview(actor.uuid);
+}
+// The Bleed service already owns a durable pending turn receipt. Do not
+// enqueue on phTail: the periodic-healing turn may be awaiting that service.
+async function phApplyBleed({actor,amount,key}={}){
+ if(!phHandlesDamage(actor))return {handled:false};
+ const p=phProfiles().find(x=>x.actorUuid===actor.uuid);
+ if(p?.bleedDoesNotSuppress!==true)return {handled:false};
+ const receipt=phMod()?.api?.bleed?.receipts?.().find(r=>r.key===key&&r.actorUuid===actor.uuid&&r.status==="pending");
+ if(!receipt||!phInt(amount)||amount<=0||PH_OWNED.has(actor.uuid))throw Error("periodic-healing-bleed-review");
+ if(p.damageReview||PH_UNCERTAIN.has(actor.uuid))return {handled:false};
+ const s=phSnapshot(actor);
+ if(s.dead||JSON.stringify(s.traits)!==JSON.stringify(p.traits))return {handled:false};
+ try{
+  const expected=phExpected(s,amount,false);
+  await phNative(actor,s,expected,amount,{interactive:false,ratio:1,reduction:0});
+  if(PH_UNCERTAIN.has(actor.uuid))throw Error("periodic-healing-bleed-review");
+  return {handled:true};
+ }catch(e){void phMarkReview(actor.uuid);throw e;}
+}
+function phInterrupt(combat,force=false){
+ if(!phEnabled())return;
+ try{
+  const ids=phProfiles().filter(p=>p.window?.combatId===combat?.id&&!p.damageReview&&
+   (force||!combat.started||!Array.isArray(combat.turns)||JSON.stringify(combat.turns.map(c=>c.id))!==JSON.stringify(p.window.order))).map(p=>p.actorUuid);
+  for(const id of ids)void phMarkReview(id);
+ }catch(e){console.warn("[PF1AE][PeriodicHealing] Combat interruption review failed",e);}
+}
+function phAuthorityReview(){
+ if(!phEnabled())return;
+ try{for(const p of phProfiles())if(p.window&&!p.damageReview)void phMarkReview(p.actorUuid);}
+ catch(e){console.warn("[PF1AE][PeriodicHealing] Authority review failed",e);}
 }
 function phInspect(a){
  try{if(!phAvailable())throw Error("periodic-healing-unavailable");
@@ -364,15 +442,26 @@ function phSchedule(combat){
 }
 Hooks.once("init",()=>{
  game.settings.register(PH_NS,PH_ENABLE,{scope:"world",config:true,type:Boolean,default:false,
-  name:"PF1AE.Settings.AutomaticPeriodicHealing.Name",hint:"PF1AE.Settings.AutomaticPeriodicHealing.Hint"});
+  name:"PF1AE.Settings.AutomaticPeriodicHealing.Name",hint:"PF1AE.Settings.AutomaticPeriodicHealing.Hint",onChange:value=>{if(value)phAuthorityReview();}});
  for(const k of [PH_PROFILES,PH_RECEIPTS])game.settings.register(PH_NS,k,{scope:"world",config:false,type:Array,default:[]});
 });
 Hooks.once("ready",()=>{
  const mod=phMod();if(!mod)return;mod.api??={};
  mod.api.periodicHealing=Object.freeze({isAvailable:phAvailable,isEnabled:phEnabled,configure:phConfigure,inspect:phInspect,
   pause:d=>phState(d,"paused"),suppress:d=>phState(d,"suppressed"),process:phRun,review:phReview,
-  receipts:()=>phAvailable()?phReceipts():[],regenerationState:phRegenerationState,handlesDamage:phHandlesDamage,applyDamageCard:phDamageCard});
+  receipts:()=>phAvailable()?phReceipts():[],regenerationState:phRegenerationState,handlesDamage:phHandlesDamage,applyDamageCard:phDamageCard,
+  _applyBleedDamage:phApplyBleed});
+ Hooks.on("preUpdateActor",phPreHP);
  Hooks.on("updateActor",phObserveHP);
- Hooks.on("updateCombat",(c,ch)=>{if(Object.hasOwn(ch??{},"round")||Object.hasOwn(ch??{},"turn"))phSchedule(c);});
- Hooks.on("combatTurnChange",(c,prev,next)=>{if(prev?.round!==next?.round||prev?.combatantId!==next?.combatantId)phSchedule(c);});
+ Hooks.on("pf1aeBleedApplied",event=>{if(phEnabled()&&phText(event?.actorUuid))void phActor(event.actorUuid).then(phHealthReconcile).catch(()=>{});});
+ Hooks.on("updateCombat",(c,ch)=>{phInterrupt(c);if(Object.hasOwn(ch??{},"round")||Object.hasOwn(ch??{},"turn"))phSchedule(c);});
+ Hooks.on("combatTurnChange",(c,prev,next)=>{
+  if(prev?.round>next?.round||prev?.round===next?.round&&Number.isInteger(prev?.turn)&&Number.isInteger(next?.turn)&&prev.turn>next.turn)phInterrupt(c,true);
+  if(prev?.round!==next?.round||prev?.combatantId!==next?.combatantId)phSchedule(c);
+ });
+ Hooks.on("deleteCombat",c=>phInterrupt(c,true));
+ for(const name of ["createCombatant","deleteCombatant","updateCombatant"])Hooks.on(name,c=>phInterrupt(c.parent));
+ let wasEnabled=phEnabled();
+ Hooks.on("updateUser",()=>{const enabled=phEnabled();if(enabled&&!wasEnabled)phAuthorityReview();wasEnabled=enabled;});
+ phAuthorityReview();
 });

@@ -386,3 +386,7 @@ message de chat ne doit jamais déclencher une seconde application de dégâts.
    saignement issus de capacités sont toujours traités normalement.
 9. Vérifier la migration d'un Buff manuel v1.31 avec la condition native
    active : il disparaît après le transfert des flags.
+
+## Reçu incertain — 1.53.19
+
+Après un échec laissant `status: 'pending'`, le MJ élu peut contrôler les PV et appeler `await game.modules.get('pf1-automation-engine').api.bleed.reviewPending({key,actorUuid,adjudicated:true})`. Le reçu conserve son identité de tour et passe à `skipped` avec motif d'acquittement ; aucun dégât, soin, jet ou événement de dommage n'est rejoué. Les profils de régénération typée refusent de déduire une protection ou des soins tant qu'un reçu de saignement pending subsiste. Voir [PERIODIC-HEALING](PERIODIC-HEALING.md).

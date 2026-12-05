@@ -176,6 +176,12 @@ async function hit(c){return api.process(c)}
  const failure=await hit(bc);
  assert.equal(failure.pending,true,'same Script Call cannot double reduce');
  assert.equal(rows.get('bleedTurnReceipts').at(-1).status,'pending');
+ const pending=rows.get('bleedTurnReceipts').at(-1);
+ assert.equal((await second.reviewPending({key:pending.key,actorUuid:pending.actorUuid,adjudicated:true})).supported,false);
+ assert.equal((await api.reviewPending({key:pending.key,actorUuid:'Actor.other',adjudicated:true})).supported,false);
+ assert.equal((await api.reviewPending({key:pending.key,actorUuid:pending.actorUuid,adjudicated:true})).reviewed,true);
+ assert.equal(rows.get('bleedTurnReceipts').at(-1).status,'skipped');
+ assert.equal((await api.reviewPending({key:pending.key,actorUuid:pending.actorUuid,adjudicated:true})).supported,false);
  assert.equal((await hit(bc)).skipped,'already claimed','fails closed on retry');
  b.items.contents=b.items.contents.filter(x=>x!==attached.item&&x!==duplicate.item);
  const bcNew=combat(b,{round:5,id:'combat-b'});
