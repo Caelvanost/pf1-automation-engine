@@ -2,7 +2,7 @@
   "id": "pf1-automation-engine",
   "title": "PF1 Automation Engine",
   "description": "Pathfinder 1e automation engine for Foundry v13: attacks, cover including PF1 Waters aquatic immersion, defenses (including precision and critical hit immunities), mixed lethal/nonlethal damage, native custom damage types, negative-level tracking and opt-in recovery, periodic healing, verified regeneration and equipped object targeting, opt-in massive damage, native damage dialog preview, GM review centre, action results, saves, rests and native item scripts.",
-  "version": "1.53.24",
+  "version": "1.53.25",
   "authors": [
     {
       "name": "Caelvanost"
@@ -114,6 +114,6 @@
       "path": "lang/fr.json"
     }
   ],
-  "download": "https://github.com/Caelvanost/pf1-automation-engine/releases/download/v1.53.24/pf1-automation-engine-v1.53.24.zip",
+  "download": "https://github.com/Caelvanost/pf1-automation-engine/releases/download/v1.53.25/pf1-automation-engine-v1.53.25.zip",
   "socket": true
 }
