@@ -75,6 +75,10 @@
         "Name": "Automate configured periodic healing (experimental)",
         "Hint": "Heals GM-configured actors at turn start, after bleed. Typed regeneration profiles can track verified damage and health protection. Unverified cases require adjudication; never resurrects."
       },
+      "NativeDamagePreview": {
+        "Name": "PF1AE preview in native damage dialog",
+        "Hint": "Adds an independent panel, card-bound exceptions and explicit application after closing the native dialog. Disabled by default; elected GM."
+      },
       "AutomaticMassiveDamage": {
         "Name": "Automate massive damage (optional rule)",
         "Hint": "Native Fortitude save for a verified single attack applied by the elected GM. Death on verified failure; ambiguous cases require review."
