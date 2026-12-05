@@ -188,7 +188,8 @@ async function ndApplyStandard(actor,args,plan,before){
  finally{ND_WRITE=false;}
 }
 async function ndApply(app,{adjudicated=false}={}){
- if(adjudicated!==true||!ndEnabled()||!ndBridgeReady()||ND_BUSY.has(app)||ND_CONSUMED.has(app))return ndFail("native-preview-confirmation-required");
+ if(adjudicated!==true||!ndEnabled()||!ndBridgeReady()||app?.rendered!==true||
+  ndApi()?.attackOutcomes?._isNativeApplying?.(app)===true||ND_BUSY.has(app)||ND_CONSUMED.has(app))return ndFail("native-preview-confirmation-required");
  ND_BUSY.add(app);
  try{
   const preview=ndPreview(app);
@@ -207,7 +208,7 @@ async function ndApply(app,{adjudicated=false}={}){
    "<p>Use the PF1AE card calculation, not the native form adjustments. The native dialog will close without applying its values.</p>")+"<p>"+plan.total+" "+ndText("dégâts avant absorption par PV temporaires.","damage before temporary HP absorption.")+"</p>",rejectClose:false});
   if(ok!==true)return {supported:true,cancelled:true};
   const fresh=ndPreview(app);
-  if(!fresh.supported||fresh.actors.length!==1||fresh.actors[0].uuid!==actor.uuid||
+  if(app.rendered!==true||ndApi()?.attackOutcomes?._isNativeApplying?.(app)===true||!fresh.supported||fresh.actors.length!==1||fresh.actors[0].uuid!==actor.uuid||
    fresh.args.message!==args.message||fresh.args.index!==args.index||fresh.args.critical!==args.critical||fresh.args.ratio!==args.ratio||
    fresh.rows[0].mode!==row.mode||!ndSame(fresh.rows[0].plan,plan)||
    (objectMode?!ndSame(ndSelectedObject(actor).target,selected.target)||!ndSame(ndSelectedObject(actor).item,selected.item):!ndSame(ndSnapshot(actor),before)))
@@ -276,10 +277,17 @@ async function ndExceptions(app,actor){
  const attack=args.message.systemRolls.attacks[args.index];
  const ids=[...new Set([...attack.damage,...(attack.critDamage??[])].flatMap(r=>ndArray(r.damageType?.types)??[]))].filter(x=>typeof x==="string").sort();
  const esc=s=>String(s).replace(/[&<>"']/g,ch=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[ch]));
+ const eligible=(id,i)=>{
+  if(["positive","negative"].includes(id))return false;
+  const entry=globalThis.pf1?.registry?.damageTypes?.get?.(id);
+  if(i===2)return entry?.category==="energy"&&entry.isModifier===false;
+  if(i===3||i===4)return entry?.isModifier!==true;
+  return true;
+ };
  const labels=[ndText("Ignorer immunités","Ignore immunities"),ndText("Ignorer vulnérabilités","Ignore vulnerabilities"),ndText("Ignorer résistances","Ignore resistances"),ndText("Ignorer RD","Ignore DR"),ndText("Ignorer solidité","Ignore hardness"),ndText("Ignorer immunité aux critiques","Ignore critical immunity")];
  const html=names.map((k,i)=>i===5?'<label><input type="checkbox" name="'+k+'" '+(prior[k]===true?"checked":"")+'> '+labels[i]+"</label>":
   '<label>'+labels[i]+'<select multiple name="'+k+'">'+(i===3||i===4?'<option value="__all__" '+(prior[k]===true?"selected":"")+'>'+ndText("Toutes","All")+'</option>':"")+
-  ids.map((id,j)=>'<option value="id-'+j+'" '+(Array.isArray(prior[k])&&prior[k].includes(id)?"selected":"")+'>'+esc(id)+'</option>').join("")+'</select></label>').join("<br>");
+  ids.map((id,j)=>eligible(id,i)?'<option value="id-'+j+'" '+(Array.isArray(prior[k])&&prior[k].includes(id)?"selected":"")+'>'+esc(id)+'</option>':"").join("")+'</select></label>').join("<br>");
  const result=await dialog.prompt({window:{title:ndText("Exceptions de défense — carte et cible","Defense exceptions — card and target")},
   content:"<p>"+ndText("Exceptions persistantes pour cette carte, cet index et cette cible. Désélectionner toutes les options pour les supprimer. Les réglages natifs ne sont pas modifiés.","Persistent exceptions for this card, index and target. Deselect every option to remove them. Native settings are unchanged.")+"</p>"+html,
   ok:{label:ndText("Enregistrer","Save"),callback:(_ev,b)=>Object.fromEntries(names.map((k,i)=>{
