@@ -1,4 +1,4 @@
-> **Current behavior (v1.53.4):** the 24 experimental ability types, registry setting, icons and native mixed-card paths documented in historical sections below were removed. The `abilityDamage`, `abilityPenalties` and `abilityThresholds` APIs remain available. No backward compatibility or PF1AE migration by default. Do not apply old ability-type chat totals to HP.
+> **Current behavior (v1.53.24):** the six reserved ability-damage types are restored through the opt-in Action Results service. The other historical drain/restoration types remain retired. Reserved IDs are guarded against HP application; separate card buttons are required. See [ACTION-RESULTS](ACTION-RESULTS.md). Historical sections below describe prior implementations, not the current interface.
 
 # Native damage multiplier and basic damage resolution (1.50.0)
 
