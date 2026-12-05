@@ -42,9 +42,17 @@ function ndContext(app){
  if(!ndNative(app)||!ndEnabled())throw Error("native-preview-unavailable");
  if(app.isHealing===true||app.asWounds===true||!Number.isFinite(app.value)||app.value<=0)throw Error("native-preview-not-standard-damage");
  const extra=app.extraOptions;
- const message=extra?.message,element=extra?.element;
- const args=ndDamage()?.cardButtonArgs?.(message,element);
- if(!args||args.message!==message||args.index!==extra.attackIndex||
+ const rawMessage=extra?.message;
+ const message=typeof rawMessage==="string"?game.messages?.get?.(rawMessage.replace(/^ChatMessage\./,"")):rawMessage;
+ const rawIndex=extra?.attackIndex,index=typeof rawIndex==="string"&&/^\d+$/.test(rawIndex)?Number(rawIndex):rawIndex;
+ const element=extra?.element;
+ let args=ndDamage()?.cardButtonArgs?.(message,element);
+ // A native dialog may discard the originating DOM element. Only accept
+ // explicit structured card options in that case, never infer from the
+ // displayed damage total, multiplier, selected token or last attack.
+ if(!element&&message&&ndInt(index)&&index>=0&&typeof extra?.isCritical==="boolean"&&[1,0.5].includes(extra?.ratio))
+  args={message,index,critical:extra.isCritical,ratio:extra.ratio};
+ if(!args||args.message!==message||args.index!==index||
   game.messages?.get?.(message.id)!==message||message.isContentVisible===false||
   extra.reference!=null&&extra.reference!==message.uuid)
   throw Error("native-preview-card-context-unverified");
