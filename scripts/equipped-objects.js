@@ -57,7 +57,7 @@ function eoApproved(actor,item,call){
  // for any player-owned source. Never execute arbitrary remote code.
  try{
   const users=eoArray(game.users);
-  if(!game.users)return false;
+  if(!game.users||users.some(u=>!u.isGM)&&(typeof actor.testUserPermission!=="function"||typeof item.testUserPermission!=="function"))return false;
   const owned=users.some(u=>!u.isGM&&(actor.testUserPermission?.(u,"OWNER")===true||item.testUserPermission?.(u,"OWNER")===true));
   return !owned||eoMod()?.api?.scriptApprovals?.check?.(actor,item,call)?.approved===true;
  }catch(_){return false;}
@@ -149,6 +149,20 @@ function eoPreview(snapshot,args){
  return eoDamage().previewObjectCard({...args,hardness:snapshot.hardness,hp:snapshot.hp,maxHp:snapshot.maxHp});
 }
 const eoSame=(a,b)=>JSON.stringify(a)===JSON.stringify(b);
+async function eoChooseMultipliers(dialog,plan){
+ if(typeof dialog?.prompt!=="function")throw Error("object-dialog-unavailable");
+ const groups=plan.components?.filter(r=>r.raw>0&&Array.isArray(r.types))??[];
+ if(!groups.length||groups.length>32)throw Error("object-material-groups-unavailable");
+ const rows=groups.map((r,i)=>"<label>"+eoEscape(r.types.join(" + "))+" — "+r.raw+
+  ' <select name="eo-scale-'+i+'"><option value="">'+eoText("Standard","Standard")+
+  '</option><option value="0">0 ×</option><option value="0.5">0,5 ×</option><option value="1">1 ×</option><option value="2">2 ×</option></select></label>').join("<br>");
+ return dialog.prompt({window:{title:eoText("Adapter les dégâts au matériau","Adjust damage for material")},
+  content:"<p>"+eoText("Remplacer la réduction standard uniquement pour les groupes choisis, avant solidité. Ne pas doubler une réduction déjà intégrée au jet.","Override standard scaling only for selected groups, before hardness. Do not duplicate adjustments already included in the roll.")+"</p>"+rows,
+  ok:{label:eoText("Recalculer","Recalculate"),callback:(_event,button)=>groups.flatMap((r,i)=>{
+   const v=button.form.elements.namedItem("eo-scale-"+i)?.value;
+   return v===""?[]:[{types:[...r.types],multiplier:Number(v)}];
+  })},rejectClose:false,modal:true});
+}
 async function eoRouteCard({args,button,event,objectMultipliers=null,adjudicated=false}={}){
  if(!EO_TARGET)return eoFail("object-no-target");
  if(objectMultipliers!==null&&adjudicated!==true)return eoFail("object-material-adjudication-required");
@@ -162,24 +176,40 @@ async function eoRouteCard({args,button,event,objectMultipliers=null,adjudicated
  EO_BUSY=true;if(button)button.disabled=true;
  try{
   const {snapshot}=await eoResolve(target);
-  const plan=eoPreview(snapshot,args);
+  let plan=eoPreview(snapshot,args);
   if(!plan?.supported)throw Error(plan?.reason??"object-plan-unverified");
   const dialog=globalThis.foundry?.applications?.api?.DialogV2;
   if(typeof dialog?.wait!=="function")throw Error("object-dialog-unavailable");
-  const health=plan.objectHealth;
-  // Sunder permits sparing only if damage would take HP below zero.
-  const buttons=health.destroyed&&plan.total>snapshot.hp?[
+  let choice,health;
+  const summary=eoEscape(snapshot.name)+" — "+snapshot.hp+"/"+snapshot.maxHp+" PV; "+
+   eoText("Solidité","Hardness")+" "+snapshot.hardness;
+  // Optional per-hit material adjudication, followed by a second full
+  // confirmation. It is never silently retained for the next attack.
+  for(let stage=0;stage<2;stage++){
+   health=plan.objectHealth;
+   // Sunder permits sparing only if damage would take HP below zero.
+   const buttons=health.destroyed&&plan.total>snapshot.hp?[
    {action:"spare",label:eoText("Laisser à 1 PV","Leave at 1 HP"),default:true},
    {action:"destroy",label:eoText("Détruire (0 PV)","Destroy (0 HP)")}
   ]:health.destroyed?[{action:"destroy",label:eoText("Détruire (0 PV)","Destroy (0 HP)"),default:true}]:[{action:"apply",label:eoText("Appliquer à l'objet","Apply to object"),default:true}];
-  buttons.push({action:"cancel",label:eoText("Annuler","Cancel")});
-  const summary=eoEscape(snapshot.name)+" — "+snapshot.hp+"/"+snapshot.maxHp+" PV; "+
-   eoText("Solidité","Hardness")+" "+snapshot.hardness;
-  const choice=await dialog.wait({window:{title:eoText("Dégâts à l'objet équipé","Damage equipped object")},
+   if(stage===0&&objectMultipliers===null&&plan.components?.some(r=>r.raw>0))
+    buttons.push({action:"material",label:eoText("Adapter au matériau","Adjust for material")});
+   buttons.push({action:"cancel",label:eoText("Annuler","Cancel")});
+   choice=await dialog.wait({window:{title:eoText("Dégâts à l'objet équipé","Damage equipped object")},
    content:"<p><strong>"+summary+"</strong></p><p>"+eoText("Dégâts après défenses : ","Damage after defenses: ")+plan.total+
     " → "+health.remaining+"/"+snapshot.maxHp+" PV.</p>"+(objectMultipliers!==null?"<p>"+eoText("Exception de matériau arbitrée par le MJ.","GM-adjudicated material exception.")+"</p>":"")+"<p>"+eoText("Les PV de la créature ne seront pas modifiés.","The creature's HP will not be changed.")+"</p>",
    buttons,rejectClose:false,modal:true});
-  if(!buttons.some(b=>b.action===choice)||choice==="cancel")return {supported:true,cancelled:true};
+   if(!buttons.some(b=>b.action===choice)||choice==="cancel")return {supported:true,cancelled:true};
+   if(choice!=="material")break;
+   const rules=await eoChooseMultipliers(dialog,plan);
+   if(!Array.isArray(rules))return {supported:true,cancelled:true};
+   const refreshed=await eoResolve(target);
+   if(!eoSame(refreshed.snapshot,snapshot)||!eoSame(eoPreview(snapshot,args),plan))throw Error("object-plan-changed");
+   objectMultipliers=rules;args={...args,objectMultipliers:rules};
+   plan=eoPreview(snapshot,args);
+   if(!plan?.supported)throw Error(plan?.reason??"object-plan-unverified");
+  }
+  if(choice==="material")return eoFail("object-card-review");
   const live=await eoResolve(target),fresh=eoPreview(live.snapshot,args);
   if(!fresh?.supported||!eoSame(live.snapshot,snapshot)||!eoSame(fresh,plan))throw Error("object-plan-changed");
   const remaining=choice==="spare"?1:health.remaining;
@@ -195,12 +225,13 @@ async function eoRouteCard({args,button,event,objectMultipliers=null,adjudicated
   if(!eoId(source?.actorUuid)||!eoId(source?.itemUuid)||!eoId(source?.actionId)||
    card?.messageId!==args.message.id||card.index!==args.index)throw Error("object-event-source-unverified");
   const row={id,state:"pending",itemUuid:snapshot.itemUuid,actorUuid:snapshot.actorUuid,tokenUuid:target.tokenUuid,
-   source,card,before:snapshot.hp,after:remaining,hardness:snapshot.hardness,maxHp:snapshot.maxHp};
+   source,card,objectMultipliers,before:snapshot.hp,after:remaining,hardness:snapshot.hardness,maxHp:snapshot.maxHp};
   await eoSaveReceipt(row);
   // Recheck identity and durability after the durable claim; the pending
   // receipt is ours, so do not call the general resolver which blocks it.
   const checkDoc=await fromUuid(target.tokenUuid),checkItem=checkDoc?.actor?.items?.get?.(target.itemId);
-  if(!eoAvailable()||EO_TARGET!==target||checkDoc?.actor?.uuid!==target.actorUuid||
+  const controlled=globalThis.canvas?.tokens?.controlled??[];
+  if(!eoAvailable()||EO_TARGET!==target||controlled.length!==1||eoToken(controlled[0]).uuid!==target.tokenUuid||checkDoc?.actor?.uuid!==target.actorUuid||
    !eoSame(eoSnapshot(checkItem,checkDoc.actor),snapshot)||
    !eoSame(eoPreview(snapshot,args),plan))throw Error("object-plan-changed");
   const result=await checkItem.update({"system.hp.offset":offset});
