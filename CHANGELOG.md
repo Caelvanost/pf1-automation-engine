@@ -1,3 +1,8 @@
+# Non publié — consolidation documentaire (06/12/2026)
+
+- Ajout du point d'entrée AGENTS.md et d'une mémoire persistante autonome : [index](docs/INDEX.md), architecture, exigences, décisions, conventions, roadmap canonique, état, problèmes, développement, tests et passation ; [audit initial](docs/AUDIT-2026-12-06.md).
+- Préservation de l'historique, README actualisé, anciens guides signalés et exclusions Git renforcées pour les fichiers privés. Aucune modification du moteur, du manifeste, des tests ou de la release fonctionnelle 1.53.25. Le gate de la PR documentaire doit être constaté séparément.
+
 # 1.53.25 — Correctif BUG-001 : équipements intacts invisibles dans le ciblage
 
 - Diagnostic réel PF1 11.11 : armure équipée, source HP `{base:35}` ; valeurs préparées `{base:35,offset:0,max:35,value:35}` ; solidité totale 10. Le filtre exigeait un offset source explicite et excluait l'armure. Accepter l'absence de ce champ uniquement si la base source correspond à la base préparée, l'offset préparé vaut zéro et les PV sont au maximum. Les offsets non nuls doivent toujours être présents et identiques. Aucune modification du calcul de solidité, des règles de ciblage ou de l'écriture native `system.hp.offset` ; contrôle strict du résultat après mutation maintenu.

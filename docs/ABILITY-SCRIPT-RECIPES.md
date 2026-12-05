@@ -1,5 +1,7 @@
 # Caractéristiques par scripts — PF1AE v1.52.21
 
+> **Mise à jour de lecture (1.53.24+) :** le retrait du registre historique décrit ci-dessous a été partiellement remplacé à la demande du MJ. Les six types d'affaiblissement sont rétablis dans les instances natives, avec boutons séparés et option Action Results. Les autres opérations restent via API. Consulter [ACTION-RESULTS](ACTION-RESULTS.md) et [DECISIONS](DECISIONS.md) ADR-009/015 avant d'appliquer les recettes.
+
 Foundry VTT 13, PF1 11.11. Activer les automatisations génériques et le calcul automatique des défenses ; désactiver Automate Damage. Depuis la v1.53.4, le registre et le réglage de compatibilité historique sont supprimés. Les caractéristiques se gèrent exclusivement via les API de scripts.
 
 **Sécurité et règles.** Les scripts ci-dessous ne prouvent pas une touche, une sauvegarde ratée ou une résistance à la magie franchie. Le MJ confirme l'issue avant d'appliquer. `abilityDamage.apply` exige la propriété de la cible ou un MJ ; `abilityPenalties.apply` exige le MJ actif élu et le gestionnaire de durée. Aucun script joueur n'obtient de droits MJ. Utiliser un identifiant stable par événement et effet (même identifiant et même montant en cas de réexécution). Les reçus sont bornés ; un jet répété avec un nouvel identifiant est une nouvelle application. Les macros ci-dessous sont des exemples MJ, pas des automatismes de joueur ni des scripts à appeler au seul lancement de l'action.

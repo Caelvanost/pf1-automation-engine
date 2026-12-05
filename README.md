@@ -1,5 +1,75 @@
 # PF1 Automation Engine
 
+Moteur générique d'automatisation **Pathfinder 1re édition** pour Foundry VTT **13** / PF1 **11.11**. Il complète les mécanismes natifs, avec des API et des Script Calls réutilisables, sans coder individuellement les dons, sorts ou aptitudes de classe.
+
+**Version fonctionnelle de référence : 1.53.25**, publiée avec son ZIP le 5 décembre 2026 UTC. Vérifier la version effective dans [module.json](module.json), [les releases](https://github.com/Caelvanost/pf1-automation-engine/releases) et [l'état courant](docs/STATUS.md). Le module demeure expérimental : publication et tests simulés ne prouvent pas une validation complète dans Foundry.
+
+## Pour les utilisateurs et MJ
+
+Fonctionnalités implémentées (certaines optionnelles, avec limites) :
+
+- Automatisations d'objets, événements et Script Calls natifs, durée et groupes d'effets, approbations et restauration.
+- Attaques, sauvegardes, portée, tir en mêlée, couverture, position, mouvement, immersion et auras ; propriétés de munitions.
+- Résolution des dégâts/défenses, immunités et exceptions, létal/non létal, dégâts et API de caractéristiques.
+- États et santé, Mort/Vaincu, saignement, repos, niveaux négatifs, soins périodiques et régénération, dégâts massifs.
+- Ciblage d'un équipement, aperçu du dialogue natif, centre MJ d'arbitrage.
+- Résultats d'action : Effet, État préjudiciable et six types d'affaiblissement, boutons séparés dans les cartes de chat.
+
+Le remplacement exhaustif d'Automate Damage, Roll Bonuses et Improved Conditions reste un objectif et ne doit pas être considéré achevé. PF1 Firearms and Reload, PF1 Waters et PF1 Skull & Shackles restent indépendants. Consulter [STATUS](docs/STATUS.md) pour l'état réel et [KNOWN_ISSUES](docs/KNOWN_ISSUES.md) pour les limites.
+
+### Installation
+
+Prérequis : Foundry VTT 13 (13.351 dans le manifeste), système PF1 11.11. Dans Foundry > Add-on Modules > Install Module, utiliser :
+
+```text
+https://raw.githubusercontent.com/Caelvanost/pf1-automation-engine/main/module.json
+```
+
+Ou installer le ZIP versionné de la release, `module.json` directement dans `Data/modules/pf1-automation-engine/`. Activer le module dans un monde de test. Vérifier les réglages optionnels et les conflits avec les autres moteurs. Ne pas activer deux moteurs pour la même règle. En venant de l'ancien namespace, sauvegarder le monde et suivre [MIGRATION-V1.5](MIGRATION-V1.5.md). Aucun secret ou fichier de monde n'est nécessaire dans ce dépôt.
+
+### Configuration et utilisation
+
+Ouvrir les paramètres du module. Les automatisations génériques sont activées par défaut ; les options récentes de résultats, dégâts massifs, régénération, niveaux négatifs automatiques, dialogue compagnon et santé demandent une activation appropriée. Les types d'affaiblissement nécessitent un rechargement. Voir les guides par fonctionnalité :
+
+| Besoin | Guide |
+|---|---|
+| Scripts natifs, durée et effets | [Script Calls](API-SCRIPTS-OBJET.md), [Groupes d'effets](API-EFFETS-GROUPES.md), [Durées](API-DUREES.md) |
+| Attaques et sauvegardes | [Résolution](API-ATTACK-RESOLUTION.md), [Save Outcomes](docs/SAVE-OUTCOMES.md) |
+| Dégâts et défenses | [Damage Resolution](docs/DAMAGE-RESOLUTION.md) |
+| Résultats natifs | [Action Results](docs/ACTION-RESULTS.md) |
+| Équipements | [Equipped Objects](docs/EQUIPPED-OBJECTS.md) |
+| Santé, états, saignement | [Health](docs/HEALTH-CONDITIONS.md), [Conditions](docs/CONDITIONS.md), [Bleed](docs/BLEED.md) |
+| Arbitrage d'une écriture incertaine | [Centre MJ](docs/REVIEW-CENTRE.md) |
+| Tous les guides | [Index](docs/INDEX.md) |
+
+Les mutations importantes passent par le MJ élu et des permissions/approbations selon le service. Un reçu incertain nécessite une inspection, pas un rejeu.
+
+## Pour les développeurs et agents
+
+**Lire d'abord [AGENTS.md](AGENTS.md), [STATUS](docs/STATUS.md), [HANDOVER](docs/HANDOVER.md), [INDEX](docs/INDEX.md).** Le dépôt contient sa mémoire persistante ; aucune conversation externe n'est requise pour comprendre le contexte versionné.
+
+- [Architecture](docs/ARCHITECTURE.md), [exigences](docs/REQUIREMENTS.md), [mémoire](docs/MEMORY.md), [décisions](docs/DECISIONS.md), [conventions](docs/CONVENTIONS.md).
+- [Roadmap canonique](docs/ROADMAP.md), [problèmes connus](docs/KNOWN_ISSUES.md), [audit initial](docs/AUDIT-2026-12-06.md).
+- [Installation/développement/publication](docs/DEVELOPMENT.md), [tests et preuves](docs/TESTING.md), [changelog](CHANGELOG.md).
+
+JavaScript ES, sans transpilation. Tests Node CommonJS ; build de référence Windows PowerShell. Exemple depuis la racine :
+
+```powershell
+node --check scripts/action-results.js
+node tests/action-results.test.cjs
+powershell -NoProfile -File .\build_release.ps1
+```
+
+Les workflows GitHub vérifient les 66 suites maintenues, le paquet et le manifeste ; sept suites historiques sont hors gate. Pour les modifications fonctionnelles autorisées : PR, test, version/URL, release et ZIP confirmés, nettoyage des branches intégrées. Pour les docs seules, ne pas incrémenter le module ni republier le ZIP. Construire depuis un checkout propre, sans secrets (le build ne suit pas .gitignore).
+
+---
+
+## Historique du README — contenu antérieur conservé
+
+> Le texte ci-dessous est conservé pour ne perdre aucune connaissance ni exemple historique. Les versions, consignes et statuts qu'il mentionne décrivent leurs périodes respectives. **Les références canoniques actuelles sont les documents ci-dessus et le code du commit consulté.** La première partie historique peut annoncer une version antérieure. Ne pas déduire une validation ou un comportement actuel de ces mentions seules.
+
+# PF1 Automation Engine
+
 **Version de développement : 1.53.24.** Résultats d'action : sections Effet et État préjudiciable et six types d'affaiblissement rétablis, boutons séparés dans les cartes : [guide](docs/ACTION-RESULTS.md).
 
  Centre d'arbitrage MJ, registre des applications interrompues, notifications de dégâts massifs et index des API santé/dégâts : [guide de consolidation](docs/REVIEW-CENTRE.md). La version installable et son état de publication sont donnés par [les releases GitHub](https://github.com/Caelvanost/pf1-automation-engine/releases). Les essais Node ne remplacent pas la validation réelle Foundry 13/PF1 11.11.

@@ -10,3 +10,27 @@
 .idea/
 *.log
 .DS_Store
+
+# Fichiers locaux privés / outils d'assistance (jamais versionner)
+.codex/
+.chatgpt/
+.claude/
+.cursor/
+.env
+.env.*
+!.env.example
+!.env.sample
+/auth.json
+/credentials.json
+/secrets.json
+*.pem
+*.key
+*.p12
+*.pfx
+
+# Données de test Foundry locales, caches et sauvegardes
+/Data/
+/worlds/
+/backups/
+*.local.json
+*.local.md

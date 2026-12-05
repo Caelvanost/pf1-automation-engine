@@ -1,5 +1,7 @@
 # PF1AE — Conditional defenses & cover (development draft)
 
+> **Document historique de conception.** Plusieurs briques décrites ci-dessous ont depuis été publiées. L'indication « not released / not production-ready » décrit la période du brouillon, pas le statut de tous les services actuels. Voir [ARCHITECTURE](ARCHITECTURE.md), [STATUS](STATUS.md) et le [CHANGELOG](../CHANGELOG.md) ; les validations réelles restent distinctes.
+
 Foundry VTT **13.351** · PF1 **11.11** · **not released / not production-ready**
 
 ## Existing PF1 services reused
