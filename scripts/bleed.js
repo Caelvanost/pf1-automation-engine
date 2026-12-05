@@ -272,6 +272,19 @@ async function blConfigure({effect,type='hp',formula,stacking='highest'}={}){
  }
  return effect.getFlag(BL_NS,BL_FLAG);
 }
+function blReviewPending({key,actorUuid,adjudicated=false}={}){
+ return blQueue(async()=>{
+  if(!blEligible()||adjudicated!==true||typeof key!=="string"||typeof actorUuid!=="string"||BL_RUN.has(key))
+   return {supported:false,reason:"bleed-review-not-authorized"};
+  const r=blRows().find(x=>x.key===key&&x.actorUuid===actorUuid);
+  if(r?.status!=="pending")return {supported:false,reason:"bleed-no-pending-receipt"};
+  // GM has inspected HP and accepted the uncertain application. Do not
+  // retry, heal, or mark damage as proven. Keep the original turn key.
+  const {key:_key,status:_status,updatedAt:_at,...identity}=r;
+  await blUpdateReceipt(key,"skipped",{...identity,reason:"gm-acknowledged-uncertain-write"});
+  return {supported:true,reviewed:true};
+ });
+}
 function blScheduleTurn(combat,source){
  if(!blEligible()||!combat?.started)return;
  // The persistent [combat, combatant, round] receipt is the authoritative
@@ -335,6 +348,7 @@ Hooks.once('ready',()=>{
   list:actor=>blList(actor),
   process:combat=>blQueue(()=>blProcess(combat)),
   receipts:()=>foundry.utils.deepClone(blRows()),
+  reviewPending:blReviewPending,
   diagnostic:blDiagnostic
  });
 });
