@@ -1,4 +1,6 @@
-# PF1 Automation Engine v1.53.13
+# PF1 Automation Engine
+
+**Version de développement : 1.53.23.** Centre d'arbitrage MJ, registre des applications interrompues, notifications de dégâts massifs et index des API santé/dégâts : [guide de consolidation](docs/REVIEW-CENTRE.md). La version installable et son état de publication sont donnés par [les releases GitHub](https://github.com/Caelvanost/pf1-automation-engine/releases). Les essais Node ne remplacent pas la validation réelle Foundry 13/PF1 11.11.
 
 **Types personnalisés natifs (v1.53.13) :** lecture dynamique de `pf1.registry.damageTypes`, immunités libres par correspondance exacte ; aucun registre supplémentaire. Les défenses dont la catégorie ou la règle reste ambiguë nécessitent un arbitrage.
 
