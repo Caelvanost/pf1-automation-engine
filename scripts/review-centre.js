@@ -137,7 +137,7 @@ const RC_EVENTS=[
  {service:"bleed",type:"bleed:applied",subscription:"PF1AE:bleed:applied",scope:"affectedActor",hook:"pf1aeBleedApplied",hookPayload:"event"},
  {service:"healthConditions",type:"health:changed",subscription:"PF1AE:health:changed",scope:"affectedActor",hook:"pf1aeHealthChanged",hookPayload:"event"},
  {service:"restDaily",type:"rest:daily",subscription:"PF1AE:rest:daily",scope:"affectedActor"},
- ...["required","saved","death","review"].map(s=>({service:"massiveDamage",type:"massiveDamage:"+s,subscription:null,scope:"hookOnly",hook:"pf1aeMassiveDamage",hookPayload:"event"}))
+ ...["required","saved","death","review"].map(s=>({service:"massiveDamage",type:"massiveDamage:"+s,subscription:["saved","death"].includes(s)?"PF1AE:massiveDamage:"+s:null,scope:["saved","death"].includes(s)?"affectedActor":"hookOnly",hook:"pf1aeMassiveDamage",hookPayload:"event"}))
 ];
 function rcEvents(){return rcClone(RC_EVENTS);}
 function rcEsc(v){return String(v??"").replace(/[&<>"']/g,x=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[x]));}
