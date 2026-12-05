@@ -75,6 +75,22 @@
         "Name": "Automatiser les soins périodiques configurés (expérimental)",
         "Hint": "Soigne au début du tour les acteurs configurés par le MJ, après le saignement. Les profils de régénération typée peuvent suivre les dégâts vérifiés et la protection de santé. Cas non vérifiés à arbitrer ; ne ressuscite pas."
       },
+      "AutomaticMassiveDamage": {
+        "Name": "Automatiser les dégâts massifs (règle optionnelle)",
+        "Hint": "Jet de Vigueur natif pour une attaque vérifiée par le MJ élu, selon les seuils ci-dessous. Mort si échec confirmé ; les cas ambigus restent à arbitrer."
+      },
+      "MassiveDamageMinimum": {
+        "Name": "Dégâts massifs — seuil minimum",
+        "Hint": "50 PV par défaut (règle PF1)."
+      },
+      "MassiveDamagePercent": {
+        "Name": "Dégâts massifs — pourcentage des PV maximum",
+        "Hint": "50 % par défaut. Le seuil est le plus élevé des deux valeurs."
+      },
+      "MassiveDamageDC": {
+        "Name": "Dégâts massifs — DD de Vigueur",
+        "Hint": "15 par défaut (règle PF1)."
+      },
       "AutomaticNegativeLevels": {
         "Name": "Automatiser les niveaux négatifs suivis (expérimental)",
         "Hint": "Le MJ élu traite les échéances selon le temps du monde, lance les jets de Vigueur natifs sans dialogue (jets MJ), et applique Mort au seuil des DV. Désactivez ce réglage pour arbitrer les jets manuellement. Aucun soin ni résurrection automatique."
