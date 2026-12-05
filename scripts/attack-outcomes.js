@@ -575,6 +575,31 @@ async function aoResolveDamage(data){
   }
  });
 }
+// Internal elected-GM bridge for a completed controlled card application.
+// No player/socket-supplied attestation and no invented critical multiplier.
+async function aoReportControlledDamage({message,index,actorUuid,before,after}={}){
+ if(!aoActive()||!aoLeader()||game.user?.isGM!==true)return {processed:false,reason:"not elected GM"};
+ const card=aoMessage(message);
+ const source=aoCardSource(card);
+ if(!source||card!==message||game.messages?.get?.(card.id)!==card||card.isContentVisible===false||
+  !Number.isSafeInteger(index)||index<0||!card.systemRolls?.attacks?.[index]||
+  !aoSafe(actorUuid)||before?.actorUuid!==actorUuid||after?.actorUuid!==actorUuid||
+  ![before.hp,before.temp,before.nonlethal,after.hp,after.temp,after.nonlethal].every(Number.isFinite))
+  return {processed:false,reason:"invalid controlled damage evidence"};
+ const target=await fromUuid(actorUuid);
+ const live=aoDamageSnapshot(target);
+ if(target?.documentName!=="Actor"||target.uuid!==actorUuid||live.hp!==after.hp||live.temp!==after.temp||live.nonlethal!==after.nonlethal)
+  return {processed:false,reason:"controlled damage state changed",requiresGM:true};
+ if(after.hp>before.hp||after.temp>before.temp||after.nonlethal<before.nonlethal)
+  return {processed:false,reason:"contradictory controlled damage",requiresGM:true};
+ const delta=aoDamageDelta(before,after);
+ if(!delta.provenDamage)return {processed:false,reason:"no proven damage"};
+ const requestId=foundry.utils.randomID();
+ return aoResolveDamage({requestId,userId:game.user.id,targetUuid:actorUuid,
+  context:{actorUuid:source.actorUuid,sourceItemUuid:source.itemUuid,sourceActionId:source.actionId,
+   sourceMessageId:card.id,attackIndex:index,targetUuid:actorUuid,delta,
+   evidence:aoDamageEvidence({before,critMult:null},after)}});
+}
 async function aoClean(){
  if(!aoLeader()||!aoActive())return;
  return aoQueue(async()=>{
@@ -597,7 +622,8 @@ Hooks.once('ready',()=>{
    unregister:data=>aoRequest('unregister',data),
    bindAttack:data=>aoRequest('bind',data),
    list:()=>aoClone(aoEntries()),
-   _resolveDamage:aoResolveDamage // Elected GM internal; never called from Script Calls
+   _resolveDamage:aoResolveDamage, // Elected GM internal; never called from Script Calls
+   _reportControlledDamage:aoReportControlledDamage
  });
  game.socket.on(AO_SOCKET,data=>{
    if(data?.channel!==AO_CHANNEL)return;
