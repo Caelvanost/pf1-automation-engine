@@ -107,12 +107,13 @@ async function ndSave(row){
  if(!ndSame(ndRows(),rows))throw Error("native-preview-receipt-unconfirmed");
 }
 function ndPending(id){return ndRows().some(r=>r.actorUuid===id&&r.state==="pending");}
-async function ndReview({id,actorUuid,adjudicated=false}={}){
+async function ndReview({id,actorUuid,adjudicated=false,expectedRecord}={}){
  if(!ndEnabled()||adjudicated!==true||ND_WRITE)return ndFail("native-preview-review-not-authorized");
  ND_WRITE=true;
  try{
   const row=ndRows().find(r=>r.id===id&&r.actorUuid===actorUuid&&r.state==="pending");
   if(!row)return ndFail("native-preview-no-pending");
+  if(expectedRecord!==undefined&&!ndSame(row,expectedRecord))return ndFail("review-record-changed");
   await ndSave({...row,state:"reviewed"});return {supported:true,reviewed:true};
  }catch(e){return ndFail(e.message);}finally{ND_WRITE=false;}
 }

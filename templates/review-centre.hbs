@@ -1,0 +1,32 @@
+<form class="pf1ae-review-centre" autocomplete="off">
+  {{#if allowed}}
+    <p>{{help}}</p>
+    {{#unless leader}}<p><strong>{{noAuthority}}</strong></p>{{else}}{{#unless compatible}}<p><strong>{{noAuthority}}</strong></p>{{/unless}}{{/unless}}
+    <p><strong>{{migrationLabel}}:</strong> <code>{{migration}}</code></p>
+    <button type="button" data-rc-refresh><i class="fas fa-sync"></i> {{refresh}}</button>
+    <table>
+      <thead><tr><th>{{serviceLabel}}</th><th>{{countLabel}}</th><th>{{issuesLabel}}</th><th>{{stateLabel}}</th></tr></thead>
+      <tbody>{{#each services}}
+        <tr><td>{{label}}</td><td>{{#if valid}}{{total}} / {{limit}}{{else}}—{{/if}}</td><td>{{issues}}</td><td>{{#if valid}}{{#if available}}OK{{else}}—{{/if}}{{else}}<strong>{{reason}}</strong>{{/if}}</td></tr>
+      {{/each}}</tbody>
+    </table>
+    {{#if rows.length}}
+      <table>
+        <thead><tr><th>{{serviceLabel}}</th><th>{{stateLabel}}</th><th>{{targetLabel}}</th><th></th></tr></thead>
+        <tbody>{{#each rows}}
+          <tr><td>{{label}}</td><td>{{state}}{{#if reason}}<br><small>{{reason}}</small>{{/if}}</td><td style="overflow-wrap:anywhere">{{actorUuid}}{{#if itemUuid}}<br><small>{{itemUuid}}</small>{{/if}}</td>
+          <td><button type="button" data-rc-inspect="{{index}}">{{../inspect}}</button></td></tr>
+        {{/each}}</tbody>
+      </table>
+    {{else}}<p>{{empty}}</p>{{/if}}
+    <details>
+      <summary>{{eventLabel}}</summary>
+      <table>
+        <thead><tr><th>Type</th><th>Script Call (postUse)</th><th>Hook</th></tr></thead>
+        <tbody>{{#each events}}
+          <tr><td>{{type}}</td><td>{{#if subscription}}<code>{{subscription}}</code>{{else}}{{../hookOnly}}{{/if}}</td><td>{{hook}}</td></tr>
+        {{/each}}</tbody>
+      </table>
+    </details>
+  {{else}}<p>GM only.</p>{{/if}}
+</form>

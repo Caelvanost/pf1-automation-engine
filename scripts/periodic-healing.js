@@ -430,6 +430,7 @@ function phReview(d={}){
   if(d.adjudicated!==true||!phText(d.key))throw Error("periodic-healing-invalid-review");
   const actor=await phActor(d.actor),rows=phReceipts(),r=rows.find(x=>x.key===d.key&&x.actorUuid===actor.uuid);
   if(r?.state!=="pending")throw Error("periodic-healing-no-pending-review");
+  if(d.expectedRecord!==undefined&&JSON.stringify(r)!==JSON.stringify(d.expectedRecord))throw Error("review-record-changed");
   // Acknowledge only; never retry the uncertain native call or repair HP.
   r.state="skipped";r.reason="gm-acknowledged-uncertain-write";r.reviewSnapshot=phSnapshot(actor);
   await phSave(PH_RECEIPTS,rows);return {supported:true,receipt:r};

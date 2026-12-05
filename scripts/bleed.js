@@ -46,7 +46,12 @@ const blConfig=effect=>{
 const blEffects=actor=>[...(actor?.effects?.contents??actor?.effects?.values?.()??[])];
 const blList=actor=>[...blItems(actor),...blEffects(actor)].filter(item=>blConfig(item)!==null);
 const blReceipt=(combat,combatant)=>JSON.stringify([combat.id,combatant.id,combat.round]);
-const blRows=()=>game.settings.get(BL_NS,BL_LEDGER)??[];
+const blRows=()=>{
+ const rows=game.settings.get(BL_NS,BL_LEDGER)??[];
+ if(!Array.isArray(rows)||rows.length>5000||rows.some(r=>!r||typeof r.key!=="string"||!["pending","applied","skipped"].includes(r.status))||
+ new Set(rows.map(r=>r.key)).size!==rows.length)throw Error("bleed-invalid-receipts");
+ return rows;
+};
 const blEligible=()=>blEnabled()&&blLeader();
 const blQueue=fn=>{
  const task=BL_TAIL.catch(()=>{}).then(fn);
@@ -55,9 +60,17 @@ const blQueue=fn=>{
 };
 const blMaxRows=5000;
 const blUpdateReceipt=async (key,state,payload={})=>{
+ if(!blEligible())throw Error("bleed-authority-changed");
  const rows=blRows().filter(x=>x.key!==key);
- rows.push({key,status:state,updatedAt:Date.now(),...payload});
- await game.settings.set(BL_NS,BL_LEDGER,rows.slice(-blMaxRows));
+ // Pending receipts are never evicted by routine retention.
+ while(rows.length>=blMaxRows){
+  const i=rows.findIndex(r=>r.status!=="pending");
+  if(i<0)throw Error("bleed-pending-receipt-limit");
+  rows.splice(i,1);
+ }
+ rows.push({...payload,key,status:state,updatedAt:Date.now()});
+ await game.settings.set(BL_NS,BL_LEDGER,rows);
+ if(JSON.stringify(blRows())!==JSON.stringify(rows))throw Error("bleed-receipt-write-unconfirmed");
 };
 const blOwner=actor=>[...game.users].some(user=>!user.isGM&&
  actor.testUserPermission?.(user,'OWNER')===true);
@@ -175,6 +188,7 @@ async function blProcess(combat){
  const key=blReceipt(combat,combatant);
  if(BL_RUN.has(key)||blRows().some(r=>r.key===key))
   return {skipped:'already claimed'};
+ if(blRows().some(r=>r.actorUuid===actor.uuid&&r.status==='pending'))return {skipped:'pending review'};
  const candidates=blList(actor);
  if(!candidates.length)return {skipped:'no configured HP Bleed buffs'};
  // Reserve BEFORE rolls, scripts or damage. A failure leaves pending state
@@ -272,12 +286,13 @@ async function blConfigure({effect,type='hp',formula,stacking='highest'}={}){
  }
  return effect.getFlag(BL_NS,BL_FLAG);
 }
-function blReviewPending({key,actorUuid,adjudicated=false}={}){
+function blReviewPending({key,actorUuid,adjudicated=false,expectedRecord}={}){
  return blQueue(async()=>{
   if(!blEligible()||adjudicated!==true||typeof key!=="string"||typeof actorUuid!=="string"||BL_RUN.has(key))
    return {supported:false,reason:"bleed-review-not-authorized"};
   const r=blRows().find(x=>x.key===key&&x.actorUuid===actorUuid);
   if(r?.status!=="pending")return {supported:false,reason:"bleed-no-pending-receipt"};
+  if(expectedRecord!==undefined&&JSON.stringify(r)!==JSON.stringify(expectedRecord))return {supported:false,reason:"review-record-changed"};
   // GM has inspected HP and accepted the uncertain application. Do not
   // retry, heal, or mark damage as proven. Keep the original turn key.
   const {key:_key,status:_status,updatedAt:_at,...identity}=r;

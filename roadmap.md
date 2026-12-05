@@ -1,6 +1,6 @@
 # Roadmap — PF1 Automation Engine
 
-**Révision : 2 décembre 2026 — référence v1.53.21 publiée ; v1.53.22 en développement**
+**Révision : 2 décembre 2026 — référence v1.53.22 publiée ; v1.53.23 en développement**
 
 Ce document est la référence de planification du projet. Les numéros de versions à venir sont prévisionnels ; les correctifs peuvent les décaler. Le [CHANGELOG](CHANGELOG.md) décrit les changements effectivement livrés, le [README](README.md) l'utilisation du module.
 
@@ -219,6 +219,10 @@ Règle PF1 optionnelle, réglage désactivé par défaut, seuil et DD configurab
 
 Aperçu opt-in par type/cible, exceptions persistantes de carte, ciblage d'équipement, application exclusive après fermeture du formulaire natif, délégation aux services de régénération/objets, reçus de dégâts ordinaires et notifications existantes. Pas de reprise des ajustements manuels natifs ; preuve exacte obligatoire. Validation réelle du dialogue, autres variantes et migration restent ouvertes avant clôture 1.53. Voir [NATIVE-DAMAGE-DIALOG](docs/NATIVE-DAMAGE-DIALOG.md).
 
+### Sous-jalon 1.53.23 — Consolidation et centre MJ
+
+Vue commune de sept registres, acquittements délégués et protection des reçus anciens, contrôle des états et de la migration, notifications massiveDamage:saved/death et catalogue des abonnements. Les schémas et historiques sont conservés. Index des API et scénarios de validation dans [REVIEW-CENTRE](docs/REVIEW-CENTRE.md). La consolidation ne vaut pas validation réelle exhaustive. Le passage au jalon 1.54 est préparé ; restent à tester les parcours natifs et les interactions manuelles reportées.
+
 ### Périmètre
 
 - [x] Dégâts physiques et énergétiques de base.
@@ -238,7 +242,7 @@ Aperçu opt-in par type/cible, exceptions persistantes de carte, ciblage d'équi
 - [ ] Régénération et guérison accélérée — socle de soins en 1.53.16, neutralisation vérifiée et protection HP opt-in en 1.53.17, interactions locales/saignement/événements en 1.53.19 ; validation réelle et autres chemins externes à examiner.
 - [ ] Exceptions configurables aux défenses — API générique et liaison carte/attaque/cible implémentées en 1.53.12 ; EX01–EX10 reportés à un besoin réel par décision du MJ, non validés.
 - [ ] Dégâts aux objets d'inventaire — ciblage HUD en 1.53.18, exceptions de matériau et événements/reçus en 1.53.20 ; validation réelle, cas particuliers et dialogue manuel restants.
-- [ ] Dégâts massifs et règles optionnelles — socle opt-in en 1.53.21 ; validation réelle, autres variantes et abonnements Script Calls à examiner.
+- [ ] Dégâts massifs et règles optionnelles — socle opt-in en 1.53.21, Script Calls saved/death en 1.53.23 ; validation réelle et autres variantes à examiner.
 - [ ] Compatibilité complète avec le dialogue natif (fonctionnement de base déjà validé).
 - [ ] Migration des anciennes configurations.
 - [ ] Validation multijoueur.
@@ -407,7 +411,7 @@ Les données historiques ne seront pas supprimées automatiquement. Les flags d'
 - [ ] Prévention des doubles applications.
 - [ ] Compatibilité PF1FR, PF1 Waters et PF1 Skull & Shackles.
 - [ ] Performances avec de nombreux acteurs et effets actifs.
-- [ ] Documentation des API et exemples de Script Calls.
+- [ ] Documentation des API et exemples de Script Calls — index du périmètre santé/dégâts et catalogue en 1.53.23 ; validation et recettes restantes.
 - [ ] Nettoyage du code historique et des tests obsolètes après audit (sept suites historiques actuellement hors gate de publication).
 
 Architecture cible : PF1AE rassemble dégâts, bonus, conditions, événements, effets et API/scripts ; les modules spécialisés demeurent indépendants. La version 2.0 est un objectif de stabilité après validation réelle, pas une échéance annoncée.
