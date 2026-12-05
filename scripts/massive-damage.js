@@ -105,9 +105,62 @@ function mdSource(data){
   sourceActionId:c.sourceActionId,damage:d.hitPointLoss,tempLoss:d.tempHpLoss,nonlethalDamage:d.nonlethalDamage,
   hpAfter:e.hpAfter,max:e.hpMaxAfter,tempAfter:e.tempHpAfter,nonlethalAfter:e.nonlethalAfter};
 }
+const MD_SCRIPT_TYPES=Object.freeze({"massiveDamage:saved":"saved","massiveDamage:death":"dead"});
+const mdArray=x=>Array.isArray(x)?x:x?.contents??(typeof x?.values==="function"?[...x.values()]:[]);
+function mdSubscribers(actor,type){
+ if(!Object.hasOwn(MD_SCRIPT_TYPES,type))return [];
+ return mdArray(actor?.items).flatMap(item=>{
+  if(item?.documentName!=="Item"||(item.actor??item.parent)?.uuid!==actor.uuid||!mdText(item.uuid))return [];
+  const calls=mdArray(item.scriptCalls??item.system?.scriptCalls).filter(c=>c?.category==="postUse"&&c.name==="PF1AE:"+type);
+  if(calls.length!==1||typeof calls[0].execute!=="function"||!mdText(calls[0].id??calls[0]._id))return [];
+  return [{item,call:calls[0]}];
+ });
+}
+function mdApproved(actor,item,call){
+ // Match the explicit approval policy for object-damage notifications.
+ // A player-owned source needs existing native content approval.
+ try{
+  if(!game.users)return false;
+  const players=mdArray(game.users).filter(u=>!u.isGM);
+  if(players.length&&(typeof actor.testUserPermission!=="function"||typeof item.testUserPermission!=="function"))return false;
+  const owned=players.some(u=>actor.testUserPermission(u,"OWNER")===true||item.testUserPermission(u,"OWNER")===true);
+  return !owned||mdMod()?.api?.scriptApprovals?.check?.(actor,item,call)?.approved===true;
+ }catch(_){return false;}
+}
+function mdScheduleScripts(row,type){
+ if(!Object.hasOwn(MD_SCRIPT_TYPES,type))return;
+ // This is invoked inside mdQueue. Schedule a separate durable claim, then
+ // execute outside that queue: a subscriber may itself request an API call.
+ void mdQueue(async()=>{
+  if(!mdEnabled())return mdFail("massive-damage-disabled");
+  const current=mdRows().find(r=>r.id===row.id&&r.actorUuid===row.actorUuid);
+  if(!current||current.state!==MD_SCRIPT_TYPES[type]||current.scriptDispatch||!mdSame(current,row))
+   return mdFail("massive-damage-script-claim-unavailable");
+  const actor=await mdActor(current.actorUuid);
+  const candidates=mdSubscribers(actor,type).map(({item,call})=>({itemUuid:item.uuid,scriptId:call.id??call._id}));
+  if(!candidates.length)return {supported:true,skip:true};
+  const receipt=await mdWrite({...current,scriptDispatch:{type,state:"claimed"}});
+  return {supported:true,receipt,candidates};
+ }).then(async claim=>{
+  if(!claim.supported||claim.skip)return;
+  // The durable claim is never replayed, even if a script fails or Foundry
+  // is reloaded. Do not execute saved code provided by a hook or socket.
+  for(const candidate of claim.candidates){
+   if(!mdEnabled())break;
+   try{
+    const actor=await mdActor(claim.receipt.actorUuid);
+    const match=mdSubscribers(actor,type).find(({item,call})=>item.uuid===candidate.itemUuid&&(call.id??call._id)===candidate.scriptId);
+    if(!match||!mdEnabled()||!mdApproved(actor,match.item,match.call))continue;
+    const event=Object.freeze({...mdClone(claim.receipt),type,eventId:claim.receipt.id,targetActorUuid:actor.uuid});
+    await match.call.execute({action:null},{event,api:mdMod()?.api?.massiveDamage});
+   }catch(e){console.warn("[PF1AE][MassiveDamage] Script Call failed",e);}
+  }
+ }).catch(e=>console.warn("[PF1AE][MassiveDamage] Script notification review",e));
+}
 function mdNotify(row,type){
  const event=Object.freeze({...mdClone(row),type});
  try{Hooks.callAll?.("pf1aeMassiveDamage",event);}catch(e){console.warn("[PF1AE][MassiveDamage] Notification failed",e);}
+ mdScheduleScripts(row,type);
  if(type==="massiveDamage:review")globalThis.ui?.notifications?.warn?.("PF1AE — "+(game.i18n?.lang==="fr"?"Dégâts massifs : arbitrage MJ requis.":"Massive damage: GM review required.")+" "+row.actorUuid);
 }
 async function mdReview(row,reason){
@@ -206,6 +259,8 @@ Hooks.once("ready",()=>{
  mod.api.massiveDamage=Object.freeze({isAvailable:mdAvailable,isEnabled:mdEnabled,
   threshold:max=>{try{return {supported:true,threshold:mdThreshold(max),...mdConfig()};}catch(e){return mdFail(e.message);}},
   receipts:()=>mdAvailable()?mdRows():[],exemptions:()=>mdAvailable()?mdExemptions():[],
-  check:mdManual,reviewPending:mdReviewPending,setExempt:mdExempt});
+  check:mdManual,reviewPending:mdReviewPending,setExempt:mdExempt,
+  subscriptionNames:Object.keys(MD_SCRIPT_TYPES).map(t=>"PF1AE:"+t),
+  listSubscriptions:actor=>Object.keys(MD_SCRIPT_TYPES).flatMap(type=>mdSubscribers(actor,type).map(({item,call})=>({type,itemUuid:item.uuid,scriptId:call.id??call._id})))});
  Hooks.on("pf1aeVerifiedDamage",data=>{if(mdEnabled())void mdProcess(data).then(r=>{if(!r.supported&&!r.review)console.warn("[PF1AE][MassiveDamage]",r);});});
 });
