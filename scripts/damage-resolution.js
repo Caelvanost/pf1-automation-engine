@@ -1948,6 +1948,7 @@ Hooks.once("ready",()=>{
  mod.api.damageResolution=Object.freeze({
   isAvailable:drAvailable,preview:drPreview,previewObject:drPreviewObject,previewObjectCard:drPreviewObjectCard,
   previewMixed:drMixedPreview,previewCard:args=>drPreviewCard(args),previewMixedCard:drMixedCardPlan,applyMixedCard:drApplyMixedCard,
+  cardButtonArgs:(message,element)=>drMixedButtonArgs(message,element,false),
   setExceptions:drSetExceptions,clearExceptions:drClearExceptions,listExceptions:drListExceptions,
   criticalImmunity:drCriticalImmune,setCriticalImmunity:drSetCriticalImmunity,
   criticalImmunitySheetDiagnostic:()=>DR_CRIT_SHEET_LAST?{...DR_CRIT_SHEET_LAST}:null,

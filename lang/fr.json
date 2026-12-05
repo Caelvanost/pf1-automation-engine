@@ -75,6 +75,10 @@
         "Name": "Automatiser les soins périodiques configurés (expérimental)",
         "Hint": "Soigne au début du tour les acteurs configurés par le MJ, après le saignement. Les profils de régénération typée peuvent suivre les dégâts vérifiés et la protection de santé. Cas non vérifiés à arbitrer ; ne ressuscite pas."
       },
+      "NativeDamagePreview": {
+        "Name": "Aperçu PF1AE dans le dialogue natif de dégâts",
+        "Hint": "Ajoute un panneau indépendant, les exceptions liées à la carte et une application explicite après fermeture du dialogue natif. Désactivé par défaut ; MJ élu."
+      },
       "AutomaticMassiveDamage": {
         "Name": "Automatiser les dégâts massifs (règle optionnelle)",
         "Hint": "Jet de Vigueur natif pour une attaque vérifiée par le MJ élu, selon les seuils ci-dessous. Mort si échec confirmé ; les cas ambigus restent à arbitrer."

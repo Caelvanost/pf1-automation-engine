@@ -496,6 +496,8 @@ function aoInstallDamageBridge(){
  const wrapper=async function(...args){
    const app=this;
    if(!app||typeof app!=='object')return original.apply(this,args);
+   const guard=game.modules.get(AO_NS)?.api?.nativeDamageDialog?.guardNativeApply;
+   if(typeof guard==='function'&&guard(app)===false)return;
    AO_ACTIVE_DIALOGS.add(app);
    let completed=false;
    try{
@@ -625,7 +627,8 @@ Hooks.once('ready',()=>{
    bindAttack:data=>aoRequest('bind',data),
    list:()=>aoClone(aoEntries()),
    _resolveDamage:aoResolveDamage, // Elected GM internal; never called from Script Calls
-   _reportControlledDamage:aoReportControlledDamage
+   _reportControlledDamage:aoReportControlledDamage,
+   _isNativeApplying:app=>AO_ACTIVE_DIALOGS.has(app)
  });
  game.socket.on(AO_SOCKET,data=>{
    if(data?.channel!==AO_CHANNEL)return;
