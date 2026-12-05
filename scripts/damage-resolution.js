@@ -1283,6 +1283,7 @@ function drPreviewCard({actor,message,index,critical=false,ratio=1,abilityHpOnly
 async function drApplyMixedCard(args={}){
  const {actor,adjudicated}=args;
  if(game.user?.isGM!==true||adjudicated!==true)return drFail("mixed-gm-confirmation-required");
+ if(args.abilityHpOnly===true&&(!drLeader()||game.modules.get(DR_NS)?.api?.equippedObjects?.hasTarget?.()===true||String(actor?.system?.traits?.regen??"").trim()))return drFail("ability-hp-requires-review");
  if(!actor?.uuid||DR_MIXED_BUSY.has(actor.uuid))return drFail("mixed-application-busy");
  const plan=args.abilityHpOnly===true?drPreviewCard(args):drMixedCardPlan(args);
  if(!plan.supported)return plan;
