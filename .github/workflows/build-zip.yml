@@ -32,7 +32,7 @@ jobs:
             'turn-phases','trusted-table','range-automation','i18n','reload-core',
             'attack-resolution','attack-resolution-integration','item-default-action','chat-actions','chat-action-bootstrap','bleed','bleed-manual','bleed-display','ranged-melee','script-approval-menu','tactical-positioning',
             'defense-modifiers','defense-expiry-events','proximity-auras','passive-save-auras','directional-cover','cover-detection','cover-saves',
-            'cover-3d-diagnostics','cover-pf1-rules','native-cover-provenance','movement-status-sync','death-defeated-sync','health-conditions','conditions','damage-resolution','negative-levels','periodic-healing','equipped-objects','underwater-melee','weapon-properties-ui',
+            'cover-3d-diagnostics','cover-pf1-rules','native-cover-provenance','movement-status-sync','death-defeated-sync','health-conditions','conditions','damage-resolution','negative-levels','periodic-healing','equipped-objects','massive-damage','underwater-melee','weapon-properties-ui',
             'native-cover-attack-integration','cover-mode','cover-native-bridge'
           )
           foreach ($name in $tests) {
@@ -56,6 +56,7 @@ jobs:
             try { $packagedManifest = $reader.ReadToEnd() | ConvertFrom-Json }
             finally { $reader.Dispose() }
             if ($packagedManifest.socket -ne $true) { throw 'Foundry module socket declaration missing or false in ZIP.' }
+            if ($null -eq $archive.GetEntry('scripts/massive-damage.js')) { throw 'Missing massive damage service.' }
             if ($null -eq $archive.GetEntry('scripts/equipped-objects.js')) { throw 'Missing equipped object targeting service.' }
             if ($null -eq $archive.GetEntry('scripts/periodic-healing.js')) { throw 'Missing periodic healing service.' }
             if ($null -eq $archive.GetEntry('scripts/negative-levels.js')) { throw 'Missing negative-level source ledger.' }
