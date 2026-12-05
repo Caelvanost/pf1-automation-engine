@@ -107,7 +107,7 @@ async function arSave({item,action,rows,expectedRows,adjudicated=false}={}){
  AR_BUSY=true;
  try{
   const source=arIdentity(item,action),actor=item.actor??item.parent,normalized=arRows(rows);
-  if(!arSame(arGet(item,action),expectedRows))throw Error("action-results-config-changed");
+  if(!arSame(arGet(item,action),arRows(expectedRows)))throw Error("action-results-config-changed");
   for(const row of normalized){
    if(row.kind==="condition"){arCondition(row.conditionId);continue;}
    const template=await fromUuid(row.templateUuid);
@@ -115,7 +115,7 @@ async function arSave({item,action,rows,expectedRows,adjudicated=false}={}){
    // Existing effect service owns template eligibility and exact approval.
    await arApi().effectGroups._validateTemplateOutcome({sourceUuid:actor.uuid,templateUuid:template.uuid});
   }
-  if(!arLeader()||!arSame(arIdentity(item,action),source)||!arSame(arGet(item,action),expectedRows))throw Error("action-results-config-changed");
+  if(!arLeader()||!arSame(arIdentity(item,action),source)||!arSame(arGet(item,action),arRows(expectedRows)))throw Error("action-results-config-changed");
   const configs=arConfigs(item).filter(c=>c.actionId!==source.actionId);
   if(normalized.length)configs.push({actionId:source.actionId,rows:normalized});
   await item.update({["flags."+AR_NS+"."+AR_CONFIG]:configs});
