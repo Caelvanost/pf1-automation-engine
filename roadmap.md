@@ -1,6 +1,6 @@
 # Roadmap — PF1 Automation Engine
 
-**Révision : 2 décembre 2026 — référence v1.53.19 publiée ; v1.53.20 en développement**
+**Révision : 2 décembre 2026 — référence v1.53.20 publiée ; v1.53.21 en développement**
 
 Ce document est la référence de planification du projet. Les numéros de versions à venir sont prévisionnels ; les correctifs peuvent les décaler. Le [CHANGELOG](CHANGELOG.md) décrit les changements effectivement livrés, le [README](README.md) l'utilisation du module.
 
@@ -211,6 +211,10 @@ Corrélation des soins locaux du MJ sans baisse de ressources, chemin contrôlé
 
 Durabilité préparée native, vérification adamantium/altération, exceptions de matériau par application, reçus persistants et événements de dégâts à l'objet distincts des dégâts corporels. État Brisé natif et choix de destruction selon le seuil de manœuvre ; excédent exposé, pas de transfert automatique ni de BMO. Validation en jeu et cas particuliers encore ouverts. Prochain chantier : dégâts massifs et règles optionnelles, puis dialogue natif.
 
+### Sous-jalon 1.53.21 — Dégâts massifs
+
+Règle PF1 optionnelle, réglage désactivé par défaut, seuil et DD configurables, preuve d'une attaque unique, Vigueur natif, immunités et régénération, reçus avant jet/Mort, hook générique. Les sources sans preuve suffisante et variantes de santé restent manuelles ; validation réelle requise. Prochain chantier : dialogue natif d'application des dégâts et validation/migration avant jalon 1.54. Voir [MASSIVE-DAMAGE](docs/MASSIVE-DAMAGE.md).
+
 ### Périmètre
 
 - [x] Dégâts physiques et énergétiques de base.
@@ -230,7 +234,7 @@ Durabilité préparée native, vérification adamantium/altération, exceptions 
 - [ ] Régénération et guérison accélérée — socle de soins en 1.53.16, neutralisation vérifiée et protection HP opt-in en 1.53.17, interactions locales/saignement/événements en 1.53.19 ; validation réelle et autres chemins externes à examiner.
 - [ ] Exceptions configurables aux défenses — API générique et liaison carte/attaque/cible implémentées en 1.53.12 ; EX01–EX10 reportés à un besoin réel par décision du MJ, non validés.
 - [ ] Dégâts aux objets d'inventaire — ciblage HUD en 1.53.18, exceptions de matériau et événements/reçus en 1.53.20 ; validation réelle, cas particuliers et dialogue manuel restants.
-- [ ] Dégâts massifs et règles optionnelles.
+- [ ] Dégâts massifs et règles optionnelles — socle opt-in en 1.53.21 ; validation réelle, autres variantes et abonnements Script Calls à examiner.
 - [ ] Compatibilité complète avec le dialogue natif (fonctionnement de base déjà validé).
 - [ ] Migration des anciennes configurations.
 - [ ] Validation multijoueur.

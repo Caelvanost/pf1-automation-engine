@@ -74,6 +74,8 @@ function aoNativeCritMult(options){
 function aoDamageEvidence(record,after){
  return {hpBefore:Number.isFinite(record.before?.hp)?record.before.hp:null,
   hpAfter:Number.isFinite(after?.hp)?after.hp:null,
+  hpMaxBefore:Number.isFinite(record.before?.max)?record.before.max:null,
+  hpMaxAfter:Number.isFinite(after?.max)?after.max:null,
   tempHpBefore:Number.isFinite(record.before?.temp)?record.before.temp:null,
   tempHpAfter:Number.isFinite(after?.temp)?after.temp:null,
   nonlethalBefore:Number.isFinite(record.before?.nonlethal)?record.before.nonlethal:null,
@@ -192,7 +194,7 @@ function aoCardSource(card){
 }
 function aoDamageSnapshot(actor){
  const hp=actor?.system?.attributes?.hp??{};
- return {hp:Number(hp.value),temp:Number(hp.temp),nonlethal:Number(hp.nonlethal??hp.nl)};
+ return {hp:Number(hp.value),max:Number(hp.max),temp:Number(hp.temp),nonlethal:Number(hp.nonlethal??hp.nl)};
 }
 function aoDamageDelta(before,after){
  const loss=(Number.isFinite(before.hp)&&Number.isFinite(after.hp))

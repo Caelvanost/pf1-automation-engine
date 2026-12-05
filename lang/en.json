@@ -75,6 +75,22 @@
         "Name": "Automate configured periodic healing (experimental)",
         "Hint": "Heals GM-configured actors at turn start, after bleed. Typed regeneration profiles can track verified damage and health protection. Unverified cases require adjudication; never resurrects."
       },
+      "AutomaticMassiveDamage": {
+        "Name": "Automate massive damage (optional rule)",
+        "Hint": "Native Fortitude save for a verified single attack applied by the elected GM. Death on verified failure; ambiguous cases require review."
+      },
+      "MassiveDamageMinimum": {
+        "Name": "Massive damage — minimum threshold",
+        "Hint": "50 HP by default (PF1 rule)."
+      },
+      "MassiveDamagePercent": {
+        "Name": "Massive damage — percentage of maximum HP",
+        "Hint": "50% by default. The greater of the two thresholds applies."
+      },
+      "MassiveDamageDC": {
+        "Name": "Massive damage — Fortitude DC",
+        "Hint": "15 by default (PF1 rule)."
+      },
       "AutomaticNegativeLevels": {
         "Name": "Automate tracked negative levels (experimental)",
         "Hint": "The elected GM handles world-time deadlines, rolls native Fortitude saves without dialogs (GM rolls), and applies Dead at the HD threshold. Disable to adjudicate rolls manually. No automatic healing or resurrection."
