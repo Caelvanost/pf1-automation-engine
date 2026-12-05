@@ -1,6 +1,6 @@
 # Roadmap — PF1 Automation Engine
 
-**Révision : 2 décembre 2026 — référence v1.53.20 publiée ; v1.53.21 en développement**
+**Révision : 2 décembre 2026 — référence v1.53.21 publiée ; v1.53.22 en développement**
 
 Ce document est la référence de planification du projet. Les numéros de versions à venir sont prévisionnels ; les correctifs peuvent les décaler. Le [CHANGELOG](CHANGELOG.md) décrit les changements effectivement livrés, le [README](README.md) l'utilisation du module.
 
@@ -214,6 +214,10 @@ Durabilité préparée native, vérification adamantium/altération, exceptions 
 ### Sous-jalon 1.53.21 — Dégâts massifs
 
 Règle PF1 optionnelle, réglage désactivé par défaut, seuil et DD configurables, preuve d'une attaque unique, Vigueur natif, immunités et régénération, reçus avant jet/Mort, hook générique. Les sources sans preuve suffisante et variantes de santé restent manuelles ; validation réelle requise. Prochain chantier : dialogue natif d'application des dégâts et validation/migration avant jalon 1.54. Voir [MASSIVE-DAMAGE](docs/MASSIVE-DAMAGE.md).
+
+### Sous-jalon 1.53.22 — Dialogue natif compagnon
+
+Aperçu opt-in par type/cible, exceptions persistantes de carte, ciblage d'équipement, application exclusive après fermeture du formulaire natif, délégation aux services de régénération/objets, reçus de dégâts ordinaires et notifications existantes. Pas de reprise des ajustements manuels natifs ; preuve exacte obligatoire. Validation réelle du dialogue, autres variantes et migration restent ouvertes avant clôture 1.53. Voir [NATIVE-DAMAGE-DIALOG](docs/NATIVE-DAMAGE-DIALOG.md).
 
 ### Périmètre
 
