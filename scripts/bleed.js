@@ -188,6 +188,7 @@ async function blProcess(combat){
  const key=blReceipt(combat,combatant);
  if(BL_RUN.has(key)||blRows().some(r=>r.key===key))
   return {skipped:'already claimed'};
+ if(blRows().some(r=>r.actorUuid===actor.uuid&&r.status==='pending'))return {skipped:'pending review'};
  const candidates=blList(actor);
  if(!candidates.length)return {skipped:'no configured HP Bleed buffs'};
  // Reserve BEFORE rolls, scripts or damage. A failure leaves pending state
