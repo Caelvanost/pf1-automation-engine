@@ -149,6 +149,22 @@ vm.createContext(ctx);vm.runInContext(fs.readFileSync(file,'utf8'),ctx,{filename
      {pf1:{deltas:{hp:{offset:-5}}},_nasPrevHp:11},gm.id);
  await new Promise(r=>setTimeout(r,30));
  assert.equal(fired,3,'Offset alone must not be interpreted as actual damage');
+ // Controlled native application reports the exact card once after HP verification.
+ card.systemRolls={attacks:[{}]};
+ Hooks.callAll=(name,data)=>events.push({name,data});
+ const before={actorUuid:synthetic.uuid,hp:11,temp:0,nonlethal:0};
+ const after={...before,hp:7};
+ const report={message:card,index:0,actorUuid:synthetic.uuid,before,after};
+ assert.equal((await api.attackOutcomes._reportControlledDamage(report)).reason,'controlled damage state changed');
+ synthetic.system.attributes.hp.value=7;
+ assert.equal((await api.attackOutcomes._reportControlledDamage({...report,message:{...card}})).processed,false);
+ const controlled=await api.attackOutcomes._reportControlledDamage(report);
+ assert.equal(controlled.triggered,true);assert.equal(fired,4);
+ assert.equal(events.length,1);assert.equal(events[0].name,'pf1aeVerifiedDamage');
+ assert.equal(events[0].data.context.delta.hitPointLoss,4);
+ assert.equal(events[0].data.context.evidence.critMult,null);
+ assert.equal((await api.attackOutcomes._reportControlledDamage({...report,before:after})).reason,'no proven damage');
+ assert.equal(events.length,1);
  await assert.rejects(api.attackOutcomes.register({...req,key:'bad',sourceActionId:'wrong'}),/Source Action/);
  await assert.rejects(api.attackOutcomes.register({...req,key:'bad',targets:['Actor.missing']}),/Invalid target/);
  await assert.rejects(api.attackOutcomes.register({...req,key:'bad',attackIndex:undefined}),/attackIndex/);
