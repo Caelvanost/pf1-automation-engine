@@ -177,6 +177,8 @@ async function hit(c){return api.process(c)}
  assert.equal(failure.pending,true,'same Script Call cannot double reduce');
  assert.equal(rows.get('bleedTurnReceipts').at(-1).status,'pending');
  const pending=rows.get('bleedTurnReceipts').at(-1);
+ assert.equal((await api.reviewPending({key:pending.key,actorUuid:pending.actorUuid,adjudicated:true,expectedRecord:{...pending,status:'applied'}})).reason,'review-record-changed');
+ bc.round=5;assert.equal((await hit(bc)).skipped,'pending review');bc.round=4;
  assert.equal((await second.reviewPending({key:pending.key,actorUuid:pending.actorUuid,adjudicated:true})).supported,false);
  assert.equal((await api.reviewPending({key:pending.key,actorUuid:'Actor.other',adjudicated:true})).supported,false);
  assert.equal((await api.reviewPending({key:pending.key,actorUuid:pending.actorUuid,adjudicated:true})).reviewed,true);
@@ -380,6 +382,20 @@ async function hit(c){return api.process(c)}
    reduce(){badReduction++},negate(){badReduction++}},console},
   {filename:'scarification-unidentified-class.js'});
  assert.equal(badReduction,0);
+ // Retention must preserve uncertain entries, even if they are oldest.
+ const saved=structuredClone(rows.get('bleedTurnReceipts'));
+ const oldest={key:'uncertain-old',status:'pending',actorUuid:'Actor.other'};
+ rows.set('bleedTurnReceipts',[oldest,...Array.from({length:4999},(_,i)=>({key:'complete-'+i,status:'applied'}))]);
+ const capActor=createActor('capacity');
+ await cfg(buff(capActor,'bleed','1'),'1');
+ assert.equal((await hit(combat(capActor,{id:'capacity'}))).applied,true);
+ assert.equal(rows.get('bleedTurnReceipts').length,5000);
+ assert.ok(rows.get('bleedTurnReceipts').some(r=>r.key===oldest.key&&r.status==='pending'));
+ rows.set('bleedTurnReceipts',Array.from({length:5000},(_,i)=>({key:'pending-'+i,status:'pending',actorUuid:'Actor.other'})));
+ const priorWrites=capActor.applied.length;
+ await assert.rejects(hit(combat(capActor,{id:'capacity-full'})),/bleed-pending-receipt-limit/);
+ assert.equal(capActor.applied.length,priorWrites);
+ rows.set('bleedTurnReceipts',saved);
  console.log('PASS Bleed: fixed/ranged rolls, highest, partial/full/double reductions,');
  console.log(' GM approvals, multi-actor and synthetic actors, manual turn/rewind/F5,');
  console.log(' disabled/expired buff, temp HP, 2 GMs, dedup receipts, applied event.');
