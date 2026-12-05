@@ -1,20 +1,23 @@
 'use strict';
 const assert=require('node:assert/strict'),fs=require('node:fs'),path=require('node:path'),vm=require('node:vm');
 const ns='pf1-automation-engine',hooks=new Map(),docs=new Map();
-let leader=true,enabled=true,choice='apply',previewTotal=12,changeOnDialog=null,updates=0;
+let leader=true,enabled=true,choice='apply',previewTotal=12,changeOnDialog=null,updates=0,seq=0,approved=false,playerOwned=false;
+const settings=new Map(),events=[],scripts=[];
+const source={actorUuid:'Actor.attacker',itemUuid:'Actor.attacker.Item.weapon',actionId:'attack'};
 const warnings=[],notices=[];
 const mod={api:{generic:{isLeader:()=>leader},damageResolution:{
- isAvailable:()=>enabled,previewObjectCard:({hardness,hp,maxHp})=>{
+ isAvailable:()=>enabled,previewObjectCard:({hardness,hp,maxHp,message,index})=>{
   const total=Math.max(0,previewTotal-hardness),remaining=Math.max(0,hp-total);
-  return {supported:true,total,objectHealth:{before:hp,max:maxHp,remaining,destroyed:remaining===0,broken:remaining>0&&remaining*2<=maxHp}};
+  return {supported:true,total,source,card:{messageId:message.id,index},objectHealth:{before:hp,max:maxHp,remaining,destroyed:remaining===0,broken:remaining>0&&remaining*2<=maxHp}};
  }}}};
-const game={release:{generation:13},system:{id:'pf1',version:'11.11'},user:{isGM:true},i18n:{lang:'fr'},modules:{get:id=>id===ns?mod:null}};
+const game={release:{generation:13},system:{id:'pf1',version:'11.11'},user:{isGM:true},users:[{isGM:true},{isGM:false}],messages:new Map(),i18n:{lang:'fr'},modules:{get:id=>id===ns?mod:null},settings:{register:(_n,k,d)=>settings.set(k,d.default),get:(_n,k)=>settings.get(k),set:async(_n,k,v)=>{settings.set(k,JSON.parse(JSON.stringify(v)));return v;}}};
+mod.api.scriptApprovals={check:()=>({approved})};
 const canvas={tokens:{controlled:[]}};
-const foundry={applications:{api:{DialogV2:{wait:async()=>{if(changeOnDialog)changeOnDialog();return choice;}}}}};
+const foundry={utils:{randomID:()=>String(++seq)},applications:{api:{DialogV2:{wait:async()=>{if(changeOnDialog)changeOnDialog();return choice;}}}}};
 const ctx={game,canvas,foundry,ui:{notifications:{warn:x=>warnings.push(x),info:x=>notices.push(x)}},fromUuid:async id=>docs.get(id),
- Hooks:{once:(k,v)=>hooks.set(k,v),on:(k,v)=>hooks.set(k,v)}};
+ Hooks:{once:(k,v)=>hooks.set(k,v),on:(k,v)=>hooks.set(k,v),callAll:(name,event)=>events.push({name,event})},console};
 vm.runInNewContext(fs.readFileSync(path.resolve(__dirname,'../scripts/equipped-objects.js'),'utf8'),ctx);
-hooks.get('ready')();
+hooks.get('init')();hooks.get('ready')();
 const api=mod.api.equippedObjects;
 function fixture(tokenId,actorId){
  const actor={uuid:actorId,items:new Map(),system:{attributes:{hp:{value:40}}}};
@@ -39,7 +42,12 @@ const sword=item(a.actor,'sword'),shield=item(a.actor,'shield'),other=item(b.act
 item(a.actor,'stack',{system:{equipped:true,quantity:2,hp:{value:10,max:10,offset:0},hardness:{total:5}}});
 item(a.actor,'unequipped',{system:{equipped:false,quantity:1,hp:{value:10,max:10,offset:0},hardness:{total:5}}});
 item(a.actor,'bad',{system:{equipped:true,quantity:1,hp:{value:10,max:10,offset:1},hardness:{total:5}}});
+const attackActor={uuid:source.actorUuid,documentName:'Actor',items:new Map(),testUserPermission:()=>playerOwned};
+const attackItem={uuid:source.itemUuid,documentName:'Item',actor:attackActor,actions:new Map([['attack',{id:'attack'}]]),testUserPermission:()=>playerOwned,scriptCalls:[]};
+for(const name of ['applied','broken','destroyed'])attackItem.scriptCalls.push({id:name,name:'PF1AE:objectDamage:'+name,category:'postUse',execute:async(_s,{event})=>scripts.push(event)});
+attackActor.items.set('weapon',attackItem);docs.set(attackActor.uuid,attackActor);docs.set(attackItem.uuid,attackItem);
 const button={disabled:false},args={message:{id:'card'},index:0,ratio:1,critical:false};
+game.messages.set('card',args.message);
 const route=(extra={})=>api.routeCard({args,button,...extra});
 const select=(token,id)=>api.select({token,itemId:id,adjudicated:true});
 const control=token=>canvas.tokens.controlled=[{document:token}];
@@ -51,12 +59,18 @@ const control=token=>canvas.tokens.controlled=[{document:token}];
  assert.equal(api.hasTarget(),true);
  const r=await route();assert.equal(r.remaining,13);assert.equal(sword.system.hp.offset,-7);assert.equal(updates,1);
  assert.equal(a.actor.system.attributes.hp.value,40);assert.equal(shield.system.hp.value,20);
- assert.equal((await route()).remaining,6);assert.equal(sword.isBroken,true);
+ assert.equal(r.event.damageApplied,7);assert.equal(r.event.targetItemUuid,sword.uuid);assert.equal(events.length,1);assert.equal(scripts.length,1);
+ assert.equal(api.receipts()[0].state,'applied');
+ assert.equal((await route({objectMultipliers:[]})).reason,'object-material-adjudication-required');
+ playerOwned=true;
+ const broken=await route();assert.equal(broken.remaining,6);assert.equal(sword.isBroken,true);
+ assert.equal(broken.event.newlyBroken,true);assert.equal(broken.notifications.refused,2);assert.equal(scripts.length,1);assert.equal(events.length,3);
+ approved=true;
  control(b.token);assert.equal((await route()).reason,'object-select-original-token-or-clear-target');assert.equal(other.system.hp.value,20);
  control(a.token);
  choice='cancel';assert.equal((await route()).cancelled,true);assert.equal(sword.system.hp.value,6);
- choice='spare';assert.equal((await route()).remaining,1);assert.equal(sword.system.hp.value,1);
- choice='destroy';assert.equal((await route()).destroyed,true);assert.equal(sword.system.hp.value,0);
+ choice='spare';const spared=await route();assert.equal(spared.remaining,1);assert.equal(sword.system.hp.value,1);assert.equal(spared.event.excessDamage,0);assert.equal(spared.event.spared,true);assert.equal(spared.event.newlyBroken,false);
+ choice='destroy';const destroyed=await route();assert.equal(destroyed.destroyed,true);assert.equal(sword.system.hp.value,0);assert.equal(destroyed.event.excessDamage,6);assert.equal(events.at(-1).event.type,'objectDamage:destroyed');assert.equal(scripts.at(-1).type,'objectDamage:destroyed');
  assert.equal((await route()).reason,'object-destroyed-clear-target');assert.equal(api.hasTarget(),true);
  api.clear();assert.equal(api.hasTarget(),false);
  control(b.token);select(b.token,'sword');choice='apply';
@@ -70,7 +84,11 @@ const control=token=>canvas.tokens.controlled=[{document:token}];
  other.system.equipped=true;other.fail=true;choice='apply';
  assert.equal((await route()).reason,'uncertain');assert.equal(api.target().review,true);
  const n=updates;assert.equal((await route()).reason,'object-pending-review-clear-target');assert.equal(updates,n);
- api.clear();leader=false;assert.equal(select(a.token,'shield').supported,false);leader=true;
+ api.clear();const pending=api.receipts().find(x=>x.state==='pending');assert.equal(select(b.token,'sword').reason,'object-pending-review');
+ assert.equal((await api.reviewPending({id:pending.id,itemUuid:'wrong',adjudicated:true})).supported,false);
+ assert.equal((await api.reviewPending({id:pending.id,itemUuid:pending.itemUuid,adjudicated:true})).reviewed,true);
+ assert.equal(select(b.token,'sword').supported,true);api.clear();
+ leader=false;assert.equal(select(a.token,'shield').supported,false);leader=true;
  enabled=false;assert.equal(select(a.token,'shield').supported,false);
  assert.equal(button.disabled,false);assert.ok(warnings.length);assert.ok(notices.length);
  console.log('PASS equipped object targeting: native offset, exact token, repeated application, destruction choice, stale/uncertain guards');
