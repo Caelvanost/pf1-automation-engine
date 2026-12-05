@@ -35,12 +35,13 @@ async function eoSaveReceipt(row){
  if(!eoSame(eoReceipts(),rows))throw Error("object-receipt-write-unconfirmed");
 }
 function eoPending(itemUuid){return eoReceipts().some(r=>r.itemUuid===itemUuid&&r.state==="pending");}
-async function eoReviewPending({id,itemUuid,adjudicated=false}={}){
+async function eoReviewPending({id,itemUuid,adjudicated=false,expectedRecord}={}){
  if(!eoAvailable()||adjudicated!==true||EO_BUSY)return eoFail("object-gm-required");
  EO_BUSY=true;
  try{
   const row=eoReceipts().find(r=>r.id===id&&r.itemUuid===itemUuid&&r.state==="pending");
   if(!row)return eoFail("object-no-pending-receipt");
+  if(expectedRecord!==undefined&&JSON.stringify(row)!==JSON.stringify(expectedRecord))return eoFail("review-record-changed");
   await eoSaveReceipt({...row,state:"reviewed",reason:"gm-acknowledged-uncertain-write"});
   return {supported:true,reviewed:true};
  }catch(e){return eoFail(e.message);}finally{EO_BUSY=false;}
