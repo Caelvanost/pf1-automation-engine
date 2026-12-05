@@ -130,13 +130,16 @@ async function rcReview({service,recordId,decision,expectedRecord,expectedLive,a
 // Catalogue is deliberately descriptive: hook-only events are not made
 // executable by inventing a PF1AE: name. No new socket or script executor.
 const RC_EVENTS=[
- {service:"attackEvents",type:"attack:resolved",subscription:"PF1AE:attack:resolved",scope:"attacker"},
+ {service:"attackEvents",type:"attack:resolved",subscription:"PF1AE:attack:resolved",scope:"attacker",hook:"pf1aeAttackResolution",hookPayload:"event"},
  ...["applied","critical","zeroHP"].map(s=>({service:"damageEvents",type:"damage:"+s,subscription:"PF1AE:damage:"+s,scope:"attacker",hook:"pf1aeVerifiedDamage",hookPayload:"internal-proof"})),
  ...["applied","broken","destroyed"].map(s=>({service:"equippedObjects",type:"objectDamage:"+s,subscription:"PF1AE:objectDamage:"+s,scope:"attacker",hook:"pf1aeObjectDamage",hookPayload:"event"})),
  {service:"bleed",type:"bleed:before",subscription:"PF1AE:bleed:before",scope:"affectedActor",mutable:true},
  {service:"bleed",type:"bleed:applied",subscription:"PF1AE:bleed:applied",scope:"affectedActor",hook:"pf1aeBleedApplied",hookPayload:"event"},
  {service:"healthConditions",type:"health:changed",subscription:"PF1AE:health:changed",scope:"affectedActor",hook:"pf1aeHealthChanged",hookPayload:"event"},
  {service:"restDaily",type:"rest:daily",subscription:"PF1AE:rest:daily",scope:"affectedActor"},
+ {service:"defenseModifiers",type:"defense:expired",subscription:"PF1AE:defense:expired",scope:"sourceItem",hook:"pf1aeDefenseModifierExpired",hookPayload:"event"},
+ {service:"proximityAuras",type:"aura:expired",subscription:"PF1AE:aura:expired",scope:"sourceItem",hook:"pf1aeProximityAuraExpired",hookPayload:"event"},
+ {service:"conditionalSaveAuras",type:"aura:passive",subscription:"PF1AE:aura:passive",scope:"sourceItem",discovery:true},
  ...["required","saved","death","review"].map(s=>({service:"massiveDamage",type:"massiveDamage:"+s,subscription:["saved","death"].includes(s)?"PF1AE:massiveDamage:"+s:null,scope:["saved","death"].includes(s)?"affectedActor":"hookOnly",hook:"pf1aeMassiveDamage",hookPayload:"event"}))
 ];
 function rcEvents(){return rcClone(RC_EVENTS);}
@@ -184,7 +187,7 @@ function rcRegisterMenu(){
     refresh:rcText("Actualiser","Refresh"),inspect:rcText("Inspecter","Inspect"),migrationLabel:rcText("Migration historique","Legacy migration"),
     empty:rcText("Aucun reçu en attente ni état à inspecter.","No pending receipts or states to inspect."),events:rcEvents(),
     serviceLabel:rcText("Service","Service"),countLabel:rcText("Reçus / limite","Records / limit"),issuesLabel:rcText("À inspecter","Inspect"),
-    stateLabel:rcText("État","State"),targetLabel:rcText("Cible exacte","Exact target"),eventLabel:rcText("Catalogue des événements (périmètre santé/dégâts)","Event catalogue (health/damage scope)"),
+    stateLabel:rcText("État","State"),targetLabel:rcText("Cible exacte","Exact target"),eventLabel:rcText("Catalogue des événements et abonnements","Event and subscription catalogue"),
     hookOnly:rcText("Hook uniquement","Hook only"),noAuthority:rcText("Lecture seule : autorité ou version non compatible.","Read-only: authority or version unavailable.")};
   }
   activateListeners(html){
