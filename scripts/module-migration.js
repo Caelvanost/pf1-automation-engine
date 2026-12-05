@@ -11,13 +11,15 @@ const MIG_KEYS = ['genericEnabled', 'genericDebug', 'eventRegistry', 'timerRegis
   'autoDiscoveryEnabled', 'autoApprovals'];
 let migrationTask = null;
 let migrationRunning = false;
+let migrationLastError = null;
 
 const isMigrationLeader = () => game.users.filter(u => u.active && u.isGM)
   .sort((a, b) => a.id.localeCompare(b.id))[0]?.id === game.user.id;
 
 function worldSetting(namespace, key) {
   const world = game.settings.storage.get('world');
-  const serialized = world?.getItem?.(`${namespace}.${key}`);
+  if (typeof world?.getItem !== 'function') throw new Error('Legacy world storage unavailable; migration not confirmed.');
+  const serialized = world.getItem(`${namespace}.${key}`);
   if (serialized === null || serialized === undefined) return {present: false};
   return {present: true, value: JSON.parse(serialized)};
 }
@@ -135,6 +137,7 @@ async function migrateNamespace() {
 
 function whenMigrationReady() {
   if (!migrationTask) migrationTask = migrateNamespace().catch(err => {
+    migrationLastError = String(err?.message ?? err);
     console.error(`${MIG_NEW} | Migration interrompue`, err);
     throw err;
   });
@@ -157,7 +160,8 @@ Hooks.once('init', () => {
   module.api.migration = Object.freeze({
     whenReady:whenMigrationReady,
     status:() => ({complete: Number(game.settings.get(MIG_NEW, MIG_VERSION)) >= 1,
-      running:migrationRunning, oldModuleActive: !!game.modules.get(MIG_OLD)?.active})
+      running:migrationRunning, oldModuleActive: !!game.modules.get(MIG_OLD)?.active,
+      lastError:migrationLastError})
   });
 });
 
