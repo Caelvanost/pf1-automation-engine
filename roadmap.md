@@ -1,4 +1,6 @@
-# Roadmap — PF1 Automation Engine
+# Roadmap — PF1 Automation Engine (historique détaillé)
+
+> Depuis le 06/12/2026, [docs/ROADMAP.md](docs/ROADMAP.md) est la feuille de route **canonique** pour les priorités actuelles. [docs/STATUS.md](docs/STATUS.md) et [docs/HANDOVER.md](docs/HANDOVER.md) font foi pour la reprise. Le détail historique ci-dessous est conservé sans suppression, notamment les validations A–K, les sous-jalons et principes. Certaines anciennes sections de référence/prochaine action sont datées ; ne pas les interpréter comme le prochain travail actuel.
 
 **Révision : 2 décembre 2026 — référence v1.53.24 publiée ; v1.53.25 correctif de validation**
 
