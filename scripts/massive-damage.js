@@ -39,6 +39,7 @@ function mdRows(){
 }
 async function mdWrite(row){
  if(!mdEnabled())throw Error("massive-damage-disabled");
+ if(!mdText(row.id)||!mdText(row.key)||!mdText(row.actorUuid))throw Error("massive-damage-invalid-receipt");
  const rows=mdRows(),other=rows.find(x=>x.key===row.key&&x.id!==row.id||x.id===row.id&&x.key!==row.key);
  if(other)throw Error("massive-damage-receipt-conflict");
  const next=rows.filter(x=>x.id!==row.id);if(next.length>=5000)throw Error("massive-damage-receipt-limit");
@@ -59,6 +60,8 @@ async function mdActor(id){
 }
 function mdSnapshot(a){
  const h=a.system?.attributes?.hp,t=a.system?.traits,c=a.system?.abilities?.con;
+ if(a.getFlag?.(MD_NS,"healthConditionsManual")===true||a.getFlag?.(MD_NS,"healthProbe")===true)
+  throw Error("massive-damage-manual-actor");
  const rules=game.settings.get("pf1","healthConfig")?.getActorConfig?.(a)?.rules;
  if(!rules||rules.useWoundsAndVigor!==false)throw Error("massive-damage-variant-health-review");
  if(![h?.value,h?.max,h?.temp,h?.nonlethal].every(mdInt)||h.max<1||h.value>h.max||h.temp<0||h.nonlethal<0||
@@ -74,9 +77,10 @@ function mdSnapshot(a){
 }
 function mdProtection(s){
  if(s.immune)return "immune";
- if(s.dead||s.con<=0||s.conDamage>=s.con||s.regeneration!=="active"&&s.hp<=-s.con)return "already-dead";
+ if(s.dead||s.con<=0||s.conDamage>=s.con)return "already-dead";
  if(s.regeneration==="active")return "regeneration-active";
  if(s.regeneration!==null&&s.regeneration!=="suppressed")return "regeneration-review";
+ if(s.hp<=-s.con)return "already-dead";
  if(s.immunityReview)return "immunity-review";
  return null;
 }
@@ -161,7 +165,7 @@ async function mdRun(row){
 function mdProcess(data){return mdQueue(async()=>{if(!mdEnabled())return mdFail("massive-damage-disabled");return mdRun(mdSource(data));});}
 function mdManual(d={}){
  return mdQueue(async()=>{
-  if(!mdEnabled()||d.adjudicated!==true||!mdText(d.id)||!mdInt(d.damage)||d.damage<1)throw Error("massive-damage-manual-confirmation-required");
+  if(!mdEnabled()||d.adjudicated!==true||!mdText(d.id)||d.id.length>100||!mdInt(d.damage)||d.damage<1)throw Error("massive-damage-manual-confirmation-required");
   const a=await mdActor(typeof d.actor==="string"?d.actor:d.actor?.uuid),s=mdSnapshot(a);
   // GM explicitly confirms a single resolved lethal hit and that the
   // supplied amount is the rule-relevant damage, not a series of attacks.
