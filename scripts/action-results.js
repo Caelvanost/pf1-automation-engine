@@ -95,7 +95,7 @@ function arGet(item,action){const id=arIdentity(item,action);return arConfigs(it
 function arConditions(){
  const registry=globalThis.pf1?.registry?.conditions;
  return (arApi()?.conditions?.list?.()??[]).filter(c=>arKey(c.id)&&c.id!=="dead"&&!c.track&&
-  !(registry?.get?.(c.id)?.statuses??[]).some?.(s=>s==="dead"||registry?.get?.(s)?.track));
+  !(arList(registry?.get?.(c.id)?.statuses)??[]).some(s=>s==="dead"||registry?.get?.(s)?.track));
 }
 function arCondition(id){
  const c=arConditions().find(c=>c.id===id);
@@ -128,7 +128,7 @@ function arCapture(use){
  if(!arEnabled())return;
  try{
   const action=use?.action??use?.shared?.action,item=action?.item??use?.item,source=arIdentity(item,action);
-  const chat=use?.shared?.chatData,attacks=use?.shared?.chatAttacks;
+  const chat=use?.shared?.chatData,attacks=use?.shared?.chatAttacks??(!action.hasAttack&&!action.hasDamage?[]:null);
   if(!chat||typeof chat!=="object"||!Array.isArray(attacks)||attacks.length>500||
    use.item?.uuid&&use.item.uuid!==source.itemUuid||use.actor?.uuid&&use.actor.uuid!==source.actorUuid)return;
   const rows=arGet(item,action);
@@ -205,6 +205,7 @@ function arPlan(d,actor){
   if(!arDamage().hasAbilityCard(d.message,d.index))throw Error("action-results-no-ability-card");
   if(d.channel==="ability"){
    if(!parts.operations.length)throw Error("action-results-no-ability");
+   if(d.critical&&arDamage().criticalImmunity?.(actor)===true)throw Error("action-results-critical-immunity-review");
    const preview=arApi().abilityDamage.preview({actor,operations:parts.operations});
    if(!preview.supported)throw Error(preview.reason);
    return {channel:"ability",operations:parts.operations,preview};
@@ -404,14 +405,19 @@ async function arEdit(sheet,item,action,kind,old,rows){
  if(kind==="condition"){
   content+=field("conditionId",arText("État préjudiciable","Condition"),'<select name="conditionId">'+opts(conditions.map(c=>[c.id,game.i18n.localize?.(c.name)??c.name]),old?.conditionId)+'</select>');
  }else{
-  content+=field("templateUuid",arText("UUID du modèle (Buff ou ActiveEffect de la source, ou Buff de compendium)","Template UUID (source Buff or ActiveEffect, or compendium Buff)"),
-   '<input name="templateUuid" value="'+arEscape(old?.templateUuid??"")+'">');
+  const actor=item.actor??item.parent;
+  const models=[...(arList(actor.items)??[]).filter(i=>i.type==="buff"),...(arList(actor.effects)??[])].filter(i=>arId(i.uuid));
+  const owned=models.some(i=>i.uuid===old?.templateUuid);
+  content+=field("templateChoice",arText("Modèle de la source","Source template"),'<select name="templateChoice">'+
+   opts([["",arText("Autre modèle (UUID ci-dessous)","Other template (UUID below)")],...models.map(i=>[i.uuid,i.name])],owned?old.templateUuid:"")+'</select>');
+  content+=field("templateUuid",arText("UUID du Buff de compendium","Compendium Buff UUID"),
+   '<input name="templateUuid" value="'+arEscape(owned?"":old?.templateUuid??"")+'">');
  }
  content+=field("value",arText("Durée","Duration"),'<input name="value" type="number" min="1" value="'+(old?.duration.value??1)+'">');
  content+=field("unit",arText("Unité","Unit"),'<select name="unit">'+opts(Object.entries(arUnits).map(([id,label])=>[id,arText(...label)]),old?.duration.unit??"rounds")+'</select>');
  const data=await dialog.prompt({window:{title:kind==="effect"?arText("Effet","Effect"):arText("État préjudiciable","Condition")},content,
   ok:{label:arText("Enregistrer","Save"),callback:(_e,b)=>{const f=b.form.elements;
-   return {when:f.namedItem("when").value,conditionId:f.namedItem("conditionId")?.value,templateUuid:f.namedItem("templateUuid")?.value,
+   return {when:f.namedItem("when").value,conditionId:f.namedItem("conditionId")?.value,templateUuid:f.namedItem("templateChoice")?.value||f.namedItem("templateUuid")?.value,
     duration:{value:Number(f.namedItem("value").value),unit:f.namedItem("unit").value}};}},rejectClose:false,modal:true});
  if(!data)return {supported:true,cancelled:true};
  let row={id:old?.id??foundry.utils.randomID(),kind,when:data.when,duration:data.duration};
