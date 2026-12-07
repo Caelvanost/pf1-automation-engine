@@ -1,4 +1,13 @@
-# État actuel — 06/12/2026
+# État actuel — 07/12/2026
+
+## Candidat 1.53.26 (branche dédiée, non publié)
+
+- Base main vérifiée : `37d7934c80f551c22d09f82012abf2e4ac37d007`. Branche `fix/v1.53.26-equipped-object-selection`. Le manifeste de la branche est candidat 1.53.26 ; main et la dernière préversion connue restent 1.53.25. Aucun tag 1.53.26 ni PR ouverte observés avant préparation. Pas de fusion, tag, release ou ZIP candidat.
+- Installation confirmée par diagnostic MJ : Foundry 13.351, PF1 11.11, PF1AE 1.53.25. BUG-001 : armure intacte éligible et visible ; mutation 35→30 et persistance encore non testées. Nouveau KI-024 : échec à la validation du menu, collision DOM item (méthode native) confirmée.
+- Correctif ciblé du callback DialogV2 et test ajouté à la suite equipped-objects existante. Simulation JS isolée du code lu sur GitHub : ancien callback reproduit le refus ; candidat sélectionne exactement l'objet, conserve la cible à la fermeture/champ absent et l'annule sur choix vide. Aucun test Node complet, CI ou Foundry du candidat exécuté ; clonage indisponible (DNS GitHub), worktree utilisateur inconnu. Revue ciblée de douze scripts liés : pas d'autre accès direct au champ item trouvé, recherche globale non exhaustive.
+- Prochaine action : revue du diff et autorisation avant PR/CI ou publication ; gate de 66 suites et contrôle paquet, puis retest réel EO01/EO06/EO09 et BUG-001 avant AR01–10. La référence ci-dessous décrit la version distribuée, non le candidat.
+
+## État de référence historique au 06/12/2026
 
 ## Référence vérifiée
 

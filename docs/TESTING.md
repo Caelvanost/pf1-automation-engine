@@ -100,3 +100,6 @@ Pour chaque essai noter date, version module/Foundry/PF1/modules actifs, scénar
 
 Syntaxe et suites pertinentes, gate maintenu, inventaire exact, archive avec manifest racine et chemins valides, aucune donnée privée ni test ou reload-core dans ZIP, version/URL cohérentes. Diff limité, revue permissions et conflits, docs mises à jour. Pour une modification fonctionnelle, release et ZIP confirmés après fusion autorisée ; si CI ou release échoue, conserver état et informer. Pour qualifier une fonction « validée en jeu », exiger observation réelle de l'installation cible et noter périmètre. Aucun succès de CI ne remplace ce critère.
 
+## Candidat 1.53.26 — KI-024 (07/12/2026)
+
+Le diagnostic MJ en 1.53.25 confirme l'éligibilité de l'armure et la collision DOM ; ce n'est pas une validation complète de BUG-001. La suite maintenue equipped-objects.test.cjs reçoit des cas passant par eoChoose et le callback DialogV2, avec une collection simulant la méthode item et namedItem. Aucun nouveau fichier de test, inventaire du gate inchangé. Simulation JS isolée du code réel : sélection refusée avant, réussie après ; fermeture/champ absent préservent la cible, choix vide l'annule. Suite Node complète, 66 suites, ZIP et Foundry du candidat non exécutés ; ne pas les déclarer réussis. Retest réel dans [EQUIPPED-OBJECTS](EQUIPPED-OBJECTS.md).

@@ -67,6 +67,37 @@ const control=token=>canvas.tokens.controlled=[{document:token}];
  assert.equal(api.inspect(a.actor).find(e=>e.itemId==='stack').reason,'object-not-single-equipped-item');
  assert.equal(api.list(observed.actor)[0].hp,35);assert.equal(api.list(observed.actor)[0].hardness,10);
  assert.equal(armor.toObject().system.hp.offset,undefined);
+ // Exercise the real HUD chooser callback, not just the select API. In a
+ // native HTMLFormControlsCollection, .item is a method; namedItem resolves
+ // the select even when its name collides with that method.
+ const originalPrompt=foundry.applications.api.DialogV2.prompt;
+ let hudValue='armor',hudMode='select';
+ const hudWarnings=warnings.length,hudUpdates=updates;
+ foundry.applications.api.DialogV2.prompt=async d=>{
+  if(hudMode==='close')return null;
+  if(hudMode==='unexpected')return true;
+  const elements={item(){return null;},namedItem:name=>name==='item'&&hudMode!=='missing'?{value:hudValue}:null};
+  const result=d.ok.callback(null,{form:{elements}});
+  return result===undefined?true:result;
+ };
+ try{
+  control(observed.token);
+  await ctx.eoChoose(null,observed.token);
+  assert.equal(api.target()?.itemId,'armor');assert.equal(api.target()?.tokenUuid,observed.token.uuid);
+  assert.equal(warnings.length,hudWarnings);
+  hudMode='close';await ctx.eoChoose(null,observed.token);
+  assert.equal(api.target()?.itemId,'armor');assert.equal(warnings.length,hudWarnings);
+  hudMode='missing';await ctx.eoChoose(null,observed.token);
+  assert.equal(api.target()?.itemId,'armor');assert.match(warnings.at(-1),/object-invalid-selection/);
+  assert.equal(warnings.length,hudWarnings+1);
+  hudMode='unexpected';await ctx.eoChoose(null,observed.token);
+  assert.equal(api.target()?.itemId,'armor');assert.match(warnings.at(-1),/object-invalid-selection/);
+  assert.equal(warnings.length,hudWarnings+2);
+  hudMode='select';hudValue='nonexistent';await ctx.eoChoose(null,observed.token);
+  assert.equal(api.target()?.itemId,'armor');assert.match(warnings.at(-1),/object-not-single-equipped-item/);
+  hudValue='';await ctx.eoChoose(null,observed.token);
+  assert.equal(api.hasTarget(),false);assert.equal(updates,hudUpdates);
+ }finally{foundry.applications.api.DialogV2.prompt=originalPrompt;api.clear();}
  assert.equal(JSON.stringify(api.list(a.actor).map(s=>s.itemId)),JSON.stringify(['sword','shield']));
  assert.equal(select(a.token,'stack').supported,false);
  control(a.token);assert.equal(select(a.token,'sword').supported,true);

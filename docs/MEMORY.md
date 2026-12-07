@@ -58,3 +58,6 @@ La dernière correction Git 1.53.25 remplace la numérotation proposée précéd
 - Les résultats originaux du cahier PDF de validation A–K n'étaient pas accessibles lors de cette restructuration ; les chiffres proviennent du registre versionné. Les journaux de validation plus récents, la configuration actuelle du monde et les tests utilisateurs de 1.53.25 ne sont pas disponibles.
 - Audit détaillé des autres modules, versions installées des intégrations, code exact de la distribution PF1 locale et source de tous les anciens tickets : compléter au besoin sans supposer de résultat.
 
+## Diagnostic durable du 07/12/2026
+
+Un champ de formulaire nommé item peut entrer en collision avec la méthode native HTMLFormControlsCollection.item. En PF1AE 1.53.25, l'armure était éligible mais la sélection HUD refusée. Le diagnostic DOM a établi que namedItem("item") retourne le contrôle exact. Préférer l'accès explicite namedItem et une validation du type de valeur ; ne pas affaiblir les gardes d'identité pour masquer un défaut d'interface. Candidat 1.53.26, KI-024 ; retest de mutation et de persistance toujours ouvert.
