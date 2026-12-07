@@ -1,3 +1,9 @@
+# 1.53.26 — Candidat non publié : sélection HUD des équipements
+
+- Diagnostic réel du 07/12/2026 (Foundry 13.351, PF1 11.11, PF1AE 1.53.25) : armure intacte éligible via `equippedObjects.inspect/list`, mais avertissement `object-not-single-equipped-item` après validation. Le contrôle DOM confirme que `form.elements.item` est une méthode et que sa propriété value est absente ; `namedItem("item")` restitue l'identifiant exact.
+- Récupération explicite du champ nommé dans le callback DialogV2 ; valeur absente/non textuelle refusée avec `object-invalid-selection`. Fermeture et annulation explicite restent distinctes. Les contrôles d'identité, autorité MJ, durabilité et calcul des dégâts ne changent pas.
+- Régression du callback HUD ajoutée à `tests/equipped-objects.test.cjs` (collision, sélection exacte, fermeture, champ absent, retour invalide, identifiant inconnu, annulation et aucune écriture). Simulation isolée du code réel réussie sur les cas sélection, fermeture, champ absent, annulation ; gate Node/CI complet et retest Foundry non exécutés. Voir [EQUIPPED-OBJECTS](docs/EQUIPPED-OBJECTS.md), KI-024.
+
 # Non publié — consolidation documentaire (06/12/2026)
 
 - Ajout du point d'entrée AGENTS.md et d'une mémoire persistante autonome : [index](docs/INDEX.md), architecture, exigences, décisions, conventions, roadmap canonique, état, problèmes, développement, tests et passation ; [audit initial](docs/AUDIT-2026-12-06.md).

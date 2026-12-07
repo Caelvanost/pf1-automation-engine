@@ -1,6 +1,6 @@
 # Passation — commencer ici après AGENTS.md et STATUS.md
 
-Date : 06/12/2026. Référence fonctionnelle v1.53.25 / b06f58b, documentation autonome ajoutée sans changer le runtime. Tu n'as besoin ni de l'historique ChatGPT ni de Codex pour reprendre le contexte versionné. Ce document est une passation, pas une preuve que le dépôt n'a pas changé depuis.
+Date : 07/12/2026. Candidat 1.53.26 non publié sur `fix/v1.53.26-equipped-object-selection`, base main `37d7934`. Le MJ a confirmé Foundry 13.351 / PF1 11.11 / PF1AE 1.53.25. Voir [STATUS](STATUS.md) pour le bilan de préparation et les limites ; aucune fusion/release autorisée. Référence fonctionnelle v1.53.25 / b06f58b, documentation autonome ajoutée sans changer le runtime. Tu n'as besoin ni de l'historique ChatGPT ni de Codex pour reprendre le contexte versionné. Ce document est une passation, pas une preuve que le dépôt n'a pas changé depuis.
 
 ## Début de reprise
 
@@ -14,7 +14,7 @@ PF1AE est un moteur générique Pathfinder 1e/Foundry 13/PF1 11.11. Le MJ veut r
 
 ## Dernier état et prochaines actions concrètes
 
-**Priorité 1 : BUG-001**. Sur un monde de test sauvegardé, PF1AE 1.53.25, Foundry 13/PF1 11.11 ; désactiver les moteurs concurrents appropriés et activer les réglages nécessaires. Sélectionner un token portant une armure intacte 35 PV/solidité 10. Clic droit/HUD « Cibler un objet équipé ». Contrôler le diagnostic :
+**Priorité 1 : KI-024 puis BUG-001**. Sur 1.53.25, armure désormais visible mais sélection refusée : collision DOM confirmée. Candidat 1.53.26 corrige le callback ; revue et gate avant publication autorisée. Retester sélection, fermeture, annulation, puis dégâts et persistance. Sur un monde de test sauvegardé, PF1AE 1.53.25, Foundry 13/PF1 11.11 ; désactiver les moteurs concurrents appropriés et activer les réglages nécessaires. Sélectionner un token portant une armure intacte 35 PV/solidité 10. Clic droit/HUD « Cibler un objet équipé ». Contrôler le diagnostic :
 
 ```js
 const api = game.modules.get("pf1-automation-engine").api;

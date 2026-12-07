@@ -6,7 +6,7 @@ Le présent fichier fixe les priorités actuelles. [roadmap.md à la racine](../
 
 | Tâche | Origine / statut | Critère de sortie |
 |---|---|---|
-| Retest BUG-001 | Correctif 1.53.25 publié ; priorité explicite du dernier commit | HUD affiche armure 35/10 ; 15 tranchants → 30 PV, offset −5, porteur inchangé, F5. |
+| Retest KI-024 / BUG-001 | Armure visible en 1.53.25 ; collision HUD confirmée, candidat 1.53.26 non publié | Sélection sans avertissement, fermeture/annulation ; armure 35/10, 15 tranchants → 30 PV, offset −5, porteur inchangé, F5. |
 | Résultats d'action 1.53.24 | Demande explicite, code publié | AR01–10 : rendu réel sections Effet/État préjudiciable sous dégâts, six types, 8 PV+3 Force séparés, carte/sauvegarde, immunités et effets, double clic/reconnexion. |
 | Validation des sous-jalons 1.53 | Code publié, preuves réelles partielles | NV/NA, PH/RI, EO/OM, MD, ND, RC, TP ; retests C/NL modifiés et schémas de santé/objet. Commencer par fonctions utilisées en campagne. |
 | Cahier A–K restant | 44/106 non validés (voir TESTING) | Tests G/H, I/J/K, retest I02 ; ne pas exiger EX01–10 avant besoin réel (décision MJ). |

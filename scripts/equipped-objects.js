@@ -314,8 +314,14 @@ async function eoChoose(hud,token){
    '<option value="">'+eoText("Annuler le ciblage d'équipement","Clear equipped item targeting")+'</option>'+options+'</select><p>'+
    eoText("Le ciblage reste actif pour ce token jusqu’à annulation. Une confirmation est demandée pour chaque application.",
    "Targeting remains active for this token until cleared. Each application is confirmed.")+'</p>'+diagnostics,
-   ok:{label:eoText("Valider","Confirm"),callback:(_event,button)=>button.form.elements.item.value},rejectClose:false,modal:true});
+   ok:{label:eoText("Valider","Confirm"),callback:(_event,button)=>{
+    // HTMLFormControlsCollection.item is a method, not the named field.
+    const value=button?.form?.elements?.namedItem?.("item")?.value;
+    if(typeof value!=="string")throw Error("object-invalid-selection");
+    return value;
+   }},rejectClose:false,modal:true});
   if(pick===null||pick===undefined)return;
+   if(typeof pick!=="string")throw Error("object-invalid-selection");
   const r=pick===""?eoClear():eoSelect({token:doc,itemId:pick,adjudicated:true});
   if(!r.supported)eoWarn(r.reason);
   if(hud?.rendered)await hud.render({force:true});
