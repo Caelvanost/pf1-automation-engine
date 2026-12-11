@@ -1,11 +1,9 @@
-# État actuel — 07/12/2026
+# État actuel — 11/12/2026
 
-## Candidat 1.53.26 (branche dédiée, non publié)
-
-- Base main vérifiée : `37d7934c80f551c22d09f82012abf2e4ac37d007`. Branche `fix/v1.53.26-equipped-object-selection`. Le manifeste de la branche est candidat 1.53.26 ; main et la dernière préversion connue restent 1.53.25. Aucun tag 1.53.26 ni PR ouverte observés avant préparation. Pas de fusion, tag, release ou ZIP candidat.
-- Installation confirmée par diagnostic MJ : Foundry 13.351, PF1 11.11, PF1AE 1.53.25. BUG-001 : armure intacte éligible et visible ; mutation 35→30 et persistance encore non testées. Nouveau KI-024 : échec à la validation du menu, collision DOM item (méthode native) confirmée.
-- Correctif ciblé du callback DialogV2 et test ajouté à la suite equipped-objects existante. Simulation JS isolée du code lu sur GitHub : ancien callback reproduit le refus ; candidat sélectionne exactement l'objet, conserve la cible à la fermeture/champ absent et l'annule sur choix vide. Aucun test Node complet, CI ou Foundry du candidat exécuté ; clonage indisponible (DNS GitHub), worktree utilisateur inconnu. Revue ciblée de douze scripts liés : pas d'autre accès direct au champ item trouvé, recherche globale non exhaustive.
-- Prochaine action : revue du diff et autorisation avant PR/CI ou publication ; gate de 66 suites et contrôle paquet, puis retest réel EO01/EO06/EO09 et BUG-001 avant AR01–10. La référence ci-dessous décrit la version distribuée, non le candidat.
+- Dernière préversion publiée : **1.53.26**, le 07/12/2026 à 11:31:11 UTC, [release et ZIP](https://github.com/Caelvanost/pf1-automation-engine/releases/tag/v1.53.26). Base fonctionnelle main `5ebcb60e1b091b19e65712b124e235a2384de039` ; manifeste cohérent, [PR #192](https://github.com/Caelvanost/pf1-automation-engine/pull/192) fusionnée, [CI PR](https://github.com/Caelvanost/pf1-automation-engine/actions/runs/47798367553) et [publication](https://github.com/Caelvanost/pf1-automation-engine/actions/runs/47810685507) réussies (66 suites maintenues, ZIP). Asset vérifié via métadonnées GitHub, non téléchargé ici.
+- Dernière installation attestée : 1.53.25 / Foundry 13.351 / PF1 11.11 le 07/12 ; installation actuelle et worktree local inconnus. Éligibilité de l'armure confirmée ; KI-024 corrigé et testé en CI, mutation 35→30, porteur intact et F5 encore à valider en jeu.
+- Demande du 11/12 : intégrer la convergence fonctionnelle avec NAS 3.0.2 dans [ROADMAP](ROADMAP.md). Inventaire sur README/tag et manifeste publics, pas audit exhaustif du code ni implémentation. Branche documentaire `docs/nas-convergence-roadmap` depuis la base fonctionnelle ci-dessus ; aucun bump ni nouvelle release nécessaire. CI de cette PR à vérifier séparément.
+- P0 : geler les fonctionnalités pour la séance, vérifier les modules réellement actifs et effectuer les retests essentiels sur données neutres. Après séance : retest KI-024/BUG-001, AR01–10 puis audit de conflits NAS (ID distinct des anciens modules). Ne pas présumer la coexistence sûre ni activer deux moteurs.
 
 ## État de référence historique au 06/12/2026
 

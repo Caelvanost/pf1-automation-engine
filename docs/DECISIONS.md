@@ -105,3 +105,10 @@ Contexte : demande du 06/12/2026 de reprise depuis tout agent/compte/machine. D�
 
 Contexte : mises à jour régulières du module installé par manifeste. Décision : tests maintenus, build PowerShell, manifeste stable et ZIP versionné, release GitHub, nettoyage des branches fusionnées sûres. Les sept tests historiques ne sont pas supprimés, mais hors gate et audit diagnostic séparé. Alternative : publier malgré un test maintenu en échec, assimiler CI à validation réelle, forcer le push ; refusées. Conséquences : vérifier assets et résultat exact du workflow ; tests différés restent non validés. Une tâche uniquement documentaire n'exige pas de nouvelle release fonctionnelle. [TESTING](TESTING.md), [DEVELOPMENT](DEVELOPMENT.md).
 
+## ADR-021 — Convergence Nevela’s Automation Suite (11/12/2026)
+
+Acceptée : objectif d'absorber les usages pertinents de NAS, demandé par l'utilisateur, en plus de Roll Bonuses/Automate Damage/Improved Conditions. Référence NAS 3.0.2. Maintenir ADR-002, ADR-003, ADR-006 et ADR-017 : moteur item-first, natif, autorité, modules spécialisés indépendants et aucune migration destructive. Proposition : matrice et jalons de [ROADMAP](ROADMAP.md), audit de conflit en P0, puis convergence par domaine ; ne pas reproduire automatiquement les choix maison ni copier le contenu sous licence. Aucun code livré.
+
+## ADR-022 — Autorisation permanente de publication PF1AE (07/12/2026)
+
+Acceptée : l'utilisateur demande de fusionner dans main et de publier les releases lorsque l'on travaille sur PF1AE. Branche, PR, gate réussi, version/ZIP vérifiés, pas de force-push ; une consigne contraire explicite prime. Une modification exclusivement documentaire ne crée ni tag ni release artificielle. Les validations de jeu restent distinctes.

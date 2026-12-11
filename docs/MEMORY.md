@@ -61,3 +61,7 @@ La dernière correction Git 1.53.25 remplace la numérotation proposée précéd
 ## Diagnostic durable du 07/12/2026
 
 Un champ de formulaire nommé item peut entrer en collision avec la méthode native HTMLFormControlsCollection.item. En PF1AE 1.53.25, l'armure était éligible mais la sélection HUD refusée. Le diagnostic DOM a établi que namedItem("item") retourne le contrôle exact. Préférer l'accès explicite namedItem et une validation du type de valeur ; ne pas affaiblir les gardes d'identité pour masquer un défaut d'interface. Candidat 1.53.26, KI-024 ; retest de mutation et de persistance toujours ouvert.
+
+## 11/12/2026 — Extension du périmètre
+
+NAS 3.0.2 (29/11/2026) couvre désormais buffs, états, dégâts, réactions/pools, métamagie, grimoires, compteur d'actions et ergonomie. Son ID distinct est `nevelas-automation-suite`. La garde d'un ancien module ne prouve pas une protection contre NAS. L'objectif demandé est la convergence fonctionnelle, pas la copie de code ; [ROADMAP](ROADMAP.md). L'autorisation permanente de fusion/publication PF1AE a été donnée le 07/12, sauf consigne contraire, consignée dans AGENTS.
