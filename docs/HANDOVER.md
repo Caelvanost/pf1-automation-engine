@@ -1,6 +1,6 @@
 # Passation — commencer ici après AGENTS.md et STATUS.md
 
-Date : 07/12/2026. Candidat 1.53.26 non publié sur `fix/v1.53.26-equipped-object-selection`, base main `37d7934`. Le MJ a confirmé Foundry 13.351 / PF1 11.11 / PF1AE 1.53.25. Voir [STATUS](STATUS.md) pour le bilan de préparation et les limites ; aucune fusion/release autorisée. Référence fonctionnelle v1.53.25 / b06f58b, documentation autonome ajoutée sans changer le runtime. Tu n'as besoin ni de l'historique ChatGPT ni de Codex pour reprendre le contexte versionné. Ce document est une passation, pas une preuve que le dépôt n'a pas changé depuis.
+Date : 11/12/2026. Référence fonctionnelle publiée 1.53.26 / `5ebcb60`, PR #192 et gates réussis. Dernière installation attestée 1.53.25, Foundry 13.351/PF1 11.11 ; état actuel inconnu. Nouvelle roadmap convergence NAS 3.0.2, [STATUS](STATUS.md), [ROADMAP](ROADMAP.md). Aucune fonctionnalité nouvelle dans cette révision documentaire. La publication fonctionnelle est autorisée par défaut depuis le 07/12, sauf consigne contraire (AGENTS).
 
 ## Début de reprise
 
@@ -14,7 +14,7 @@ PF1AE est un moteur générique Pathfinder 1e/Foundry 13/PF1 11.11. Le MJ veut r
 
 ## Dernier état et prochaines actions concrètes
 
-**Priorité 1 : KI-024 puis BUG-001**. Sur 1.53.25, armure désormais visible mais sélection refusée : collision DOM confirmée. Candidat 1.53.26 corrige le callback ; revue et gate avant publication autorisée. Retester sélection, fermeture, annulation, puis dégâts et persistance. Sur un monde de test sauvegardé, PF1AE 1.53.25, Foundry 13/PF1 11.11 ; désactiver les moteurs concurrents appropriés et activer les réglages nécessaires. Sélectionner un token portant une armure intacte 35 PV/solidité 10. Clic droit/HUD « Cibler un objet équipé ». Contrôler le diagnostic :
+**Priorité 1 : KI-024 puis BUG-001**. Sur 1.53.25, armure désormais visible mais sélection refusée : collision DOM confirmée. La 1.53.26 publiée corrige le callback ; les deux gates CI sont réussis, retest réel non confirmé. Retester sélection, fermeture, annulation, puis dégâts et persistance. Sur un monde de test sauvegardé, PF1AE 1.53.26, Foundry 13/PF1 11.11 ; désactiver les moteurs concurrents appropriés et activer les réglages nécessaires. Sélectionner un token portant une armure intacte 35 PV/solidité 10. Clic droit/HUD « Cibler un objet équipé ». Contrôler le diagnostic :
 
 ```js
 const api = game.modules.get("pf1-automation-engine").api;
@@ -27,7 +27,7 @@ Arme non adamantium, attaque tranchante 15, choisir l'armure et appliquer depuis
 
 **Priorité 2 : AR**. Lire [ACTION-RESULTS](ACTION-RESULTS.md). Activer actionResultsEnabled, automatisations génériques et défenses automatiques, recharger ; vérifier six types, sections et carte mixte. Console `api.actionResults.diagnostic()` pour registre/rendu. Essayer un état non suivi par piste et un modèle approuvé. Vérifier carte de sauvegarde sans attaque et double clic/F5. Le déclencheur reste indicatif et application manuelle. Si le DOM/contrat natif est absent, obtenir le fichier exact PF1 11.11 ou diagnostic expurgé, ne pas coder au hasard.
 
-**Priorité 3 : extensions**. Après retests, l'ergonomie des résultats (drag-drop, formules, permanent, multicible, styles natifs) puis pistes et sauvegardes. Numéro à choisir après vérification des releases ; 1.53.25 déjà utilisé. Les autres opérations restent API, pas de restauration de tout le registre sans demande. Ensuite moteur de bonus 1.54 ; pas de promesse que Roll Bonuses/Improved Conditions est entièrement remplacé. [ROADMAP](ROADMAP.md).
+**Priorité 3 : extensions**. Après retests, l'ergonomie des résultats (drag-drop, formules, permanent, multicible, styles natifs) puis pistes et sauvegardes. Numéro à choisir après vérification des releases ; 1.53.25 déjà utilisé. Les autres opérations restent API, pas de restauration de tout le registre sans demande. Audit de coexistence NAS 3.0.2 en priorité avant extension : ID, réglages, hooks/wrappers, registres et flags ; puis buffs/résultats/dégâts, moteur de bonus, états, métamagie, grimoires et suivi des actions selon ROADMAP. Pas de promesse de remplacement complet sans validation réelle. [ROADMAP](ROADMAP.md).
 
 ## Pièges prioritaires
 

@@ -8,7 +8,7 @@ Référence au 6 décembre 2026, base v1.53.25. Les IDs sont nouveaux pour la tr
 | R-002 | Moteur générique et neutre : mécanismes réutilisables, pas de traitement propre à une classe, don, poison ou sort ; recettes sur Item. | [AGENTS](../AGENTS.md), [scripts](../API-SCRIPTS-OBJET.md) |
 | R-003 | Utiliser les trois Script Calls natifs et rendre le script intégral après modification. Aucun code arbitraire transporté par socket. | [approbations](SCRIPT-FALLBACK-APPROVALS.md) |
 | R-004 | Présentation native FR/EN, préférer les champs/sections/boutons et libellés PF1, sans préfixe PF1AE visible inutile ; indications de source techniques conservées. | [conventions](CONVENTIONS.md) |
-| R-005 | Autonomie sans Roll Bonuses, Automate Damage, Improved Conditions. Eviter double calcul. Remplacements complets restent des objectifs fonctionnels ; compatibilité avec modules spécialisés. | [ROADMAP](ROADMAP.md) |
+| R-005 | Autonomie sans Roll Bonuses, Automate Damage, Improved Conditions et, pour les usages retenus, Nevela’s Automation Suite (demande du 11/12/2026). Eviter double calcul. Remplacements complets restent des objectifs fonctionnels ; compatibilité avec modules spécialisés. | [ROADMAP](ROADMAP.md) |
 | R-006 | Dégâts : préserver instances typées, provenance, RD, résistances, immunités, vulnérabilités, solidité, critiques/précision, ratios. Ne pas substituer un total non prouvé. | [DAMAGE-RESOLUTION](DAMAGE-RESOLUTION.md) |
 | R-007 | Dégâts mixtes : séparer létal/NL, arrondir chaque instance, consommer les défenses communes d'abord sur le létal selon convention du moteur ; confirmer les cas ambigus. | [DECISIONS](DECISIONS.md) ADR-008 |
 | R-008 | Clic droit/HUD token : « Cibler un objet équipé » ; prochain dégât de carte vers l'objet sélectionné, pas le porteur. PV et solidité natifs, pas de statistiques dupliquées. Garde identité et sélection, destruction sans suppression arbitraire. | [EQUIPPED-OBJECTS](EQUIPPED-OBJECTS.md) |
@@ -37,3 +37,11 @@ Ergonomie des résultats : glisser-déposer, durée calculée/éventuellement pe
 
 Pas de deuxième système concurrent, pas de déduction d'une réussite de sauvegarde d'un texte de carte ni d'une simple variation de PV ; pas de relance invisible ; pas d'application au porteur quand objet armé ; pas d'exécution de code fourni par un joueur distant ; pas de synchronisation rétroactive qui rejoue une mutation inconnue. Les changements manuels de campagne et variantes non supportées sont à arbitrer. Les critères de clôture des jalons ne sont pas atteints par la simple réussite des tests Node. Voir [KNOWN_ISSUES](KNOWN_ISSUES.md).
 
+## Extension de périmètre du 11/12/2026
+
+| ID | Exigence / critère d'acceptation | Référence |
+|---|---|---|
+| R-025 | Convergence fonctionnelle NAS : intégrer les usages pertinents via les services PF1AE et PF1 natifs. Pas de clonage intégral, pas de nouvelle dépendance obligatoire NAS. Parité par scénario et propriétaire exclusif de chaque mutation. | [ROADMAP](ROADMAP.md), ADR-021 |
+| R-026 | Migration tierce facultative et réversible : inventaire des flags/IDs exacts, aperçu sans écriture, mapping vérifié, rapport des conflits et inconnus, conservation des originaux ; règles de licence/attribution avant réutilisation. | ADR-021 |
+
+Le découpage des jalons, la parité UI et les détails de métamagie/grimoire/compteur sont des propositions techniques, pas des fonctionnalités livrées.
